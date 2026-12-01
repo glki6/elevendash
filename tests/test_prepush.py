@@ -79,7 +79,9 @@ class PrepushTest(unittest.TestCase):
             with open(os.path.join(d, 'private-words.txt'), 'w', encoding='utf-8') as f:
                 f.write('# my words\n' + r'\b' + word + r'\b' + '\n' + word + '|PlayerSecret42\n'
                         + r'Player\s?Secret42' + '\n')
-            with mock.patch.object(check, 'REPO', d), mock.patch.object(check, 'homes', lambda: [d]):
+            # home is the empty folder too, so a PC with the YouTube secrets (~/.eleven-youtube) adds none of them
+            home = mock.patch.object(check.os.path, 'expanduser', lambda p: d)
+            with mock.patch.object(check, 'REPO', d), mock.patch.object(check, 'homes', lambda: [d]), home:
                 found, counts = check.private()
         self.assertEqual(counts['private words'], 3)
         self.assertEqual([long for _, long in found], [False, False, True])

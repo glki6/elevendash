@@ -156,7 +156,7 @@ against your average before it.
 
 ![Training plan items, each with a drill, what it is worth in points a match, and a chart of the number against its target.](pages/img/plan.png)
 
-What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. Plan history, under it, shows session by session when each item joined the plan, whether it left, and whether it came back.
+What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. An item already working is one line, its number against the target, with the rest under In full. Plan history, under it, shows session by session when each item joined the plan, whether it left, and whether it came back.
 
 ### What works for you
 
@@ -166,7 +166,7 @@ The other side of the training plan: your three best serves, the stroke that win
 
 ![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
 
-The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball that came at you. For the balls you pick it also compares your strokes, sets your misses against the shots you landed, and shows what happens after you attack: how often the attack wins the point there, how often it comes back, and how those points go. A map of the far half shows where your shots land and the points you win from each part of the table, by depth, by side and by direction (cross-court or down the line). Another card answers how hard to hit: the share you land and the points you win at each speed off your bat, by whether the ball was still rising and how soon after the bounce you met it, with a speed by spin grid of what lands. And a chart follows one skill over time: for the balls you pick, the share you landed in each session, week or month with its likely range, apart from whether you won the matches. Side by side puts a shot you landed and one you missed against a similar ball on two 3D tables that play in step from the ball coming at you, your bat meeting it at the same instant on both.
+The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball that came at you. For the balls you pick it also compares your strokes, sets your misses against the shots you landed, and shows what happens after you attack: how often the attack wins the point there, how often it comes back, and how those points go. A map of the far half shows where your shots land and the points you win from each part of the table, by depth, by side and by direction (cross-court or down the line). Another card answers how hard to hit: the share you land and the points you win at each speed off your bat, by whether the ball was still rising and how soon after the bounce you met it, with a speed by spin grid of what lands. And a chart follows one skill over time: for the balls you pick, the share you landed in each session, week or month with its likely range, apart from whether you won the matches. Side by side puts a shot you landed and one you missed against a similar ball on two 3D tables that play in step from the ball coming at you, your bat meeting it at the same instant on both. These views show one at a time, picked under Look at, Side by side first; the PDF prints them all.
 
 ### Session goals
 
