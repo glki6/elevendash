@@ -89,7 +89,6 @@ PHRASES = [
     ('after each earlier session at that level', 'after each earlier online session', '按該等級較早每一節結束時的情況', '按較早每一節線上比賽結束時的情況'),
     ('since is every session at that level played after that one', 'since is every online session played after that one',
      '「之後」是其後在該等級打的所有節', '「之後」是其後打的所有線上節'),
-    ('Never on the plan at level {0}', 'Never on the online plan', '在等級 {0} 從未列入計劃', '在線上計劃中從未列入'),
     ('{0}: line chart by session at level {1}', '{0}: line chart by online session', '{0}：等級 {1} 的每節折線圖', '{0}：線上每節折線圖'),
     # ---- the shot explorer and matches you pick
     ('is worked out for the level of the training plan', 'is worked out over your online matches',

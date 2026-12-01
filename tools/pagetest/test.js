@@ -184,12 +184,98 @@
       const prog = ER.rows('plan_progress') || [];
       const square = hist && hist.length && rows.length === hist.length && hist.every((h, i) => h.cells.length === hist[0].cells.length
         && rows[i].querySelectorAll('.er-phstrip i').length === h.cells.length && rows[i].querySelectorAll('.er-phstrip i.s1').length === h.on
-        && rows[i].querySelector('p').textContent.trim().length > 10);
+        // an item that joined the plan says when in words; one never on it says so only to screen readers (its tag and squares show it)
+        && (h.runs.length ? !!rows[i].querySelector('p') && rows[i].querySelector('p').textContent.trim().length > 10
+          : !rows[i].querySelector('p') && rows[i].querySelector('.er-phstrip').getAttribute('aria-label').length > 10));
       const agree = hist && hist.every((h) => {
         const g = prog.find((x) => x.key === h.r.key), first = h.runs[0];
         return g && g.states === h.cells.map((c) => c.state).join('') && (first ? g.ever === 1 && h.cells[first.from].session === g.session : g.ever === 0);
       });
       check('plan history: a square a session, as the plan stood', square && agree, hist ? hist.length + ' items, ' + (hist[0] ? hist[0].cells.length : 0) + ' sessions' + (square ? '' : '; squares off') + (agree ? '' : '; not the plan progress') : 'no history');
+    }
+
+    // 2c. less to read (2026-12-01): an item already working is one line with the rest folded, its chart drawn when the
+    // fold opens, and no item says there is nothing to compare; an empty card of What works is left out and named in one
+    // line; the session notes leave out what the match list says; the Overview's top item shows its drill and target;
+    // the Shot explorer shows one view at a time, Side by side first, and a way into another view picks it
+    {
+      ER.go({area: 'coaching', part: ''});
+      await wait(200);
+      const keep = qa('#plan-keep .er-pitem'), trendRows = ER.rows('plan_trend') || [];
+      const folded = keep.every((li) => li.classList.contains('er-pshort') && li.querySelector('.er-pline')
+        && li.querySelector('details.er-more') && !li.querySelector('details.er-more').open && !li.querySelector('.er-ptrend svg'));
+      let drawn = true;
+      const k0 = keep.find((li) => trendRows.some((r) => 'plan-' + r.item === li.id && r.value != null));
+      if (k0) {
+        const d = k0.querySelector('details.er-more');
+        d.open = true;
+        drawn = !!(await until(() => k0.querySelector('.er-ptrend svg'), 3000));
+        d.open = false;
+      }
+      const quiet = !/nothing to compare yet|so there is nothing to follow/.test(q('#plan').innerText);
+      check('coaching: an item already working is one line, its chart drawn when opened, and no "nothing to compare"',
+        keep.length && folded && drawn && quiet, keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn') + (quiet ? '' : '; says nothing to compare'));
+
+      const cards = ['works-serves', 'works-strokes', 'works-patterns', 'works-place'].map((id) => q('#' + id));
+      const out = cards.filter((c) => c.hidden), note = q('[data-draw="wk-note"]').innerText;
+      const named = out.length ? /Nothing stands out yet in:/.test(note) : !/Nothing stands out/.test(note);
+      const full = cards.every((c) => c.hidden || c.querySelectorAll('.er-wk > li:not(.er-muted):not(.er-wkhead)').length > 0);
+      check('what works: a card with nothing in it is left out and named in one line', named && full, out.length + ' of 4 left out');
+
+      ER.go({area: 'review', part: 'sessions'});
+      await wait(200);
+      const sk = ER.sessionKey(), notes = (ER.rows('session_notes') || []).filter((r) => r.session === sk);
+      const shown = qa('[data-draw="session-notes"] li').length, won = (ER.rows('matches') || []).some((m) => m.session === sk && m.result === 'Won');
+      check('session report: the notes leave out the line the match list already says',
+        shown === notes.filter((r) => !r.inList).length && (!won || notes.some((r) => r.inList)), shown + ' of ' + notes.length + ' notes shown');
+
+      ER.go({area: 'overview', part: ''});
+      await wait(200);
+      const ov = q('[data-draw="ov-plan"]');
+      check('overview: the top plan item shows its drill and its number against the target',
+        (!!ov.querySelector('.er-pdrill') && !!ov.querySelector('.er-pline')) || /Every item is as good/.test(ov.innerText), ov.innerText.slice(0, 60));
+
+      ER.go({area: 'shots', part: 'explorer'});
+      await wait(300);
+      const views = qa('#shots-find .er-sxlooks > [data-look]');
+      const seen = () => views.filter((w) => !w.hidden && !w.classList.contains('er-sxoff'));
+      const pressed = qa('#sx-look [aria-pressed="true"]');
+      const startPair = seen().length === 1 && seen()[0].dataset.look === 'pair' && pressed.length === 1 && pressed[0].dataset.look === 'pair';
+      const other = views.find((w) => !w.hidden && w.dataset.look !== 'pair');
+      let picked = true;
+      if (other) {
+        ER.goto(other.querySelector('h4'));
+        await wait(300);
+        picked = seen().length === 1 && seen()[0] === other && q('#sx-look [data-look="' + other.dataset.look + '"]').getAttribute('aria-pressed') === 'true';
+      }
+      const buttons = qa('#sx-look [data-look]').every((b) => b.hidden === !!q('#shots-find .er-sxlooks > [data-look="' + b.dataset.look + '"]').hidden);
+      ER.sxLook('pair');
+      await wait(100);
+      const back = seen().length === 1 && seen()[0].dataset.look === 'pair';
+      check('shot explorer: one view at a time, Side by side first, and a way into a view picks it', startPair && picked && buttons && back,
+        (startPair ? '' : 'not Side by side at first; ') + (picked ? '' : 'a way in did not pick its view; ') + (buttons ? '' : 'buttons off; ') + views.length + ' views');
+      ER.go({area: 'overview', part: ''});
+      await wait(60);
+    }
+
+    // 2d. a finding that finds no clear difference comes after the others as its headline alone, its bars folded with
+    // its sentence; the Overview's top three put the clear ones first the same way
+    {
+      ER.go({area: 'tactics', part: ''});
+      await wait(200);
+      const rows = (ER.rows('findings') || []).filter((r) => r.key !== 'main').sort((a, b) => a.rank - b.rank);
+      const cards = qa('[data-draw="findings"] article.er-key');
+      const shape = (list, arts) => arts.length === list.length && arts.every((a, i) => {
+        const short = a.classList.contains('er-kshort'), loose = a.querySelectorAll(':scope > .er-kfig').length;
+        return short === !!list[i].flat && (short ? loose === 0 && !!a.querySelector('details.er-more .er-kfig') : true);
+      });
+      const order = rows.every((r, i) => !i || !rows[i - 1].flat || r.flat);
+      ER.go({area: 'overview', part: ''});
+      await wait(200);
+      const ov = qa('[data-draw="ov-findings"] article.er-key');
+      const flat = rows.filter((r) => r.flat).length;
+      check('findings: one with no clear difference comes last as its headline alone, in Tactics and the Overview',
+        order && shape(rows, cards) && shape(rows.slice(0, 3), ov), rows.length + ' findings, ' + flat + ' with no clear difference');
     }
 
     // 3. point replays: only the month of the match on screen is unpacked, and its court draws
@@ -442,11 +528,14 @@
         const first = a.rows[0], lv = new Set(a.levels);
         const fair = t.mode === mode && t.then.every((r) => lv.has(r.level) && (r.date < first.date || (r.date === first.date && r.start <= first.start)))
           && (mode !== 'same' || t.then.length <= a.n) && (!t.rows || (t.rows.length === 12 && t.sum.pts === t.then.reduce((x, r) => x + r.points, 0)));
-        const drawn = qa('[data-draw="then-rows"] tr').length === (t.rows ? 12 : 0) && q('#then-table').hidden === !t.rows;
+        // the table holds the measures that moved clearly (as they are or against the same balls), the fold the rest
+        const mv = (r) => r.g !== 0 || !!(r.same && r.same.g), up = t.rows ? t.rows.filter(mv).length : 0;
+        const drawn = qa('[data-draw="then-rows"] tr').length === up && qa('[data-draw="then-rest"] tbody tr').length === (t.rows ? 12 - up : 0)
+          && q('#then-table').hidden === !up;
         if (!fair || !drawn) bad += ' ' + mode;
         seen += t.then.length;
       }
-      check('then and now: earlier matches at the same levels, a row for each measure', !bad, seen + ' matches then' + (bad ? '; wrong:' + bad : ''));
+      check('then and now: earlier matches at the same levels, a row for each measure, the clear moves on top', !bad, seen + ' matches then' + (bad ? '; wrong:' + bad : ''));
     }
 
     // 4e. training journal: an entry is kept, marked on the charts, opens its before and since, and goes again

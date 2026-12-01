@@ -215,6 +215,12 @@
 .er-ptrend svg{display:block;max-width:100%}
 .er-plan.keep{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
 .er-plan.keep .er-pitem{grid-template-columns:minmax(0,1fr)}
+.er-pitem.er-pshort{padding:16px 0 18px}
+.er-pitem.er-pshort>div{gap:8px}
+.er-pline{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.er-pline b{color:var(--color-fg);font-variant-numeric:tabular-nums}
+.er-pfull{display:grid;gap:11px;margin-top:10px;min-width:0}
+.er-pfull>p{margin:0}
 .er-keephead{display:grid;gap:4px;padding-top:6px}
 .er-multi.er-records{grid-template-columns:repeat(2,minmax(0,1fr))}
 .er-records>div{align-content:start;justify-items:start}
@@ -268,6 +274,8 @@
 .er-key{display:grid;gap:9px;align-content:start;min-width:0;padding:16px 0 18px;border-top:1px solid var(--er-line)}
 .er-key h3,.er-key h4{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);line-height:1.3;margin:0;text-wrap:balance}
 .er-key .er-label{margin-top:1px}
+.er-kbody{display:grid;gap:9px;margin-top:9px}
+.er-kbody>p{margin:0;max-width:64ch;font-size:var(--cds-font-size-caption);line-height:1.5;color:var(--color-fg-muted)}
 .er-kfig{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:end;font-size:var(--cds-font-size-caption)}
 .er-kfig>span:first-child{grid-column:1;line-height:1.3}
 .er-kfig .er-track{grid-column:1;margin-bottom:4px}
@@ -418,6 +426,12 @@
 .er-t.er-pat td.er-patbar{width:22%;min-width:90px}
 .er-patpoints{display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--er-line)}
 .er-sxstrokes{display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--er-line)}
+.er-sxlook{display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--er-line)}
+.er-sxlook>p{margin:0}
+.er-sxlooks{position:relative;display:grid;gap:22px;min-width:0}
+html:not(.pdf) .er-sxlooks>.er-sxstrokes{border-top:0;padding-top:4px}
+html:not(.pdf) .er-sxlooks>.er-sxoff{position:absolute;inset:0 0 auto 0;height:0;min-height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+html.pdf .er-sxlook .er-rbar{display:none}
 .er-sxstrokes h4{margin:0;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
 .er-t.er-sxst td{white-space:normal}
 .er-sxst td b{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
@@ -466,6 +480,7 @@
 
 /* tables */
 .er-tablewrap{overflow-x:auto;min-width:0}
+.er-thenrest{min-width:0}
 table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
 .er-t th,.er-t td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--er-line);white-space:nowrap}
 .er-t th:first-child,.er-t td:first-child{text-align:left;white-space:normal;padding-left:0}
@@ -1078,6 +1093,7 @@ html.pdf .er-finder{display:none}
     <div class="er-rbar"><label class="er-ctl" for="then-mode">Then</label><select class="dash-select" id="then-mode" data-draw="then-mode" data-source="matches"></select></div>
     <p class="er-pstat" data-draw="then-head" data-source="match_sums" role="status"></p>
     <div class="er-tablewrap" id="then-table"><table class="er-t er-then"><thead><tr><th>Measure</th><th>Then</th><th>Now</th><th>Change</th><th>Against the same balls</th></tr></thead><tbody data-draw="then-rows" data-source="match_sums"></tbody></table></div>
+    <div class="er-thenrest" data-draw="then-rest" data-source="match_sums"></div>
     <p class="er-muted" data-draw="then-mix" data-source="shots"></p>
     <details class="er-how"><summary>How to read this</summary><p class="er-muted">Now is the matches you picked above; Then is an earlier stretch of your matches. Only matches at the same AI level as the ones you picked are used. The rows are in order of how far each measure moved, the surest moves first, and the change is in percentage points. A change is coloured when it is bigger than chance gives about one time in ten with this many points or shots. Against the same balls holds the mix of balls you faced the same: the share you landed then is worked out again as if each kind of ball (by its spin, side, depth and speed, returns apart from rally shots) had come as often as it does now, so a change in what was sent to you does not pass for a change in you. It is empty for measures that are not about one shot, and it says so when fewer than four in five of the balls you face now are of a kind you also faced then.</p></details>
   </div>
@@ -1269,7 +1285,6 @@ html.pdf .er-finder{display:none}
       <div>
         <p class="er-pstat" data-draw="sx-summary" data-source="shots" role="status"></p>
         <div class="er-sxbars" data-draw="sx-bars" data-source="shots"></div>
-        <p class="er-muted">The bars count every shot the other filters pick, whatever Result is set to.</p>
       </div>
       <div class="er-sxmap">
         <div class="er-legend court"><span><i class="er-sw ball"></i>Landed</span><span><i class="er-sw ball ai"></i>Missed</span><span><i class="er-sw ball ring"></i>Not reached</span></div>
@@ -1277,13 +1292,18 @@ html.pdf .er-finder{display:none}
         <p class="er-muted">Your half of the table from above: where each ball bounced before it reached you. The latest 400 are drawn.</p>
       </div>
     </div>
-    <div class="er-sxstrokes" id="sx-strokes-wrap">
+    <div class="er-sxlook">
+      <div class="er-rbar"><span class="er-ctl" id="sx-look-label">Look at</span><div class="er-tabs" id="sx-look" role="group" aria-labelledby="sx-look-label"><button class="er-tab" type="button" data-look="pair" aria-pressed="true">Side by side</button><button class="er-tab" type="button" data-look="strokes" aria-pressed="false">Your strokes</button><button class="er-tab" type="button" data-look="attack" aria-pressed="false">After you attack</button><button class="er-tab" type="button" data-look="land" aria-pressed="false">Where they land</button><button class="er-tab" type="button" data-look="hit" aria-pressed="false">Speed, spin and timing</button><button class="er-tab" type="button" data-look="time" aria-pressed="false">Over time</button><button class="er-tab" type="button" data-look="versus" aria-pressed="false">Misses and landed</button></div></div>
+      <p class="er-muted" data-draw="sx-look-note" data-source="shots"></p>
+    </div>
+    <div class="er-sxlooks">
+    <div class="er-sxstrokes" id="sx-strokes-wrap" data-look="strokes">
       <h4>Your strokes against these balls</h4>
       <p class="er-muted" data-draw="sx-strokes-note" data-source="shots"></p>
       <div class="er-tablewrap"><table class="er-t er-sxst"><thead><tr><th>Stroke</th><th>Shots</th><th>Landed</th><th>Point won</th></tr></thead><tbody data-draw="sx-strokes" data-source="shots"></tbody></table></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">An arrow marks a stroke that lands, or goes on to win the point, clearly more or less often than your other strokes against the same balls: a gap that large would come up by chance about one time in ten. The range is where the true share sits nine times in ten. There is no arrow when the stroke, or your other strokes together, has fewer than 20 shots.</p></details>
     </div>
-    <div class="er-sxstrokes er-sxattack" id="sx-attack-wrap">
+    <div class="er-sxstrokes er-sxattack" id="sx-attack-wrap" data-look="attack">
       <h4>After you attack</h4>
       <p class="er-muted" data-draw="sx-attack-note" data-source="shots"></p>
       <p class="er-pstat" data-draw="sx-attack-head" data-source="shots" role="status"></p>
@@ -1292,7 +1312,7 @@ html.pdf .er-finder{display:none}
       <div class="er-sxbars wide" id="sx-attack-next" data-draw="sx-attack-next" data-source="shots"></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">An attack is a drive or loop of yours, not a serve, that left your bat at 10 m/s or more. A point is counted once, by the first attack in it that the filters pick. It came back when the next ball landed on your side: you then hit it, or did not reach it. An attack that landed with no ball coming back won the point there and then, by a clean winner or by the return missing. Click a line to list those attacks below, each with its replay.</p></details>
     </div>
-    <div class="er-sxstrokes er-sxland" id="sx-land-wrap">
+    <div class="er-sxstrokes er-sxland" id="sx-land-wrap" data-look="land">
       <h4>Where your shots land</h4>
       <p class="er-muted" data-draw="sx-land-note" data-source="shots"></p>
       <p class="er-pstat" data-draw="sx-land-head" data-source="shots" role="status"></p>
@@ -1305,7 +1325,7 @@ html.pdf .er-finder{display:none}
       </div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">Only your returns and rally shots that landed are counted: a serve has its own map in Breakdown by AI level, and a miss has no landing spot. Depth is from the net: short is within 50 cm of it, half-long is 50 cm to 1 m from it, deep is the last 37 cm. Left and right are as you see the table. A shot you played more than 25 cm from the middle line is cross-court when it lands on the other side of the table and down the line when it lands on the same side. The share of points won counts how the whole point ended, not only this shot. An arrow marks a row that goes with clearly more or fewer points won than your other shots here: a gap that would come up by chance about one time in a hundred. A part of the map with fewer than 20 shots is left grey. Click a row or a part of the map to list those shots below, each with its replay.</p></details>
     </div>
-    <div class="er-sxstrokes er-sxland" id="sx-hit-wrap">
+    <div class="er-sxstrokes er-sxland" id="sx-hit-wrap" data-look="hit">
       <h4>Your speed, spin and timing</h4>
       <p class="er-muted" data-draw="sx-hit-note" data-source="shots"></p>
       <p class="er-pstat" data-draw="sx-hit-head" data-source="shots" role="status"></p>
@@ -1318,7 +1338,7 @@ html.pdf .er-finder{display:none}
       </div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">Every shot of yours the filters pick, without the balls you did not reach. Serves are counted only when Kind of shot is set to Serves. Speed and spin are as the ball left your bat. Spin is in turns a second (r/s), and a shot has topspin or backspin when it carries more than 20 of them. A ball is still rising when it was going up as you met it. Time from the bounce runs from the ball's bounce on your half to your bat; a serve has neither. A harder shot is not better in itself: it wins more often when it lands and it misses more often, so read the two columns together. The share of points won counts how the whole point ended, not only this shot. An arrow marks a row that lands, or goes with points won, clearly more or less often than your other shots here: a gap that would come up by chance about one time in a hundred. A square with fewer than 20 shots is left grey. Click a row or a square to list those shots below, each with its replay.</p></details>
     </div>
-    <div class="er-sxstrokes" id="sx-time-wrap">
+    <div class="er-sxstrokes" id="sx-time-wrap" data-look="time">
       <h4>These shots over time</h4>
       <div class="er-rbar"><span class="er-ctl" id="sx-time-step-label">One dot for each</span><div class="er-tabs" id="sx-time-step" role="group" aria-labelledby="sx-time-step-label"><button class="er-tab" type="button" data-per="session" aria-pressed="false">Session</button><button class="er-tab" type="button" data-per="week" aria-pressed="false">Week</button><button class="er-tab" type="button" data-per="month" aria-pressed="false">Month</button></div></div>
       <p class="er-muted" data-draw="sx-time-note" data-source="shots"></p>
@@ -1326,13 +1346,13 @@ html.pdf .er-finder{display:none}
       <div class="er-chart" data-draw="sx-time" data-source="shots"></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">Each dot is the share of these shots that landed in one session, week or month, and the bar through it is its likely range: where your true rate probably sits, given how many shots there were. A hollow dot stands on fewer than 20 shots and has no range. The dashed line is your share over all of them, and the number under each date is how many shots there were. The scale does not start at zero, so a small move looks large: read the ranges, and take two dots whose ranges overlap as not clearly different. This follows one skill, apart from whether you won the matches. Click a dot to list its shots below, each with its replay.</p></details>
     </div>
-    <div class="er-sxstrokes" id="sx-versus-wrap">
+    <div class="er-sxstrokes" id="sx-versus-wrap" data-look="versus">
       <h4>Your misses against the ones you landed</h4>
       <p class="er-muted" data-draw="sx-versus-note" data-source="shots"></p>
       <div class="er-tablewrap"><table class="er-t er-sxst er-sxvs"><thead><tr><th>Measure</th><th data-out="ok">Landed</th><th data-out="n">Into the net</th><th data-out="l">Long</th><th data-out="w">Wide</th><th data-out="x">Not reached</th></tr></thead><tbody data-draw="sx-versus" data-source="shots"></tbody></table></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">The larger figure is the middle value of the shots in that column, and under it is the range the middle half of them sit in. An arrow marks a column that runs clearly higher or lower than the ones you landed: a gap that would come up by chance about one time in a hundred. That is stricter than elsewhere on the page, because this table makes many comparisons at once. There is no arrow, and the figures are greyed, when a column has fewer than 20 shots. A gap shows what went with the miss, which is not always what caused it. The angle is how steeply the ball left your bat: above zero it was going up. A ball you did not reach has no shot of yours to measure.</p></details>
     </div>
-    <div class="er-sxstrokes" id="sx-pair-wrap">
+    <div class="er-sxstrokes" id="sx-pair-wrap" data-look="pair">
       <h4>Side by side: one you landed, one you missed</h4>
       <p class="er-muted" data-draw="sx-pair-note" data-source="shots"></p>
       <div class="er-rbar"><button class="er-btn" type="button" id="sx-pair-go">Show a pair</button><button class="er-btn" type="button" id="sx-pair-next" hidden>Another pair</button><button class="er-btn" type="button" id="sx-pair-hide" hidden>Close</button></div>
@@ -1342,6 +1362,7 @@ html.pdf .er-finder{display:none}
         <div class="er-rbar"><span class="er-ctl" id="sx-pair-rate-label">Speed</span><div class="er-tabs" id="sx-pair-rate" role="group" aria-labelledby="sx-pair-rate-label"><button class="er-tab" type="button" data-prate="1" aria-pressed="false">Full</button><button class="er-tab" type="button" data-prate="0.5" aria-pressed="false">Half</button><button class="er-tab" type="button" data-prate="0.25" aria-pressed="true">Quarter</button></div></div>
       </div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">Two of your shots against balls as alike as the filters allow: the same kind of ball and stroke where it can be, then the nearest in speed, spin and where the ball bounced on your half. Each table shows the ball coming at you and your shot, and the two play in step: your bat meets the ball at the same instant on both, so a difference in how early you took it, how high, or where you sent it stands out. Drag either table to turn both. The spin ball in the corner turns the way your shot's spin turns it. Set the filters first to pick the kind of ball; Another pair goes to the next most alike.</p></details>
+    </div>
     </div>
     <div class="er-rbar" id="sx-only-wrap" hidden><span class="er-pstat" data-draw="sx-only" data-source="shots" role="status"></span><button class="er-btn" type="button" id="sx-only-clear">List every shot again</button></div>
     <div class="er-tablewrap" id="sx-list-wrap"><table class="er-t er-sxlist"><thead><tr><th>Point</th><th>Shot</th><th>Came at you</th><th>You played</th><th>Result</th><th>Open</th></tr></thead><tbody data-draw="sx-list" data-source="shots"></tbody></table></div>
@@ -1870,7 +1891,7 @@ html.pdf .er-finder{display:none}
       const v = viewOf(sc);
       page.querySelectorAll('[data-draw]').forEach((d) => {
         const r = d.getBoundingClientRect();
-        if (r.bottom > v.top && r.top < v.bottom && (r.width > 0 || r.height > 0) && !d.closest('.er-off')) before.set(d, {html: d.innerHTML, old: snap(d)});
+        if (r.bottom > v.top && r.top < v.bottom && (r.width > 0 || r.height > 0) && !d.closest('.er-off,.er-sxoff')) before.set(d, {html: d.innerHTML, old: snap(d)});
       });
     }
     settle();
@@ -2195,7 +2216,8 @@ html.pdf .er-finder{display:none}
   // A finding as a card: a headline (the row's `head` field), one measure when the row names it, its bars (flat columns
   // bar1, bar1_label, bar1_tone …; `bars` says how many; `unit` other than pct draws them against the largest) and the
   // sentence, shut until asked for. **bold** in the sentence is kept. A row with no headline is drawn as its sentence.
-  ER.keycard = (r, src, head, tag) => {
+  // short: the headline alone, its bars folded in with the sentence (a finding that finds no clear difference).
+  ER.keycard = (r, src, head, tag, short) => {
     const art = ER.el('article', 'er-key');
     const text = ER.el('p'), words = ER.span(null, src, 'text', r.key);
     String(ER.tx(r, 'text') || '').split(/\*\*(.*?)\*\*/).forEach((t, i) => {
@@ -2216,16 +2238,23 @@ html.pdf .er-finder{display:none}
       if (r['bar' + i] != null && Number.isFinite(v)) bars.push([i, v]);
     }
     const top = share ? 100 : Math.max(1e-9, ...bars.map((b) => b[1]));
-    bars.forEach(([i, v]) => {
+    const figs = bars.map(([i, v]) => {
       const f = 'bar' + i, fig = ER.el('div', 'er-kfig');
       if (r[f + '_tone']) fig.dataset.tone = r[f + '_tone'];
       const track = ER.el('span', 'er-track'), fill = ER.el('span', 'er-fill');
       fill.style.width = Math.max(0, Math.min(100, 100 * v / top)) + '%';
       track.appendChild(fill);
       fig.append(ER.el('span', null, ER.tx(r, f + '_label')), ER.span(ER.F[share ? 'pct' : 'n1'](v), src, f, r.key, 'er-kval'), track);
-      art.appendChild(fig);
+      return fig;
     });
-    art.appendChild(ER.more(ER.tr('In full'), text));
+    if (short) {
+      art.classList.add('er-kshort');
+      const body = ER.el('div', 'er-kbody');
+      body.append(...figs, text);
+      art.appendChild(ER.more(ER.tr('In full'), body));
+      return art;
+    }
+    art.append(...figs, ER.more(ER.tr('In full'), text));
     return art;
   };
   // A link that opens a session video on YouTube in a new tab, at second t. Every upload is unlisted.
@@ -2510,7 +2539,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
 
   // The findings at the player's main level. The builder writes each headline and sentence by fixed rules from the
-  // numbers; **…** in the text marks a number.
+  // numbers; **…** in the text marks a number. One that finds no clear difference (flat) comes last, as its headline alone.
   dash.draw('findings', (el) => {
     const rows = ER.rows('findings');
     if (!rows) {
@@ -2523,7 +2552,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       return;
     }
     el.replaceChildren(...list.map((r) => {
-      const art = ER.keycard(r, 'findings', 'title', 'h3');
+      const art = ER.keycard(r, 'findings', 'title', 'h3', !!r.flat);
       art.id = 'find-' + r.key;
       return art;
     }));
@@ -2758,7 +2787,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       return;
     }
     const k = ER.sessionKey();
-    el.replaceChildren(...rows.filter((r) => r.session === k).sort((a, b) => a.rank - b.rank).map((r) => {
+    // inList: a note the match list under it already says (which matches were won)
+    el.replaceChildren(...rows.filter((r) => r.session === k && !r.inList).sort((a, b) => a.rank - b.rank).map((r) => {
       const li = ER.el('li');
       const [glyph, name] = MARK[r.tone] || MARK.note;
       const mark = ER.el('span', 'er-mark ' + (r.tone || 'note'), glyph);
@@ -3336,9 +3366,11 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       thenRedraw();
     };
   };
+  // a measure that moved clearly, as it is or against the same balls: the table shows these and folds the rest
+  const moved = (r) => r.g !== 0 || !!(r.same && r.same.g);
   thenDraws['then-head'] = (el) => {
     const t = thenNow(), wrap = document.getElementById('then-table');
-    if (wrap) wrap.hidden = !t || !t.rows;
+    if (wrap) wrap.hidden = !t || !t.rows || !t.rows.some(moved);
     if (!t) return ER.wait(el, ['matches', 'sessions']);
     const a = t.a;
     if (!a.n) return el.replaceChildren(ER.tr('Nothing picked.'));
@@ -3378,7 +3410,22 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   };
   thenDraws['then-rows'] = (tb) => {
     const t = thenNow();
-    tb.replaceChildren(...(t && t.rows ? t.rows.map(moveTr) : []));
+    tb.replaceChildren(...(t && t.rows ? t.rows.filter(moved).map(moveTr) : []));
+  };
+  thenDraws['then-rest'] = (el) => {
+    const t = thenNow(), rest = t && t.rows ? t.rows.filter((r) => !moved(r)) : [];
+    el.hidden = !rest.length;
+    if (!rest.length) return el.replaceChildren();
+    const was = el.querySelector('details'), head = ER.el('tr'), body = ER.el('tbody'), thead = ER.el('thead');
+    [ER.tr('Measure'), ER.tr('Then'), ER.tr('Now'), ER.tr('Change'), ER.tr('Against the same balls')].forEach((h) => head.appendChild(ER.el('th', null, h)));
+    thead.appendChild(head);
+    body.append(...rest.map(moveTr));
+    const table = ER.el('table', 'er-t er-then'), wrap = ER.el('div', 'er-tablewrap');
+    table.append(thead, body);
+    wrap.appendChild(table);
+    const d = ER.more(rest.length === t.rows.length ? ER.tr('All {0} measures', ER.F.int(rest.length)) : ER.tr('The other {0} measures', ER.F.int(rest.length)), wrap);
+    if (was && was.open) d.open = true;
+    el.replaceChildren(d);
   };
   thenDraws['then-mix'] = (el) => {
     const t = thenNow(), s = t && t.rows ? t.shift : null;
@@ -3650,9 +3697,23 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       });
   };
 
+  // One line for a plan item: its number now and its target, with what is counted in front when `named`.
+  ER.planLine = (r, named) => {
+    const line = ER.el('p', 'er-pline');
+    const nb = ER.el('b'), tb = ER.el('b');
+    nb.appendChild(ER.span(ER.F.pct(r.now), 'plan', 'now', r.key));
+    if (r.target != null) tb.appendChild(ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
+    const what = named ? [ER.span(ER.tx(r, 'metric'), 'plan', 'metric', r.key)] : [];
+    const key = r.target != null ? (named ? ER.k('{0}: {1} now, target {2}') : ER.k('{0} now, target {1}'))
+      : (named ? ER.k('{0}: {1} now') : ER.k('{0} now'));
+    line.append(...ER.trn(key, ...what, nb, tb));
+    return line;
+  };
+
   // Since the item joined the plan: when, its number then, its number over the sessions since, and whether that moved.
+  // Left out when there is nothing to follow (never on the plan) or nothing to compare yet (no session since).
   const since = (g) => {
-    if (!g || g.state === '-') return null;
+    if (!g || g.state === '-' || !g.ever || g.since == null) return null;
     const d = ER.el('div', 'er-psince');
     const sp = (text, field) => ER.span(text, 'plan_progress', field, g.key);
     const bold = (text, field) => {
@@ -3663,20 +3724,12 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     d.appendChild(ER.el('span', 'er-label', ER.tr('Since it joined the plan')));
     const lead = ER.el('p');
     d.appendChild(lead);
-    if (!g.ever) {
-      lead.textContent = ER.tr('Never on the plan at level {0}, so there is nothing to follow.', g.level);
-      return d;
-    }
     const when = [sp(ER.F.date(g.date), 'date'), sp(String(g.session), 'session')];
     if (g.state === '0') lead.append(...ER.trn('Joined on {0} (session {1}). Already working since {2}.', ...when, sp(ER.F.date(g.runDate), 'runDate')));
     else if (g.sessionsOn < g.sessionsFrom) lead.append(...ER.trn('Joined on {0} (session {1}). On the plan after {2} of the {3} sessions from then on.', ...when, sp(String(g.sessionsOn), 'sessionsOn'), sp(String(g.sessionsFrom), 'sessionsFrom')));
     else lead.append(...ER.trn('On the plan since {0} (session {1}).', ...when));
     const nums = ER.el('p');
     d.appendChild(nums);
-    if (g.since == null) {
-      nums.textContent = ER.tr('No session played since then, so nothing to compare yet.');
-      return d;
-    }
     nums.append(...ER.trn(g.sessionsSince === 1 ? '{0} then, {1} in the session since ({3} tries).' : '{0} then, {1} over the {2} sessions since ({3} tries).',
       bold(ER.F.pct(g.then), 'then'), bold(ER.F.pct(g.since), 'since'), sp(String(g.sessionsSince), 'sessionsSince'), sp(ER.F.int(g.sinceTries), 'sinceTries')));
     const chg = ER.el('span', 'er-chg' + (g.move > 0 ? ' good' : g.move < 0 ? ' bad' : ''));
@@ -3689,8 +3742,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return d;
   };
 
+  // A plan item. One still to close shows its drill, its number and its chart. One already working is a single line,
+  // its evidence, number and chart folded under In full (the chart is drawn when the fold first opens).
   const item = (r, keep, g) => {
-    const li = ER.el('li', 'er-pitem');
+    const li = ER.el('li', 'er-pitem' + (keep ? ' er-pshort' : ''));
     li.id = 'plan-' + r.key;
     const a = ER.el('div'), b = ER.el('div');
     const head = ER.el('div', 'er-phead');
@@ -3706,13 +3761,6 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       ER.span('+' + ER.fmt1(r.gain), 'plan', 'gain', r.key)));
     const why = ER.el('p');
     why.appendChild(ER.span(ER.tx(r, 'why'), 'plan', 'why', r.key));
-    a.append(head, tag);
-    if (!keep) {
-      const drill = ER.el('div', 'er-pdrill');
-      drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
-      a.appendChild(drill);
-    }
-    a.appendChild(ER.more(ER.tr('Why'), why));
     const metric = ER.el('p', 'er-pmetric');
     metric.appendChild(ER.span(ER.tx(r, 'metric'), 'plan', 'metric', r.key));
     const now = ER.el('div', 'er-pnow');
@@ -3739,11 +3787,24 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       now.appendChild(chg);
     }
     const box = ER.el('div', 'er-ptrend');
-    b.append(metric, now, box);
     const prog = since(g);
+    a.append(head, tag);
+    if (keep) {
+      const body = ER.el('div', 'er-pfull');
+      body.append(why, metric, now, box);
+      if (prog) body.appendChild(prog);
+      const fold = ER.more(ER.tr('In full'), body);
+      a.append(ER.planLine(r), fold);
+      li.appendChild(a);
+      return [li, box, fold];
+    }
+    const drill = ER.el('div', 'er-pdrill');
+    drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
+    a.append(drill, ER.more(ER.tr('Why'), why));
+    b.append(metric, now, box);
     if (prog) b.appendChild(prog);
     li.append(a, b);
-    return [li, box];
+    return [li, box, null];
   };
 
   const list = (keep) => (el) => {
@@ -3761,7 +3822,16 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     el.replaceChildren(...built.map(([li]) => li));
     const tr = ER.rows('plan_trend');
     if (!tr) return;
-    built.forEach(([, box], i) => trend(box, mine[i], tr.filter((p) => p.item === mine[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(mine[i])));
+    built.forEach(([, box, fold], i) => {
+      const go = () => trend(box, mine[i], tr.filter((p) => p.item === mine[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(mine[i]));
+      if (!fold || fold.open) return go();
+      const once = () => {
+        if (!fold.open) return;
+        fold.removeEventListener('toggle', once);
+        go();
+      };
+      fold.addEventListener('toggle', once);
+    });
   };
   dash.draw('plan-items', list(false));
   dash.draw('plan-keep', list(true));
@@ -3777,12 +3847,15 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     const h = ER.el('h4');
     h.appendChild(ER.span(ER.tx(r, 'title'), 'plan', 'title', r.key));
-    const why = ER.el('p', 'er-muted');
-    why.appendChild(ER.span(ER.tx(r, 'why'), 'plan', 'why', r.key));
-    if (r.gain == null) return el.replaceChildren(h, why);
+    // what to practise and how far to go: its number now and target, and its drill (the why is in Coaching)
+    const line = ER.planLine(r, true);
+    line.classList.add('er-muted');
+    const drill = ER.el('div', 'er-pdrill');
+    drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
+    if (r.gain == null) return el.replaceChildren(h, line, drill);
     const num = ER.el('div', 'er-pnum');
     num.append(ER.span('+' + ER.fmt1(r.gain), 'plan', 'gain', r.key), ER.el('small', null, ER.tr('points a match')));
-    el.replaceChildren(h, num, why);
+    el.replaceChildren(h, num, line, drill);
   });
 
   // Plan history. plan_history holds the state of every item after each session at the plan's level (1 on the plan,
@@ -3859,7 +3932,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         strip.appendChild(i);
       });
       words.textContent = lines.join(' ');
-      row.append(head, strip, words);
+      row.append(head, strip);
+      if (h.runs.length) row.appendChild(words);      // never on the plan: its tag and squares say so (the sentence stays for screen readers)
       el.appendChild(row);
     });
   });
@@ -6077,7 +6151,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
 
   const draws = {};
   const redraw = (names) => names.forEach((n) => document.querySelectorAll(`[data-draw="${n}"]`).forEach((el) => draws[n](el)));
-  const OUT = ['sx-summary', 'sx-bars', 'sx-strokes-note', 'sx-strokes', 'sx-attack-note', 'sx-attack-head', 'sx-attack', 'sx-attack-next',
+  const OUT = ['sx-summary', 'sx-bars', 'sx-look-note', 'sx-strokes-note', 'sx-strokes', 'sx-attack-note', 'sx-attack-head', 'sx-attack', 'sx-attack-next',
     'sx-land-note', 'sx-land-head', 'sx-land-rows', 'sx-land-map', 'sx-hit-note', 'sx-hit-head', 'sx-hit-rows', 'sx-hit-map', 'sx-time-note', 'sx-time-head', 'sx-time', 'goal-form', 'goal-hint', 'sx-pair-note', 'sx-pair', 'sx-versus-note', 'sx-versus', 'sx-only', 'sx-map', 'sx-list', 'sx-count'];
   // what a change of st.only (the list narrowed to one line of a card) redraws
   const ONLY_OUT = ['sx-attack', 'sx-attack-next', 'sx-land-rows', 'sx-land-map', 'sx-hit-rows', 'sx-hit-map', 'sx-time', 'sx-only', 'sx-map', 'sx-list', 'sx-count'];
@@ -6163,7 +6237,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const n = s ? s.strokes.length : 0;
     if (wrap) wrap.hidden = !n;
     if (!n) return el.replaceChildren();
-    const out = [ER.tr('{0} shots of yours against the balls picked, by the stroke you chose, whatever Result is set to.', ER.F.int(n))];
+    const out = [ER.tr('{0} shots of yours against the balls picked, by the stroke you chose.', ER.F.int(n))];
     if (s.unreached) out.push(' ', ER.tr('{0} balls you did not reach are left out.', ER.F.int(s.unreached)));
     if (!(f.spin || f.side || f.depth || f.pace)) {
       out.push(' ', ER.el('b', null, ER.tr('No kind of ball is picked, so the strokes are not facing the same balls: a push mostly answers backspin and a loop topspin. Set the spin, side or speed first.')));
@@ -6225,7 +6299,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const c = s ? attackSum(s) : null, show = !!c && c.n >= MIN_SHOWN;
     if (wrap) wrap.hidden = !show;
     if (!show) return el.replaceChildren();
-    el.replaceChildren(ER.tr('{0} points in which you attacked a ball the filters pick, whatever Result is set to.', ER.F.int(c.n)));
+    el.replaceChildren(ER.tr('{0} points in which you attacked a ball the filters pick.', ER.F.int(c.n)));
   };
   draws['sx-attack-head'] = (el) => {
     const s = chosen(), c = s ? attackSum(s) : null;
@@ -6360,7 +6434,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       });
     }
     if (!v || !v.show) return el.replaceChildren();
-    const out = [ER.tr('{0} shots that landed against {1} misses and balls not reached, whatever Result is set to.', ER.F.int(v.n[0]), ER.F.int(v.missed))];
+    const out = [ER.tr('{0} shots that landed against {1} misses and balls not reached.', ER.F.int(v.n[0]), ER.F.int(v.missed))];
     if (f.role !== 'S' && (!f.shot || !(f.spin || f.side || f.depth || f.pace))) {
       out.push(' ', ER.el('b', null, ER.tr('Pick a stroke and a kind of ball first. Without both, part of any gap is which stroke you chose or which ball came, not how you hit it.')));
     }
@@ -6907,7 +6981,12 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const c = s ? landSum(s) : null, show = !!c && c.n >= MIN_SHOWN;
     if (wrap) wrap.hidden = !show;
     if (!show) return el.replaceChildren();
-    const out = [ER.tr('{0} returns and rally shots of yours that landed, among the shots the filters pick, whatever Result is set to.', ER.F.int(c.n))];
+    const out = [ER.tr('{0} returns and rally shots of yours that landed, among the shots the filters pick.', ER.F.int(c.n))];
+    el.replaceChildren(...out);
+  };
+  // above the views: what every view counts, and the warning when nothing narrows the balls down (said once, here)
+  draws['sx-look-note'] = (el) => {
+    const out = [ER.tr('The bars above and every view below count the shots the other filters pick, whatever Result is set to.')];
     if (mixed()) out.push(' ', ER.el('b', null, ER.tr(MIXED)));
     el.replaceChildren(...out);
   };
@@ -6989,8 +7068,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const c = s ? hitSum(s) : null, show = !!c && c.n >= MIN_SHOWN;
     if (wrap) wrap.hidden = !show;
     if (!show) return el.replaceChildren();
-    const out = [ER.tr('{0} shots of yours among the shots the filters pick, whatever Result is set to.', ER.F.int(c.n))];
-    if (mixed()) out.push(' ', ER.el('b', null, ER.tr(MIXED)));
+    const out = [ER.tr('{0} shots of yours among the shots the filters pick.', ER.F.int(c.n))];
     el.replaceChildren(...out);
   };
   draws['sx-hit-head'] = (el) => {
@@ -7089,8 +7167,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (wrap) wrap.hidden = !show;
     document.querySelectorAll('#sx-time-step [data-per]').forEach((b) => b.setAttribute('aria-pressed', String(!!t && b.dataset.per === t.step)));
     if (!show) return el.replaceChildren();
-    const out = [ER.tr('The share landed of the {0} shots the filters pick, counting the balls you did not reach, whatever Result is set to.', ER.F.int(t.n))];
-    if (mixed()) out.push(' ', ER.tr('No stroke or kind of ball is picked, so this is every shot you played. Set the filters to follow one skill.'));
+    const out = [ER.tr('The share landed of the {0} shots the filters pick, counting the balls you did not reach.', ER.F.int(t.n))];
     el.replaceChildren(...out);
   };
   draws['sx-time-head'] = (el) => {
@@ -7290,10 +7367,26 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     });
     return seq;
   };
+  // A card of What works with nothing in it is left out, and the note under the heading names it in one line.
+  const WK_CARDS = [['works-serves', ER.k('your serves')], ['works-strokes', ER.k('your strokes against each kind of ball')],
+    ['works-patterns', ER.k('your patterns')], ['works-place', ER.k('where and how hard you hit')]];
+  const wkEmpty = (w) => ({
+    'works-serves': !w.serves.length,
+    'works-strokes': !w.strokes.length,
+    'works-patterns': w.pats.every((p) => !p.rows.length),
+    'works-place': !w.place.length && !w.pace.length && !(w.att.n >= MIN_STROKE && w.att.rest.n >= MIN_STROKE),
+  });
   draws['wk-note'] = (el) => {
     const w = works();
     if (!w) return ER.wait(el, SRC);
-    el.replaceChildren(ER.tr('Level {0}: all {1} of your matches.', w.level, ER.F.int(w.matches)));
+    const empty = wkEmpty(w), none = WK_CARDS.filter(([id]) => empty[id]);
+    WK_CARDS.forEach(([id]) => {
+      const card = $(id);
+      if (card && card.hidden !== empty[id]) card.hidden = empty[id];
+    });
+    const out = [ER.tr('Level {0}: all {1} of your matches.', w.level, ER.F.int(w.matches))];
+    if (none.length) out.push(' ', ER.tr('Nothing stands out yet in: {0}.', none.map(([, name]) => ER.tr(name)).join(ER.tr('; '))));
+    el.replaceChildren(...out);
   };
   draws['wk-serves'] = (el) => {
     const w = works();
@@ -7536,6 +7629,31 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     el.replaceChildren(...out);
   };
 
+  // One view at a time under the filters, Side by side first (the user, 2026-12-01: less to read). The views not
+  // picked stay laid out at their width, out of sight, so their charts are drawn at size. A view with too little to
+  // show (its own `hidden`) hides its button. ER.goto to anything inside a view picks it. The PDF prints every view.
+  const looks = [...document.querySelectorAll('#shots-find .er-sxlooks > [data-look]')];
+  const lookBtns = [...document.querySelectorAll('#sx-look [data-look]')];
+  let lookWant = 'pair';
+  const lookShow = () => {
+    const open = (k) => looks.some((w) => w.dataset.look === k && !w.hidden);
+    const first = lookBtns.find((b) => open(b.dataset.look));
+    const k = open(lookWant) ? lookWant : first ? first.dataset.look : '';
+    lookBtns.forEach((b) => {
+      const hide = !open(b.dataset.look);
+      if (b.hidden !== hide) b.hidden = hide;
+      b.setAttribute('aria-pressed', String(b.dataset.look === k));
+    });
+    looks.forEach((w) => w.classList.toggle('er-sxoff', w.dataset.look !== k));
+  };
+  ER.sxLook = (k) => {
+    lookWant = k;
+    lookShow();
+  };
+  lookBtns.forEach((b) => b.addEventListener('click', () => ER.sxLook(b.dataset.look)));
+  const lookWatch = new MutationObserver(lookShow);
+  looks.forEach((w) => lookWatch.observe(w, {attributes: true, attributeFilter: ['hidden']}));
+  lookShow();
   Object.keys(draws).forEach((n) => dash.draw(n, draws[n]));
 
   const on = (id, type, fn) => {
@@ -8222,7 +8340,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   const heads = () => {
     const {sec} = want();
     return [...sec.querySelectorAll('h2,h3,#shots-find h4')].filter((h) => {
-      if (h.closest('.er-areahead,.er-off,[data-draw],[hidden],.er-multi,.er-keys')) return false;
+      if (h.closest('.er-areahead,.er-off,.er-sxoff,[data-draw],[hidden],.er-multi,.er-keys')) return false;
       const fold = h.closest('details');
       if (fold && !fold.open && !h.closest('summary')) return false;       // inside something folded away
       return h.getClientRects().length > 0 && !!(h.innerText || '').trim();
@@ -8346,6 +8464,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   ER.trail = () => trail.length;
   ER.goto = (el, o) => {
     if (!el) return;
+    const look = el.closest('.er-sxlooks > [data-look]');
+    if (look && ER.sxLook) ER.sxLook(look.dataset.look);
     const sec = el.closest('.er-area');
     const from = want(), y = window.scrollY;
     let moved = false;
@@ -8482,7 +8602,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       el.replaceChildren(ER.el('p', 'er-muted', ER.tr('Not enough matches at this level yet. Findings appear once there are enough matches and shots behind them.')));
       return;
     }
-    el.replaceChildren(...list.map((r) => ER.keycard(r, 'findings', 'title', 'h3')));
+    el.replaceChildren(...list.map((r) => ER.keycard(r, 'findings', 'title', 'h3', !!r.flat)));
   });
 })();
 </script>

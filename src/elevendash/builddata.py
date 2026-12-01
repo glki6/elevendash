@@ -625,7 +625,10 @@ if scope_ms:
                             'Your rating went from {a} to {b} in the one ranked match ({d}).', a=str(a), b=str(b), n=len(moved),
                             d=f'{b - a:+d}'.replace('-', '−'))))
         for i, (tone, text) in enumerate(notes):
-            session_notes.append(put({'key': f'{skey}|{i + 1}', 'session': skey, 'rank': i + 1, 'tone': tone}, 'text', text))
+            row = {'key': f'{skey}|{i + 1}', 'session': skey, 'rank': i + 1, 'tone': tone}
+            if i == 0 and wins:
+                row['inList'] = 1       # the page's match list says it too, so the page leaves it out; the text report keeps it
+            session_notes.append(put(row, 'text', text))
         level_before[lv].update(sc)
         matches_before[lv] += len(ms)
     write('sessions', session_rows)
@@ -1188,11 +1191,6 @@ if scope_ms:
                                fh_early=p1(fh['early']), fh_miss=p1(fh['miss']), bh_miss=p1(bh['miss']), bh_early=p1(bh['early']),
                                rallies=T(', and the rallies that follow go against you') if bh['next'] + bh['lostLater'] > bh['wonLater'] else '',
                                **kw))
-                    else:
-                        note(T('Points won by the side the serve comes to'), POINTS,
-                             [(r['pointRate'], RECV_SIDE[s]) for s, r in ((BH, bh), ('middle', mid), (FH, fh))],
-                             T('You win {bh} of points when the serve comes to your backhand side, {mid} from the middle and {fh} '
-                               'from the forehand side.', **kw))
                 if big('depth', 'long') and big('depth', 'half-long') and f('depth', 'long')['miss'] - f('depth', 'half-long')['miss'] >= 5:
                     note(T('Long serves are the ones you miss'), W('Serves you miss'),
                          [(f('depth', 'long')['miss'], W('Long serves'), 'lost'), (f('depth', 'half-long')['miss'], W('Half-long serves'), 'lost')],
@@ -1485,8 +1483,9 @@ if scope_ms:
 
         # Bars go in flat columns (bar1, bar1_label, bar1_tone, bar2 ...; `bars` is how many): a dashboard host hands a
         # nested list in a row to the page as JSON text, so rows hold plain values only.
-        def add(key, title, text, bars):
-            row = put(put({'key': key, 'rank': len(out) + 1, 'level': L}, 'title', title), 'text', text)
+        # flat: the finding finds no clear difference ("about the same"); it goes last and the page shows its headline alone
+        def add(key, title, text, bars, flat=False):
+            row = put(put({'key': key, 'rank': len(out) + 1, 'level': L, 'flat': int(flat)}, 'title', title), 'text', text)
             n = 0
             for a, v, t in bars:
                 if v is not None:
@@ -1527,7 +1526,8 @@ if scope_ms:
                   'and {l_ret}. Your rally speed was {w_speed} m/s in matches won and {l_speed} m/s in matches lost.',
                   w_rally=bold(w['rallyLanded']), w_ret=bold(w['returnsLanded']), l_rally=bold(l['rallyLanded']),
                   l_ret=bold(l['returnsLanded']), w_speed=bold(w['rallySpeed'], ER1), l_speed=bold(l['rallySpeed'], ER1)),
-                [(W('Rally shots landed, matches won'), w['rallyLanded'], 'you'), (W('Rally shots landed, matches lost'), l['rallyLanded'], 'ai')])
+                [(W('Rally shots landed, matches won'), w['rallyLanded'], 'you'), (W('Rally shots landed, matches lost'), l['rallyLanded'], 'ai')],
+                flat=not (land or pace))
 
         # the return
         lv = LV.get(str(L))
@@ -1548,7 +1548,8 @@ if scope_ms:
                 parts = [T('{rate} of points against {what}' if i == 0 else '{rate} against {what}', rate=bold(r['rate']), what=AI_SERVES[k])
                          for i, (k, r) in enumerate(spins)]
                 text += T(' You win {parts}.', parts=bilist(parts, '，'))
-            add('return', title, text, [(W('Your returns that land'), yr, 'you'), (W("The AI's returns that land"), ar, 'ai')])
+            add('return', title, text, [(W('Your returns that land'), yr, 'you'), (W("The AI's returns that land"), ar, 'ai')],
+                flat=ar - FIND_GAP < yr < ar + FIND_GAP)
 
         # short points against rallies
         r12, r3 = g(I, f'{L}|rally|1-2', 'rate'), g(I, f'{L}|rally|3+', 'rate')
@@ -1563,7 +1564,7 @@ if scope_ms:
             add('rally', title,
                 T('Points that end on the serve or the return give you {short}. Once a point reaches a third shot, you win {long} of them.',
                   short=bold(r12), long=bold(r3)),
-                [(W('Won when it ends by shot 2'), r12, 'you'), (W('Won when it reaches shot 3'), r3, 'you')])
+                [(W('Won when it ends by shot 2'), r12, 'you'), (W('Won when it reaches shot 3'), r3, 'you')], flat=-FIND_GAP < d < FIND_GAP)
 
         # your serve: spin and depth
         kinds = [(k, I[f'{L}|youServe|{k}']) for k in ('topspin', 'backspin', 'little spin')
@@ -1602,7 +1603,7 @@ if scope_ms:
                         (T('Points won, {kind} serves', kind=SERVE_ADJ[used[0]]), used[1]['rate'], 'you')]
             else:
                 bars = [(W('Points won, short serves'), short['youWonRate'], 'you'), (W('Points won, other serves'), rest, 'you')]
-            add('serve', title, text, bars)
+            add('serve', title, text, bars, flat=not (spin or depth))
 
         # rally shots by type
         mine = [S[f'L{L}|You|{s}'] for s in SHOT_ORDER if f'L{L}|You|{s}' in S and S[f'L{L}|You|{s}']['shots'] >= FIND_MIN_SHOTS]
@@ -1611,6 +1612,7 @@ if scope_ms:
             most = max(mine, key=lambda r: r['shots'])
             best = max(mine, key=lambda r: r['landed'] or 0)
             one, many = lambda r: SHOT_ONE[r['shot']], lambda r: SHOT_MANY[r['shot']]
+            flat = best is not most and (best['landed'] or 0) - (most['landed'] or 0) < FIND_LAND_GAP
             if best is not most and (best['landed'] or 0) - (most['landed'] or 0) >= FIND_LAND_GAP:
                 title = T('Your {best} lands more often than your {most}', best=one(best), most=one(most))
             elif best is most:
@@ -1627,7 +1629,10 @@ if scope_ms:
                           shot=one(t), share=bold(t['share']), land=bold(t['landed']))
             add('shots', title, text,
                 [(T('Your {shots} that land', shots=many(best)), best['landed'], 'you'),
-                 (T('Your {shots} that land', shots=many(most)), most['landed'], 'you')])
+                 (T('Your {shots} that land', shots=many(most)), most['landed'], 'you')], flat=flat)
+        out.sort(key=lambda r: r['flat'])
+        for i, r in enumerate(out):
+            r['rank'] = i + 1
         return out
 
 
