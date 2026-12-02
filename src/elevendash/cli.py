@@ -14,9 +14,9 @@
   elevendash backup [--out FILE]         one file with your logs, notes and settings, to move to another computer
   elevendash restore FILE [DIR]          unpack a backup into a new workspace and build it
   elevendash export [--format csv|json]  matches, points and shots as tables for other tools (match data only)
-  elevendash coach [--lang en|zh] [--out FILE|-]
-                                         a short coaching brief (Markdown) for a coach or an AI coaching tool, kept
-                                         in export/coaching: a new file only when there are new matches
+  elevendash coach [--length short|standard|detailed] [--lang en|zh] [--out FILE|-]
+                                         a coaching brief (Markdown) for a coach or an AI coaching tool, kept in
+                                         export/coaching: a new file only when there are new matches
   elevendash share --last N | --from DATE [--to DATE] | --match KEY
                                          a dashboard file of some matches only, to send to a coach
   elevendash machine [--put | --undo | --out FILE] [--item KEY ...]
@@ -361,7 +361,10 @@ def main(argv=None):
     p = sub.add_parser('export', help='write matches, points and shots as CSV or JSON')
     p.add_argument('--format', choices=('csv', 'json'), default='csv')
     p.add_argument('--out', help='the folder to write into (default: export/ in the workspace)')
-    p = sub.add_parser('coach', help='write a short coaching brief (Markdown) for a coach or an AI coaching tool')
+    p = sub.add_parser('coach', help='write a coaching brief (Markdown) for a coach or an AI coaching tool')
+    p.add_argument('--length', choices=('short', 'standard', 'detailed'), default='standard',
+                   help='short (about 1,500 words for one player), standard (about twice that, the default) or '
+                        'detailed (about four times)')
     p.add_argument('--lang', choices=('en', 'zh'), help='English or Traditional Chinese (default: the lang setting)')
     p.add_argument('--out', help='the file to write (default: a new file in export/coaching named after your newest '
                                  'match, or the one there already when no match is new; - prints it)')
@@ -475,18 +478,19 @@ def main(argv=None):
             lang = a.lang or ws.config().get('lang') or 'en'
             lang = lang if lang in coach.LANGS else 'en'
             if a.out == '-':
-                print(coach.brief(ws.build, lang))
+                print(coach.brief(ws.build, lang, a.length))
                 return 0
             if a.out:
-                got = coach.write(ws.build, a.out, lang)
-                print(f'Coaching brief: {got["file"]} ({got["kb"]} KB). Match data only: no log lines, tokens or account details.')
-                return 0
-            got = coach.latest(ws.root, ws.build, lang, keep=True)
-            if got['new']:
-                print(f'Coaching brief, up to the match that ended {got["stamp"]}: {got["file"]} ({got["kb"]} KB). '
+                got = coach.write(ws.build, a.out, lang, a.length)
+                print(f'Coaching brief, {a.length}: {got["file"]} ({got["kb"]} KB). '
                       'Match data only: no log lines, tokens or account details.')
+                return 0
+            got = coach.latest(ws.root, ws.build, lang, keep=True, length=a.length)
+            if got['new']:
+                print(f'Coaching brief, {a.length}, up to the match that ended {got["stamp"]}: {got["file"]} '
+                      f'({got["kb"]} KB). Match data only: no log lines, tokens or account details.')
             else:
-                print(f'No new matches since this brief, up to the match that ended {got["stamp"]}: {got["file"]}')
+                print(f'No new matches since this {a.length} brief, up to the match that ended {got["stamp"]}: {got["file"]}')
             return 0
         if a.cmd == 'share':
             if not (a.last or a.since or a.until or a.match):

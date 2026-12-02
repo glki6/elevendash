@@ -1,3 +1,7 @@
+## What's new in 1.2.1
+
+- **Coaching brief in three lengths.** Pick one before you copy; each shows its size for your data. **Short** is the brief as it was, about 1,500 words for one player: small enough for a small model. **Standard**, now the default, is about twice as long: it adds why and how to practise every plan item and how it went session by session, the balls you miss most, serves and returns, matches won against lost, your form, and more sessions and notes. **Detailed** is about four times as long: it adds ball machine settings for every item, the kinds of serve both ways, how a session goes from its first match on, how you do at each difficulty, and a longer history, for a large model or a coach. The button names the length (**Copy the standard brief**), and each length is kept as its own file in `export\coaching`. On the command line: `elevendash coach --length short|standard|detailed`.
+
 ## What's new in 1.2.0
 
 - **Ball machine training.** Every item of the training plan now comes with settings for Eleven's own ball machine that send you the ball the item is about, worked out from the AI's balls in your recent sessions. Tick the items to work on under **Ball machine training** in Coaching (or press **Train this** on an item), then press **Train in game**: the presets go into the game's ball machine. Quit Eleven and start it again, then open Practice › Ball machine. They are numbered after your own presets, which stay as they were, switched off. The page lists the numbers, and **Put back** undoes it.
