@@ -9,30 +9,35 @@ elevendash share for some matches only).
 
 Restoring takes only the names a backup may hold, each to its own place, so a file made to look like a backup cannot
 write anywhere else. It goes into a workspace that holds no game logs yet.
+
+The workspace keeps its logs compressed (logstore); in a backup each log is the plain ALL-….log, as the game wrote it
+(the zip compresses it as much), so a backup reads the same in any version. Restoring compresses them again.
 """
 import datetime
 import json
 import os
 import shutil
+import time
 import zipfile
 
-from . import __version__, workspace
-from .fetch import LOG_NAME
+from . import __version__, logstore, workspace
+from .logstore import LOG_NAME
 
 MARK = 'elevendash-backup.json'                 # says what the file is
 FILES = ('notes.json', 'videos.json')           # kept as they are
-SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample')      # of elevendash.json; the rest belongs to one computer
+SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos')      # of elevendash.json; the rest belongs to one computer
 MAX_FILE = 1 << 30                              # the largest log taken out of a backup
 MAX_TOTAL = 16 << 30
 
 
 def _logs(ws):
-    return sorted(n for n in os.listdir(ws.logs) if LOG_NAME.match(n)) if os.path.isdir(ws.logs) else []
+    return logstore.names(ws.logs)
 
 
 def make(ws, out=None):
     """Write the backup of a workspace. Returns (path, {'logs': how many, 'bytes': its size})."""
-    names = _logs(ws)
+    kept = logstore.files(ws.logs)
+    names = list(kept)
     if not names:
         raise ValueError('there are no game logs to back up yet')
     now = datetime.datetime.now()
@@ -50,7 +55,11 @@ def make(ws, out=None):
                 if os.path.isfile(path):
                     z.write(path, name)
             for name in names:
-                z.write(os.path.join(ws.logs, name), 'logs/' + name)
+                p = kept[name]
+                info = zipfile.ZipInfo('logs/' + name, time.localtime(os.path.getmtime(p))[:6])
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with logstore.open_bytes(p) as src, z.open(info, 'w') as dst:
+                    shutil.copyfileobj(src, dst, 1 << 20)
         os.replace(part, out)
     finally:
         if os.path.exists(part):
@@ -101,5 +110,6 @@ def _restore(path, root, say):
             os.replace(dest + '.part', dest)
         if settings:
             ws.set(**settings)
+    logstore.compress_all(ws.logs)
     say(f'  Restored {len(logs)} log file(s) into {ws.root}' + (f', made by elevendash {mark["version"]}' if mark.get('version') else ''))
     return {'logs': len(logs), 'notes': 'notes.json' in take}

@@ -11,14 +11,13 @@ import platform
 import sys
 import traceback
 
-from . import __version__, health
+from . import __version__, health, logstore
 from .extract import extract_log
-from .fetch import LOG_NAME
 
 HEAD = ('elevendash diagnostic report',
         'Read it before you share it. It holds no log lines, account details, tokens, names, ids, addresses, paths or '
         'dates, and none of your scores: only versions, counts, sizes and the problems found in reading your logs.')
-SAFE = {'hand': ('auto', 'left', 'right'), 'theme': ('dark', 'light'), 'lang': ('en', 'zh')}
+SAFE = {'hand': ('auto', 'left', 'right'), 'theme': ('dark', 'light'), 'lang': ('en', 'zh'), 'videos': ('off', 'on')}
 
 
 def _mb(n):
@@ -66,10 +65,13 @@ def make(ws, read=True):
     out.append('')
 
     files = sorted(glob.glob(os.path.join(ws.logs, '*'))) if os.path.isdir(ws.logs) else []
-    logs = [p for p in files if os.path.isfile(p) and LOG_NAME.match(os.path.basename(p))]
-    other = [p for p in files if p not in logs and not p.endswith('.part')]
-    sizes = [os.path.getsize(p) for p in logs]
-    out.append(f'Game logs: {len(logs)}' + (f', {_mb(sum(sizes))} in all, the largest {_mb(max(sizes))}' if sizes else ''))
+    logs = list(logstore.files(ws.logs).values())       # each log once, kept compressed or plain
+    other = [p for p in files if not logstore.is_stored(os.path.basename(p)) and not p.endswith('.part')]
+    sizes = [logstore.size(p) for p in logs]
+    disk = sum(os.path.getsize(p) for p in logs)
+    packed = sum(p.endswith(logstore.GZ) for p in logs)
+    out.append(f'Game logs: {len(logs)}' + (f', {_mb(sum(sizes))} in all, the largest {_mb(max(sizes))}' if sizes else '')
+               + (f'; {packed} kept compressed, {_mb(disk)} on disk' if packed else ''))
     if other:
         out.append(f'  {len(other)} other file(s) in logs/, not read (not named like a game log)')
     if read and logs:
@@ -110,9 +112,14 @@ def make(ws, read=True):
             pass
     page = os.path.join(ws.site, 'index.html')
     out.append(f'Dashboard file: {_mb(os.path.getsize(page))}' if os.path.exists(page) else 'Dashboard file: not written yet')
-    out.append(f'Video links: {"a videos.json is there" if os.path.exists(ws.videos) else "none"}')
+    if os.path.exists(ws.videos):           # links to session recordings: off unless the hidden setting videos=on
+        try:
+            on = ws.config().get('videos') == 'on'
+        except (OSError, ValueError, AttributeError):
+            on = False
+        out.append(f'Video links: a videos.json is there, links {"on" if on else "off"}')
     out.append('')
-    out.append('Settings (values are shown only for hand, theme and lang):')
+    out.append('Settings (values are shown only for hand, theme, lang and videos):')
     out += settings(ws)
     return '\n'.join(out) + '\n'
 

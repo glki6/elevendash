@@ -55,6 +55,37 @@ class Share(unittest.TestCase):
             self.assertEqual(sum(r['points'] for r in got['matches']), len(got['points']))
             self.assertFalse(any(r.get('video') for r in got['matches']))
 
+    def test_video_links_only_when_switched_on(self):
+        """Links to session recordings (videos.json) are kept in the code but off: a build leaves them out unless the
+        hidden setting videos=on is set, and "elevendash config" lists the setting only once it is set."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = workspace.init(os.path.join(tmp, 'ws'))
+            names = sample.write_logs(ws.logs)
+            with open(ws.videos, 'w', encoding='utf-8') as f:
+                json.dump([{'id': 'vid1', 'kind': 'full', 'privacy': 'unlisted', 'title': 'A session', 'url': 'https://example.com/v',
+                            'at': '2026-01-01', 'duration': 10 ** 7, 'audio_start': 0,
+                            'sync': [{'log': n, 'lag': 0} for n in names]}], f)
+
+            def build():
+                cli.do_build(ws, say=quiet)
+                with open(os.path.join(ws.build, 'matches.json'), encoding='utf-8') as f:
+                    ms = json.load(f)['rows']
+                with open(os.path.join(ws.build, 'videos.json'), encoding='utf-8') as f:
+                    return sum(bool(r.get('video')) for r in ms), json.load(f)['rows']
+
+            said = []
+            self.assertEqual(cli.do_config(ws, [], say=said.append), 0)
+            self.assertFalse([s for s in said if s.startswith('videos')])
+            self.assertEqual(build(), (0, []))
+            self.assertEqual(cli.do_config(ws, ['videos=on'], say=said.append), 0)
+            self.assertIn('videos = on', '\n'.join(said))
+            linked, videos = build()
+            self.assertGreater(linked, 0)
+            self.assertEqual([v['key'] for v in videos], ['vid1'])
+            cli.do_config(ws, ['videos=off'], say=quiet)
+            self.assertEqual(build(), (0, []))
+            self.assertEqual(cli.do_config(ws, ['videos=maybe'], say=quiet), 2)
+
     def test_your_own_data_is_as_it_was(self):
         path = os.path.join(self.ws.build, 'matches.json')
         before = os.path.getmtime(path), sorted(os.listdir(self.ws.build))

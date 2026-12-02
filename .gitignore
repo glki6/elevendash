@@ -3,6 +3,8 @@ elevendash.json
 # Game logs hold account tokens, location and device ids. They never leave your computer.
 logs/
 *.log
+*.log.gz
+*.log.gz.part
 # Built from the logs
 build/
 site/

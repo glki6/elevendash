@@ -65,7 +65,7 @@ into `backups` in your folder, to move to another computer: there, the welcome s
 it and builds the dashboard again. The logs in a backup hold your account tokens, so keep it on your own drives and
 never send or post it. *Export as CSV* or *JSON* writes your matches, points and shots as tables for other tools into
 `export`, with a `columns.txt` that says what each column holds: match data only, with no log lines, tokens or account
-details.
+details. The coaching brief is in Coaching (see [Training plan](#training-plan)).
 
 To show a coach some of your matches and not your whole history, pick them under **Matches you pick** and press
 **Share these matches…**. It writes a dashboard file of those matches alone into `share` (see
@@ -86,6 +86,21 @@ app on private networks, allow it. The phone gets the same dashboard and the sam
 phone has a connection, as long as the computer is on with the app running: tick **Start with Windows** to keep it
 running from sign-in (it doesn't open a browser tab then, and while the phone link is on it doesn't stop by itself).
 **New link** ends the old one, for a lost phone. See `SECURITY.md`.
+
+### Trainer
+
+Tick **Settings › Trainer** before you play the AI, with Eleven's File Sharing on. After each game a card says the score
+and one thing to work on from that game's points (the serve, your returns on one side, fast or slow balls), and when
+the match is over one more card gives the result, each game's score and what cost you most over the whole match.
+**Say the tips** picks what the computer or the phone reads out, in the page's language: **After the match** (the
+default), **After each game**, or **Never** (cards only); each computer or phone keeps its own choice.
+
+A tip cannot come the moment a game ends. Eleven saves its log to the headset only about every 10 seconds, each time
+with lines some 12 seconds old, so a game's end reaches the app 12 to 22 seconds after it, when the next game has often
+started; that is why it speaks after the match unless you pick otherwise. **Look at the Quest's log** sets how often
+the app checks (every 5, 10, 20 or 30 seconds, or every minute; 10 by default): more often than every 10 seconds gains
+only a few seconds. It reads the whole log only when a game could have ended, going by the score, and keeps it in
+memory, not on disk; online matches get no tips. Untick it when you stop playing.
 
 ### Updating
 
@@ -143,7 +158,7 @@ The same point in 3D, with the spin of the ball shown in the corner. "Deciding s
 
 ![A card for one match: the result, a bar for every point, six numbers, how the points ended and you against the AI.](pages/img/card.png)
 
-A picture of any match to send or post. It has no names, links or videos in it.
+A picture of any match to send or post. It has no names or links in it.
 
 ### Session card
 
@@ -156,7 +171,21 @@ against your average before it.
 
 ![Training plan items, each with a drill, what it is worth in points a match, and a chart of the number against its target.](pages/img/plan.png)
 
-What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. An item already working is one line, its number against the target, with the rest under In full. Plan history, under it, shows session by session when each item joined the plan, whether it left, and whether it came back.
+What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. An item already working is one line, its number against the target, with the rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it uses there.
+
+**Ball machine training**, under the plan, is a list of those items to tick: the ones still to work on start ticked,
+and **Train this** on an item ticks the same box. In the app, **Train in game** puts the ticked items' presets in the
+game's ball machine for you (Eleven and its File Sharing on; then restart Eleven): your own presets stay, switched off,
+and **Put back** undoes it. They are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the
+first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching brief** is one short page (about 1,500 words) with your training
+plan, its drills and ball machine settings, the findings, your recent sessions and what the terms mean, in the page's
+language. In the app it is shown right there: **Copy the brief** copies it in one click, to paste into an AI coaching
+tool (including one that runs on your own computer: it is small enough for a small model to read in one go) or to give
+to a coach. Copying also keeps it in `export/coaching`, named after your newest match (`coaching-2026-02-04-2150.md`,
+`…-zh.md` in Chinese), so older briefs stay: a new file only when there are new matches. With none since, the brief
+kept before is the one shown and copied, and the page says so. Match data only, with no log lines, tokens or account
+details. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
+came back.
 
 ### What works for you
 
@@ -226,8 +255,7 @@ expect. No opponent's name appears anywhere.
 
 The online side should work, but treat it as untested. It is built and checked on generated matches, and on one real
 online match, where every hit of both players and their metrics matched 11hero's. One match cannot show what a
-season of online play looks like, so expect rough edges, and please report them (see `CONTRIBUTING.md`). The misses
-reel and the session videos are still made for sessions against the AI only.
+season of online play looks like, so expect rough edges, and please report them (see `CONTRIBUTING.md`).
 
 ## Privacy first
 
@@ -251,9 +279,12 @@ each online match's ratings with the players' ids replaced by stand-ins), so it 
 addresses, and every other mention of those values). It is for a problem the short copy cannot show, and needs a
 closer read before you share it.
 
-The only network requests elevendash makes are two read-only calls to your own Quest on your own network
-(`/getListing` and `/downloadFile`). It never uploads to the headset or deletes anything there. The app's server
-listens on this computer only (127.0.0.1). See `SECURITY.md`.
+The only network requests elevendash makes go to your own Quest on your own network. Importing is two read-only calls
+(`/getListing` and `/downloadFile`); the trainer makes the same two calls while it is on. It never
+deletes anything on the headset, and it writes there only when you
+press **Train in game** (or run `elevendash machine --put`): one file, the game's ball machine settings
+(`settings/BallLauncherSettings.json`), after a copy of the one there is kept in `backups/ball-machine`. The app's
+server listens on this computer only (127.0.0.1). See `SECURITY.md`.
 
 ## From source
 
@@ -287,6 +318,9 @@ To get the logs over Wi-Fi: in Eleven open **Settings > Network Settings > File 
 address such as `192.168.1.20:8090`. The computer must be on the same network. The headset keeps only its most recent
 launches, so fetch after each session; elevendash keeps a copy of every log it has seen.
 
+Logs are kept compressed (`.log.gz`, about 7 times smaller, nothing lost): each copy is read back and checked
+against the log before the plain one is removed. Backups and redacted copies are plain logs, as the game wrote them.
+
 No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB cable, a file manager) and run
 `elevendash import <folder>`.
 
@@ -297,7 +331,7 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash import PATH ...` | Copy logs from files or folders |
 | `elevendash build` | Turn the logs into match data (`build/`, one JSON file per dataset) |
 | `elevendash report` | Print the last session: results, notes, session and all-time win rates |
-| `elevendash site [--out FILE] [--no-videos] [--theme dark\|light] [--lang en\|zh]` | Write the dashboard (`site/index.html`) |
+| `elevendash site [--out FILE] [--theme dark\|light] [--lang en\|zh]` | Write the dashboard (`site/index.html`) |
 | `elevendash pdf [--out FILE] [--theme dark\|light] [--lang en\|zh]` | Print the dashboard to a PDF (needs Chrome, Edge or Chromium) |
 | `elevendash update [--offline]` | fetch + build + report + site |
 | `elevendash app [--shortcut] [--no-browser] [--port N]` | The dashboard in your browser with an Import button; `--shortcut` adds it to the Start menu and desktop (Windows) |
@@ -305,6 +339,8 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash backup [--out FILE]` | One file with your logs, notes and settings, to move to another computer. It holds your account tokens: keep it on your own drives |
 | `elevendash restore FILE [DIR]` | Unpack a backup into a new or empty folder and build its dashboard |
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
+| `elevendash coach [--lang en\|zh] [--out FILE\|-]` | A short coaching brief in Markdown for a coach or an AI coaching tool, kept in `export/coaching` and named after your newest match: a new file only when there are new matches, else it names the one there (`--out` writes where you say; `-` prints it). Match data only |
+| `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |
 | `elevendash redact [--full] LOG OUT` | A copy of a log with only the lines elevendash reads: no account, people or location data |
@@ -320,23 +356,14 @@ from 2023 or later unpacks it as it opens): send it as a file, or upload it to a
 static host (GitHub Pages, Netlify, Cloudflare Pages). A view's level, session and match are kept in the address after
 `#`, so a link can open a particular match. In the browser, Save as PDF prints it.
 
-If you upload session videos (below), the dashboard links to them. `--no-videos` leaves those links out.
-
 **Some matches only.** `elevendash share --last 1` (the last session; or `--from DATE --to DATE`, or `--match KEY`),
 or **Share these matches…** in the app, writes a dashboard of just those matches into `share/`. It is built as if
 they were all the matches you have, so nothing of the others is in the file: every number, chart and plan in it comes
-from the shared matches, and sessions are counted among them. It holds no video links, notes, journal or goals.
+from the shared matches, and sessions are counted among them. It holds no notes, journal or goals.
 
 The dashboard opens dark and in English; switches at the top change the look (dark or light) and the language
 (English or Traditional Chinese), and the address remembers the choice. `?theme=light` or `?lang=zh` on the file's
 address, or `elevendash config theme=light lang=zh`, changes what it opens with. The PDF follows the same settings.
-
-## Optional: session videos on YouTube
-
-`youtube/` uploads a session's headset recording, an automatic highlight reel and a reel of the balls you missed most
-(a few of the misses, then the same ball landed) to your own YouTube channel, always as unlisted, and lines the
-recording up with the log by the sound of the ball, so every point on the dashboard gets a "watch" link. It needs `pip install -e ".[youtube]"`, ffmpeg on the PATH, and your own Google Cloud OAuth client
-(Desktop app, YouTube Data API v3). See the top of `youtube/yt.py`. The reel's captions use a Windows font for now.
 
 ## How it works
 
@@ -350,12 +377,11 @@ recording up with the log by the sound of the ball, so every point on the dashbo
 | `src/elevendash/i18n.py`, `web/zh-Hant.json` | The two languages: the page's text, chart labels and written notes, keyed by the English |
 | `src/elevendash/voice.py` | The wording for matches against people: every sentence that names the AI or an AI level, reworded by rule |
 | `src/elevendash/site.py`, `pdf.py` | The single-file dashboard and its PDF |
-| `src/elevendash/fetch.py`, `cli.py`, `workspace.py` | Getting logs, the command line, where your data lives |
+| `src/elevendash/fetch.py`, `logstore.py`, `cli.py`, `workspace.py` | Getting logs, keeping them compressed, the command line, where your data lives |
 | `src/elevendash/app.py`, `web/app.*`, `web/welcome.html` | The app: a local server, Import and Settings behind the dashboard's gear button, notes kept in the workspace |
 | `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
 | `src/elevendash/sample.py`, `redact.py` | Generated logs for the demo and tests; redacted copies of real logs |
 | `tests/` | `python -m unittest discover -s tests` |
-| `youtube/` | Optional video uploads and highlight reels |
 | `integrations/claude_dashboard/` | Keeps a hosted copy of the dashboard on claude.ai in step with a workspace (optional) |
 | `research/` | Calibration against 11hero |
 | `tools/pagetest/` | Opens a built dashboard in headless Chrome and Firefox and checks that it works: `python tools/pagetest/run.py site/index.html` |
@@ -391,7 +417,7 @@ online matches are welcome (redacted): see `CONTRIBUTING.md`. What comes next is
 ### Known limitations
 
 - **Tested on one player.** The numbers and written findings are checked on one player's logs and on generated ones.
-- **Online matches** are close to untested (see above). The misses reel and session videos are for AI sessions only.
+- **Online matches** are close to untested (see above).
 - **Dates in the logs** are read as month/day/year, as the game writes them on a US-English headset. A headset set to
   another date format may give wrong dates or logs that do not read.
 - **Only matches played to the end count.** A match stopped before the end (a restart, a quit, a match left during a
@@ -407,7 +433,6 @@ online matches are welcome (redacted): see `CONTRIBUTING.md`. What comes next is
   change what such a link opens. Links to one match or one session are not affected.
 - **The Windows app is not code-signed**, so Windows asks before the first start.
 - **Your phone** reaches the app only through Tailscale; there is no other remote access.
-- **Session videos** need your own Google Cloud OAuth client, and the reels' captions use a Windows font.
 
 ## Backstory
 

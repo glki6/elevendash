@@ -26,6 +26,16 @@
     bar.msg.removeAttribute('role');
     bar.msg.removeAttribute('aria-live');
   }
+  // A choice in a list is plain text, so it cannot hold both languages as the rest of the panel does: it holds the
+  // English, data-zh the Chinese, and the page's language picks which shows.
+  const pickLang = () => {
+    for (const o of document.querySelectorAll('option[data-zh]')) {
+      if (!o.dataset.en) o.dataset.en = o.textContent;
+      o.textContent = zh() ? o.dataset.zh : o.dataset.en;
+    }
+  };
+  pickLang();
+  new MutationObserver(pickLang).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   // a message in both languages; the page's language picks which shows. mirror: false keeps it off the guide.
   const say = (el, en, zhText, cls, mirror) => {
     const a = document.createElement('span');
@@ -57,10 +67,10 @@
   };
   const NO_MATCHES = ['The logs are in, but none of them holds a finished match yet. Play a match to the end in Eleven, then import again.',
     '記錄已匯入，但還沒有一場打完的比賽。在 Eleven 打完一場比賽後再匯入。'];
-  const when = (iso) => {
+  const when = (iso, z = zh()) => {
     const d = new Date(iso);
     if (isNaN(d)) return '';
-    return d.toLocaleString(zh() ? 'zh-Hant' : undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+    return d.toLocaleString(z ? 'zh-Hant' : undefined, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
   };
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
@@ -388,9 +398,461 @@
     share.btn.disabled = !!s.busy;
   };
 
+  // Ball machine training (on the computer only). The dashboard's section lists what to train, the same picks as Train
+  // this on the plan (window.ER.train). Train in game puts those items' presets in the game's ball machine file on the
+  // Quest (app.py machine_put); Put back puts the copy kept before back. The phone gets a line saying where it is.
+  let mach = null, machAsked = false;
+  const MACH_ZH = [
+    [/^There is no ball machine file on the Quest yet/, '頭戴裝置上還沒有發球機檔案。請在 Eleven 開啟發球機，隨便儲存一次預設，然後再試。'],
+    [/^The ball machine file on the Quest changed while this ran/, '執行期間頭戴裝置上的發球機檔案變了。請在 Eleven 關掉發球機選單後再試。'],
+    [/^No Quest address yet/, '還沒有頭戴裝置位址：請先在「設定」中輸入。'],
+    [/^An import is running/, '正在匯入，完成後再試。'],
+    [/^The ball machine file is being written already/, '發球機檔案正在寫入中。'],
+    [/^There is no copy of an earlier ball machine file/, '沒有可以放回的發球機檔案副本。'],
+    [/^Pick at least one item to train/, '請至少選一個要訓練的項目。'],
+    [/^These items have no ball machine settings/, '有些項目沒有發球機設定：請重新整理頁面後再選。'],
+    [/^Nothing on the training plan needs work with ball machine settings/, '訓練計劃上需要練的項目都沒有發球機設定：請選一個已經做得好的項目。'],
+  ];
+  const machZh = (m) => (MACH_ZH.find(([re]) => re.test(m)) || [0, m])[1];
+  const machPicks = () => (window.ER && window.ER.train ? window.ER.train() : null);
+  const machState = () => {
+    if (!mach || !mach.put) return;
+    const t = machPicks();
+    mach.put.disabled = mach.busy || !t || !t.any;
+  };
+  // the numbers the presets got in the game's ball machine, by item: 13.1–13.2 Serve to your forehand (switched on)
+  const machGroups = (added) => {
+    const gs = [];
+    for (const p of added || []) {
+      const num = p.number || String(p.name).split(' ')[0];
+      const g = gs.find((x) => x.item === p.item && x.on === p.on);
+      if (g) g.last = num;
+      else gs.push({item: p.item, title: p.title || p.item, title_zh: p.title_zh || p.title || p.item, on: p.on, first: num, last: num, names: []});
+      gs[gs.length - 1].names.push(p.name);
+    }
+    return gs;
+  };
+  const machList = (added) => {
+    const ul = document.createElement('ul');
+    ul.className = 'ed-bm-nums';
+    for (const g of machGroups(added)) {
+      const li = document.createElement('li'), b = document.createElement('b'), st = document.createElement('small');
+      b.textContent = g.first === g.last ? g.first : `${g.first}–${g.last}`;
+      li.title = g.names.join('\n');
+      st.append(...two(g.on ? 'switched on' : 'off: switch it on in the game', g.on ? '已開啟' : '關閉：可在遊戲中開啟'));
+      li.append(b, ' ', ...two(g.title, g.title_zh), ' ', st);
+      ul.append(li);
+    }
+    return ul;
+  };
+  const machHead = (top, at) => {
+    const after = top ? [`, after your own presets (up to ${top})`, `，在你自己的預設（到 ${top}）之後`] : ['', ''];
+    return at ? [`In the game's ball machine since ${when(at, false)}${after[0]}:`, `${when(at, true)} 起在遊戲的發球機裡${after[1]}：`]
+      : [`In the game's ball machine${after[0]}:`, `在遊戲的發球機裡${after[1]}：`];
+  };
+  const machShow = (v) => {
+    if (!mach || !mach.undo) return;
+    mach.undo.hidden = !v.undo;
+    if (v.undo) mach.undo.replaceChildren(...two(`Put back the file from ${when(v.undo, false)}`, `放回 ${when(v.undo, true)} 的檔案`));
+    const l = v.last;
+    mach.now.hidden = !(l && l.added && l.added.length);
+    if (mach.now.hidden) return mach.now.replaceChildren();
+    const head = document.createElement('p'), h = machHead(l.top, l.at);
+    head.append(...two(h[0], h[1]));
+    mach.now.replaceChildren(head, machList(l.added));
+  };
+  const machineUi = async (s) => {
+    const host = document.getElementById('bm-act');
+    if (!host || !s.built) return;
+    const noapp = document.getElementById('bm-noapp');
+    if (noapp) noapp.hidden = true;
+    if (!mach) {
+      const box = document.createElement('div');
+      box.className = 'ed-share ed-bm';
+      box.id = 'ed-machine';
+      if (s.remote) {
+        const note = document.createElement('small');
+        note.append(...two('Train in game is on the dashboard on your computer, where the app runs: it writes to the Quest from there.',
+          '「在遊戲中訓練」在電腦上的儀表板裡，也就是 app 執行的地方：它從那裡寫入頭戴裝置。'));
+        box.append(note);
+        host.append(box);
+        mach = {box};
+        return;
+      }
+      const row = document.createElement('div'), put = document.createElement('button'), undo = document.createElement('button'),
+        note = document.createElement('small'), msg = document.createElement('span'), now = document.createElement('div');
+      row.className = 'ed-machine-row';
+      put.type = undo.type = 'button';
+      put.className = 'ed-app-btn ed-app-main ed-bm-go';
+      put.id = 'ed-machine-put';
+      put.append(...two('Train in game', '在遊戲中訓練'));
+      undo.className = 'ed-app-link';
+      undo.id = 'ed-machine-undo';
+      undo.hidden = true;
+      note.append(...two('Eleven must be open with File Sharing on. Afterwards quit Eleven and start it again: it reads the ball machine file when it starts. Then Practice › Ball machine. Your own presets stay, switched off, and a copy of the file is kept first.',
+        'Eleven 必須開著，檔案分享也要開著。完成後請結束 Eleven 再重新開啟：它在啟動時讀取發球機檔案。然後到「練習 › 發球機」。你自己的預設會保留，但會關閉；也會先保留一份檔案副本。'));
+      msg.className = 'ed-app-msg';
+      msg.setAttribute('role', 'status');
+      now.className = 'ed-bm-now';
+      now.id = 'ed-machine-now';
+      now.hidden = true;
+      row.append(put, undo);
+      box.append(row, note, msg, now);
+      host.append(box);
+      mach = {box, put, undo, msg, now, busy: false};
+      const act = (action) => async () => {
+        const t = machPicks();
+        if (action === 'put' && (!t || !t.any)) return say(msg, 'Pick at least one item above first.', '請先在上面至少選一個項目。', 'bad');
+        mach.busy = true;
+        put.disabled = undo.disabled = true;
+        say(msg, action === 'put' ? 'Reading the ball machine file on the Quest…' : 'Putting the earlier file back…',
+          action === 'put' ? '正在讀取頭戴裝置上的發球機檔案…' : '正在放回先前的檔案…');
+        try {
+          const r = await A.api('POST', '/api/machine', action === 'put' ? {action, items: t.keys} : {action});
+          if (action === 'put') {
+            const nums = r.added.map((p) => p.number || String(p.name).split(' ')[0]);
+            const span = nums.length > 1 ? `numbers ${nums[0]} to ${nums[nums.length - 1]}` : `number ${nums[0]}`;
+            const spanZh = nums.length > 1 ? `${nums[0]} 到 ${nums[nums.length - 1]}` : nums[0];
+            const own = r.top ? [`, after your own presets (up to ${r.top})`, `，排在你自己的預設（到 ${r.top}）之後`] : ['', ''];
+            say(msg, `Done: ${plural(r.added.length, 'preset', 'presets')} in the game's ball machine as ${span}${own[0]}. ` +
+              'Quit Eleven and start it again, then Practice › Ball machine.',
+              `完成：${r.added.length} 個預設已放進遊戲的發球機，編號 ${spanZh}${own[1]}。請結束 Eleven 再重新開啟，然後到「練習 › 發球機」。`, 'ok');
+          } else {
+            say(msg, 'Done: the earlier file is back on the Quest. Quit Eleven and start it again.', '完成：先前的檔案已放回頭戴裝置。請結束 Eleven 再重新開啟。', 'ok');
+          }
+        } catch (err) {
+          if (err.status === 502) say(msg, 'The Quest did not answer. Is Eleven open with File Sharing on?', '頭戴裝置沒有回應。Eleven 是否開著，檔案分享也開著？', 'bad');
+          else say(msg, err.message, machZh(err.message), 'bad');
+        }
+        mach.busy = false;
+        undo.disabled = false;
+        machState();
+        try {
+          machShow(await A.api('GET', '/api/machine'));
+        } catch (e) {
+          // the buttons stay as they were
+        }
+      };
+      put.addEventListener('click', act('put'));
+      undo.addEventListener('click', act('undo'));
+      document.addEventListener('er-train', machState);
+      machState();
+    }
+    if (machAsked || !mach.put) return;
+    machAsked = true;
+    try {
+      machShow(await A.api('GET', '/api/machine'));
+    } catch (e) {
+      machAsked = false;
+    }
+  };
+
+  // The coaching brief (Coaching, under Ball machine training): one short page for a coach or an AI coaching tool
+  // (app.py /api/coach, coach.py), shown here in both languages to read and copy in one click. Copying also keeps it in
+  // export/coaching, one file per data: named after the newest match, a new file only when there are new matches; with
+  // none, the brief kept before is the one shown and copied, and the page says so. The phone copies too.
+  let brief = null;
+  const BRIEF_ZH = [
+    [/^an import is running/, '正在匯入，完成後再試。'],
+    [/^there is no match data yet/, '還沒有比賽資料。'],
+  ];
+  const briefZh = (m) => (BRIEF_ZH.find(([re]) => re.test(m)) || [0, m])[1];
+  const ended = (stamp, z) => when(stamp.replace(' ', 'T'), z);
+  // within the click: the clipboard where the page may use it (the computer), else a selected text box (the phone's link)
+  const copyOld = (text) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  };
+  const copyText = (text) => (navigator.clipboard && window.isSecureContext
+    ? navigator.clipboard.writeText(text).then(() => true, () => copyOld(text))
+    : Promise.resolve(copyOld(text)));
+  const briefShow = () => {
+    const v = brief.v;
+    if (!v) return;
+    const line = (b, z) => {        // a word count in English only: Chinese has no spaces to count by
+      const at = ended(b.stamp, z), words = b.words.toLocaleString();
+      if (b.saved) {
+        return z ? `自 ${b.name} 之後沒有新比賽，所以這就是先前留下的那份簡報（到 ${at} 結束的比賽為止）。`
+          : `No new matches since ${b.name}, so this is the brief kept before (up to your match that ended ${at}, ${words} words).`;
+      }
+      if (b.previous) {
+        return z ? `自 ${b.previous} 之後有新比賽：這份到 ${at} 結束的比賽為止。複製時會另存為 ${b.name}。`
+          : `New matches since ${b.previous}: this brief is up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
+      }
+      return z ? `到 ${at} 結束的比賽為止。複製時會存為 ${b.name}。`
+        : `Up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
+    };
+    brief.state.replaceChildren(...two(line(v.en, false), line(v.zh, true)));
+    brief.textEn.textContent = v.en.text;
+    brief.textZh.textContent = v.zh.text;
+    if (brief.folder) brief.folder.hidden = !(v.en.saved || v.zh.saved);
+    brief.copy.disabled = brief.busy;
+  };
+  const briefLoad = async () => {
+    try {
+      brief.v = await A.api('GET', '/api/coach');
+      briefShow();
+    } catch (err) {
+      say(brief.msg, err.message, briefZh(err.message), 'bad');
+    }
+  };
+  const briefUi = (s) => {
+    const host = document.getElementById('brief-act');
+    if (!host || !s.built) return;
+    if (brief) {
+      if (!brief.v && !brief.busy && !s.busy) briefLoad();       // asked during an import: ask again once it is done
+      return;
+    }
+    const noapp = document.getElementById('brief-noapp');
+    if (noapp) noapp.hidden = true;
+    const box = document.createElement('div'), state = document.createElement('p'), row = document.createElement('div'),
+      copy = document.createElement('button'), msg = document.createElement('span'), read = document.createElement('details'),
+      sum = document.createElement('summary'), textEn = document.createElement('pre'), textZh = document.createElement('pre');
+    box.className = 'ed-share ed-bm ed-brief';
+    box.id = 'ed-brief';
+    state.className = 'ed-brief-state';
+    state.id = 'ed-brief-state';
+    row.className = 'ed-machine-row';
+    copy.type = 'button';
+    copy.className = 'ed-app-btn ed-app-main ed-bm-go';
+    copy.id = 'ed-brief-copy';
+    copy.disabled = true;
+    copy.append(...two('Copy the brief', '複製簡報'));
+    row.append(copy);
+    let folder = null;
+    if (!s.remote) {          // where it is kept is the computer's business
+      folder = document.createElement('button');
+      folder.type = 'button';
+      folder.className = 'ed-app-link';
+      folder.id = 'ed-brief-folder';
+      folder.hidden = true;
+      folder.append(...two('Open the folder', '開啟資料夾'));
+      folder.addEventListener('click', () => openSub('export/coaching'));
+      row.append(folder);
+    }
+    msg.className = 'ed-app-msg';
+    msg.setAttribute('role', 'status');
+    read.className = 'ed-brief-read';
+    sum.append(...two('Read it here', '在這裡閱讀'));
+    textEn.dataset.l = 'en';
+    textZh.dataset.l = 'zh';
+    textZh.lang = 'zh-Hant';
+    textEn.className = textZh.className = 'ed-brief-text';
+    textEn.tabIndex = textZh.tabIndex = 0;
+    read.append(sum, textEn, textZh);
+    box.append(state, row, msg, read);
+    host.append(box);
+    brief = {box, state, copy, folder, msg, read, textEn, textZh, v: null, busy: false};
+    copy.addEventListener('click', async () => {
+      const lang = zh() ? 'zh' : 'en', b = brief.v && brief.v[lang];
+      if (!b || brief.busy) return;
+      brief.busy = copy.disabled = true;
+      const copying = copyText(b.text);        // first, while the click still counts as the person's own
+      msg.replaceChildren();
+      msg.className = 'ed-app-msg';
+      const copied = await copying;
+      try {
+        const r = await A.api('POST', '/api/coach', {lang});
+        brief.v[lang] = r;
+        briefShow();
+        if (r.text !== b.text) {        // new matches came in since this page asked: the copy is the older brief
+          say(msg, 'There are newer matches than this page showed: press Copy the brief again for the newer brief.',
+            '有比這頁顯示的更新的比賽：請再按一次「複製簡報」取得較新的簡報。', 'bad');
+        } else if (!copied) {
+          read.open = true;
+          getSelection().selectAllChildren(lang === 'zh' ? textZh : textEn);
+          say(msg, 'This browser would not copy it: the brief is selected below, so press Ctrl+C (or copy it from the menu).',
+            '這個瀏覽器無法複製：簡報已在下方選取，請按 Ctrl+C（或從選單複製）。', 'bad');
+        } else if (r.new) {
+          say(msg, `Copied, and kept as a new brief: ${r.name}. Paste it into an AI coaching tool, or give it to a coach.`,
+            `已複製，並另存為新的簡報：${r.name}。可貼到 AI 教練工具，或交給教練。`, 'ok');
+        } else {
+          say(msg, `Copied. No new matches since ${r.name}, so this is the brief kept before: no new file.`,
+            `已複製。自 ${r.name} 之後沒有新比賽，所以這是先前留下的簡報：沒有寫新檔案。`, 'ok');
+        }
+      } catch (err) {
+        say(msg, copied ? 'Copied, but not kept: ' + err.message : err.message,
+          copied ? '已複製，但沒有存檔：' + briefZh(err.message) : briefZh(err.message), 'bad');
+      }
+      brief.busy = false;
+      copy.disabled = !brief.v;
+    });
+    if (!s.busy) briefLoad();
+  };
+
+  // The trainer (app.py /api/live, trainer.py). On, the app watches the Quest's log; after each game against the AI it
+  // has one tip, and one for the whole match when it is over. This page shows each in a card at the bottom and reads
+  // out the ones the player picked (this device's choice: after the match, by default). How often the app looks at
+  // the log is the app's own setting (trainer_every). Works on the phone too.
+  const tr = {box: $('ed-trainer'), on: $('ed-trainer-on'), say: $('ed-trainer-say'), every: $('ed-trainer-every'),
+    msg: $('ed-trainer-msg')};
+  const SAY = 'elevendash.app.say', SAY_OLD = 'elevendash.app.speak';
+  let live = null, liveTimer = 0, liveSince = -1, liveOn = false;
+  try {
+    const k = localStorage.getItem(SAY);
+    tr.say.value = ['match', 'game', 'off'].includes(k) ? k : localStorage.getItem(SAY_OLD) === '0' ? 'off' : 'match';
+  } catch (e) {
+    tr.say.value = 'match';
+  }
+  const LIVE_STATE = {
+    starting: ['Starting…', '正在啟動…'],
+    watching: ['Watching your match against the AI. A tip comes some 12 to 22 seconds after each game, and one when the match is over.',
+      '正在看你和 AI 的比賽。每局結束後約 12 到 22 秒給一個提示，比賽結束時再給一個。'],
+    no_match: ['Waiting for a match against the AI.', '等待和 AI 的比賽。'],
+    online: ['An online match: no tips, and the log is read once a minute.', '線上比賽：不給提示，每分鐘只讀一次記錄。'],
+    unreachable: ['The Quest does not answer. Is Eleven open with File Sharing on?', '頭戴裝置沒有回應。Eleven 是否開著，檔案分享也開著？'],
+    error: ['The log could not be read this time. Trying again.', '這次無法讀取記錄，會再試一次。'],
+  };
+  const voiceFor = (z) => {
+    const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+    const l = (v) => v.lang.replace('_', '-').toLowerCase();
+    return z ? vs.find((v) => l(v) === 'zh-tw') || vs.find((v) => l(v).startsWith('zh')) : vs.find((v) => l(v).startsWith('en'));
+  };
+  const speak = (en, zhText, force) => {
+    if (!window.speechSynthesis || (tr.say.value === 'off' && !force)) return;
+    const z = zh(), u = new SpeechSynthesisUtterance(z ? zhText : en);
+    u.lang = z ? 'zh-TW' : 'en-US';
+    const v = voiceFor(z);
+    if (v) u.voice = v;
+    u.onerror = (e) => {
+      if (live && e.error === 'not-allowed') say(live.state, 'Click or tap this page once so it may read the tips aloud.', '請在此頁點一下，才能朗讀提示。', 'bad');
+    };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+  const liveCard = () => {
+    if (live) return live;
+    const card = document.createElement('section'), head = document.createElement('div'), title = document.createElement('b'),
+      again = document.createElement('button'), stop = document.createElement('button'), tip = document.createElement('p'),
+      state = document.createElement('small');
+    card.className = 'ed-app ed-live';
+    card.id = 'ed-live';
+    title.id = 'ed-live-title';
+    card.setAttribute('aria-labelledby', 'ed-live-title');
+    title.append(...two('Trainer', '教練'));
+    again.type = stop.type = 'button';
+    again.className = stop.className = 'ed-app-link';
+    again.append(...two('Say it again', '再說一次'));
+    stop.append(...two('Stop', '停止'));
+    head.className = 'ed-live-head';
+    head.append(title, again, stop);
+    tip.className = 'ed-live-tip';
+    tip.setAttribute('aria-live', 'polite');
+    state.className = 'ed-app-msg';
+    card.append(head, tip, state);
+    document.body.appendChild(card);
+    live = {card, tip, state, again, last: null};
+    again.addEventListener('click', () => live.last && speak(live.last.en, live.last.zh, true));
+    stop.addEventListener('click', () => setLive(false));
+    return live;
+  };
+  const showTip = (t, aloud) => {
+    const c = liveCard();
+    c.last = t;
+    c.again.hidden = false;
+    c.tip.replaceChildren(...two(t.en, t.zh));
+    if (aloud) speak(t.en, t.zh);
+  };
+  const showLive = (v) => {
+    liveOn = !!v.on;
+    tr.on.checked = liveOn;
+    if (!liveOn) {
+      if (live) live.card.hidden = true;
+      return;
+    }
+    const c = liveCard();
+    c.card.hidden = false;
+    const tips = v.tips || [];
+    if (liveSince < 0) {         // the first look from this page: show the latest tip, but what was said before is not read out again
+      liveSince = tips.length ? tips[tips.length - 1].id : 0;
+      if (tips.length) showTip(tips[tips.length - 1], false);
+    } else if (tips.length) {
+      // the card shows the newest tip; what is read out is the newest of the kind the player picked
+      liveSince = tips[tips.length - 1].id;
+      showTip(tips[tips.length - 1], false);
+      const want = tips.filter((t) => (t.kind || 'game') === tr.say.value);
+      if (want.length) speak(want[want.length - 1].en, want[want.length - 1].zh);
+    }
+    if (!c.last) {
+      c.again.hidden = true;
+      c.tip.replaceChildren(...two('No tip yet: the first comes some 12 to 22 seconds after a game ends.', '還沒有提示：第一局結束後約 12 到 22 秒就會有。'));
+    }
+    if (!c.state.classList.contains('bad') || v.state === 'watching') {
+      const st = LIVE_STATE[String(v.state).startsWith('error') ? 'error' : v.state] || LIVE_STATE.starting;
+      say(c.state, st[0], st[1], v.state === 'unreachable' ? 'bad' : '');
+    }
+  };
+  const pollLive = async () => {
+    clearTimeout(liveTimer);
+    try {
+      showLive(await A.api('GET', '/api/live?since=' + Math.max(0, liveSince)));
+    } catch (e) {
+      // the app has stopped: the bar says so
+    }
+    if (liveOn) liveTimer = setTimeout(pollLive, 3000);
+  };
+  const setLive = async (on) => {
+    if (on) speak('Trainer on.', '教練已開啟。');      // this click lets the page speak later, when a tip comes
+    try {
+      const v = await A.api('POST', '/api/live', {on});
+      liveSince = -1;
+      if (live) live.last = null;
+      showLive(v);
+      if (on) pollLive();
+    } catch (err) {
+      tr.on.checked = liveOn;
+      say(bar.msg, err.message, machZh(err.message), 'bad');
+    }
+  };
+  tr.on.addEventListener('change', () => setLive(tr.on.checked));
+  tr.say.addEventListener('change', () => {
+    try {
+      localStorage.setItem(SAY, tr.say.value);
+    } catch (e) {
+      // this page only
+    }
+    if (tr.say.value !== 'off') speak('Tips will be read out ' + (tr.say.value === 'match' ? 'after the match.' : 'after each game.'),
+      tr.say.value === 'match' ? '比賽結束後會朗讀提示。' : '每局結束後會朗讀提示。');      // and lets the page speak later
+  });
+  tr.every.addEventListener('change', async () => {
+    tr.msg.replaceChildren();
+    try {
+      render(await A.api('POST', '/api/settings', {trainer_every: tr.every.value}));
+      say(tr.msg, 'Saved.', '已儲存。', 'ok');
+    } catch (err) {
+      say(tr.msg, err.message, machZh(err.message), 'bad');
+    }
+  });
+  if (window.speechSynthesis) speechSynthesis.getVoices();      // some browsers load their voices on the first ask
+
   const render = (s) => {
     last = s;
     shareUi(s);
+    machineUi(s);
+    briefUi(s);
+    tr.box.hidden = !s.quest || !s.logs;
+    if (document.activeElement !== tr.every && s.settings) tr.every.value = s.settings.trainer_every;
+    if (!!s.trainer !== liveOn) {          // turned on or off in another tab, or on before this page opened
+      if (s.trainer) {
+        liveOn = true;
+        pollLive();
+      } else {
+        showLive({on: false});
+      }
+    }
     data.box.hidden = !!s.remote || !s.logs;
     if (data.restore) data.restore.parentNode.hidden = !!s.remote || !!s.logs;
     data.csv.hidden = data.json.hidden = !s.built;

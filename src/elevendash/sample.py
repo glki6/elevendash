@@ -69,13 +69,13 @@ class Log:
             self.lines.append(f'\trelativeSender: {sender}')
 
 
-def shot(rng, pos, target, speed, top, side_spin=0.0):
+def shot(rng, pos, target, speed, top, side_spin=0.0, down=False):
     """Velocity and rotation rate (degrees a second) for a hit from pos towards target with `top` r/s of top (+) or
-    back (-) spin, as the log records them."""
+    back (-) spin, as the log records them. A serve (down) leaves the bat heading down, to bounce on its own side first."""
     dx, dz = target[0] - pos[0], target[2] - pos[2]
     n = math.hypot(dx, dz)
     flat = speed * 0.97
-    vel = (flat * dx / n, rng.uniform(0.3, 1.2), flat * dz / n)
+    vel = (flat * dx / n, (-1 if down else 1) * rng.uniform(0.3, 1.2), flat * dz / n)
     ax, az = vel[2] / math.hypot(vel[0], vel[2]), -vel[0] / math.hypot(vel[0], vel[2])
     return vel, (ax * top * 360, side_spin * 360, az * top * 360)
 
@@ -99,7 +99,7 @@ def play_point(log, rng, t, server, miss):
     else:
         land = (rng.uniform(-0.6, 0.6), TABLE_Y, -s * rng.uniform(0.4, 1.2))
         top = rng.choice((-1, -1, 1)) * rng.uniform(15, 45)
-    vel, rr = shot(rng, pos, land, rng.uniform(5.0, 8.0), top, rng.uniform(-20, 20))
+    vel, rr = shot(rng, pos, land, rng.uniform(5.0, 8.0), top, rng.uniform(-20, 20), down=True)
     log.contact(t, f'Hit{server}', pos, vel, rr, f'Paddle{server}')
     if rng.random() < 0.03:                       # a serve into the net
         log.contact(t + 0.3, 'Net', (x, NET_Y, 0.0), sender=f'Ball{server}')

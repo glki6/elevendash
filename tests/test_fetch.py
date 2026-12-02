@@ -53,7 +53,7 @@ class Names(unittest.TestCase):
                     f.write('x\n')
             got = fetch.from_files([src], dst, say=lambda *a: None)
             self.assertEqual(got, ['ALL-01.05.2026.6.30.00.PM.log'])
-            self.assertEqual(os.listdir(dst), ['ALL-01.05.2026.6.30.00.PM.log'])
+            self.assertEqual(os.listdir(dst), ['ALL-01.05.2026.6.30.00.PM.log.gz'])        # kept compressed
             self.assertEqual(fetch.from_files([src], dst, say=lambda *a: None), [])     # nothing new the second time
 
 
@@ -104,7 +104,7 @@ class FromQuest(unittest.TestCase):
                 said = []
                 got = fetch.from_quest(f'127.0.0.1:{srv.server_address[1]}', dst, say=said.append)
                 self.assertEqual(got, [good])               # the others are skipped, and the import goes on
-                self.assertEqual(sorted(os.listdir(dst)), [good])
+                self.assertEqual(sorted(os.listdir(dst)), [good + '.gz'])
                 self.assertEqual(len(said), 3)              # one line for each: the copied log and the two skipped
                 self.assertFalse(os.path.exists(os.path.join(dst, big)))
                 self.assertFalse([n for n in os.listdir(dst) if n.endswith('.part')])

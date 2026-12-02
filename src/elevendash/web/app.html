@@ -7,6 +7,29 @@
     <span class="ed-app-msg" id="ed-msg" role="status" aria-live="polite"></span>
     <button type="button" class="ed-app-btn ed-app-quiet" id="ed-set-btn" aria-expanded="false" aria-controls="ed-set"><span data-l="en">Settings</span><span data-l="zh" lang="zh-Hant">設定</span></button>
   </div>
+  <div class="ed-app-panel ed-app-trainer" id="ed-trainer" hidden>
+    <label class="ed-app-check"><input type="checkbox" id="ed-trainer-on"> <span><span data-l="en">Trainer: tips from your matches against the AI</span><span data-l="zh" lang="zh-Hant">教練：根據你和 AI 的比賽給提示</span></span></label>
+    <div class="ed-app-set ed-trainer-set">
+      <label class="ed-app-field"><span><span data-l="en">Say the tips</span><span data-l="zh" lang="zh-Hant">朗讀提示</span></span>
+        <select id="ed-trainer-say">
+          <option value="match" data-zh="比賽結束後">After the match</option>
+          <option value="game" data-zh="每局結束後">After each game</option>
+          <option value="off" data-zh="不朗讀，只顯示">Never: on screen only</option>
+        </select>
+      </label>
+      <label class="ed-app-field"><span><span data-l="en">Look at the Quest's log</span><span data-l="zh" lang="zh-Hant">查看頭戴裝置的記錄</span></span>
+        <select id="ed-trainer-every">
+          <option value="5" data-zh="每 5 秒">Every 5 seconds</option>
+          <option value="10" data-zh="每 10 秒">Every 10 seconds</option>
+          <option value="20" data-zh="每 20 秒">Every 20 seconds</option>
+          <option value="30" data-zh="每 30 秒">Every 30 seconds</option>
+          <option value="60" data-zh="每分鐘">Every minute</option>
+        </select>
+      </label>
+    </div>
+    <small><span data-l="en">A tip after each game against the AI and one for the whole match, on a card at the bottom of this page and read out by this computer or phone as set above. Eleven and its File Sharing must be on. Eleven saves its log to the headset only about every 10 seconds, with lines some 12 seconds old, so a tip comes 12 to 22 seconds after a game, when the next game has often started: so by default it speaks after the match. Each look reads the whole log (File Sharing cannot send just the new part); looking more often than every 10 seconds gains only a few seconds. Online matches get no tips.</span><span data-l="zh" lang="zh-Hant">每打完一局對 AI 的比賽給一個提示，整場比賽結束時再給一個，顯示在此頁底部的卡片上，並依上面的設定由這部電腦或手機朗讀。Eleven 和它的檔案分享必須開著。Eleven 大約每 10 秒才把記錄存到頭戴裝置一次，而且存的是約 12 秒前的內容，所以提示會在一局結束後 12 到 22 秒才出現，那時下一局常常已經開始：因此預設在比賽結束後才朗讀。每次查看都會讀整份記錄（檔案分享無法只傳新增的部分）；比每 10 秒更常查看，只會快幾秒。線上比賽不給提示。</span></small>
+    <span class="ed-app-msg" id="ed-trainer-msg" role="status"></span>
+  </div>
   <div class="ed-app-panel" id="ed-help" hidden>
     <div data-l="en">
       <p><strong>The Quest did not answer.</strong> On the headset, open Eleven, then <b>Settings › Network Settings › File Sharing</b>, and start it. Keep the game open, on the same Wi-Fi as this computer, and press Import new logs again. If the address it shows has changed, enter it in Settings.</p>
@@ -30,16 +53,16 @@
     <label class="ed-app-field">
       <span><span data-l="en">Paddle hand</span><span data-l="zh" lang="zh-Hant">持拍手</span></span>
       <select id="ed-hand" name="hand">
-        <option value="auto">Auto · 自動</option>
-        <option value="right">Right · 右手</option>
-        <option value="left">Left · 左手</option>
+        <option value="auto" data-zh="自動">Auto</option>
+        <option value="right" data-zh="右手">Right</option>
+        <option value="left" data-zh="左手">Left</option>
       </select>
     </label>
     <label class="ed-app-field">
       <span><span data-l="en">Theme it opens in</span><span data-l="zh" lang="zh-Hant">開啟時的主題</span></span>
       <select id="ed-theme" name="theme">
-        <option value="dark">Dark · 深色</option>
-        <option value="light">Light · 淺色</option>
+        <option value="dark" data-zh="深色">Dark</option>
+        <option value="light" data-zh="淺色">Light</option>
       </select>
     </label>
     <label class="ed-app-field">
@@ -69,7 +92,7 @@
         <button type="button" class="ed-app-link" id="ed-export-json"><span data-l="en">Export as JSON</span><span data-l="zh" lang="zh-Hant">匯出為 JSON</span></button>
         <button type="button" class="ed-app-link" id="ed-diagnose"><span data-l="en">Report for a bug…</span><span data-l="zh" lang="zh-Hant">問題回報用的報告…</span></button>
       </div>
-      <small><span data-l="en">A backup is one file with your game logs, notes and settings, to move to another computer: on the new one, the welcome screen restores it. The logs hold your Eleven and Meta account tokens, so keep the file on your own drives and never send or post it. An export is matches, points and shots as tables for other tools: match data only, with no log lines, tokens or account details. The report for a bug holds versions, counts and the problems found in reading your logs, with nothing private: paste it into a bug report.</span><span data-l="zh" lang="zh-Hant">備份是一個檔案，裡面有你的遊戲記錄、筆記和設定，用來搬到另一部電腦：在新電腦上，歡迎畫面可以把它還原。記錄含有你的 Eleven 與 Meta 帳號權杖，所以這個檔案只能放在自己的磁碟上，切勿傳送或張貼。匯出是把比賽、每一分和每一板寫成表格，給其他工具使用：只有比賽資料，沒有記錄原文、權杖或帳號資料。問題回報用的報告只有版本、數量和讀取記錄時發現的問題，沒有任何私人資料：把它貼到問題回報裡即可。</span></small>
+      <small><span data-l="en">A backup is one file with your game logs, notes and settings, to move to another computer: on the new one, the welcome screen restores it. The logs hold your Eleven and Meta account tokens, so keep the file on your own drives and never send or post it. An export is matches, points and shots as tables for other tools: match data only, with no log lines, tokens or account details. The coaching brief is now in Coaching, under the training plan. The report for a bug holds versions, counts and the problems found in reading your logs, with nothing private: paste it into a bug report.</span><span data-l="zh" lang="zh-Hant">備份是一個檔案，裡面有你的遊戲記錄、筆記和設定，用來搬到另一部電腦：在新電腦上，歡迎畫面可以把它還原。記錄含有你的 Eleven 與 Meta 帳號權杖，所以這個檔案只能放在自己的磁碟上，切勿傳送或張貼。匯出是把比賽、每一分和每一板寫成表格，給其他工具使用：只有比賽資料，沒有記錄原文、權杖或帳號資料。訓練簡報現在在「指導」區，訓練計劃下方。問題回報用的報告只有版本、數量和讀取記錄時發現的問題，沒有任何私人資料：把它貼到問題回報裡即可。</span></small>
       <span class="ed-app-msg" id="ed-mine-msg" role="status"></span>
     </div>
     <div class="ed-app-phone" id="ed-phone" hidden>

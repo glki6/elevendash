@@ -1,7 +1,9 @@
 """Copy Eleven game logs into a workspace: over Wi-Fi from the game's File Sharing, or from files copied another way.
 
-File Sharing is started inside Eleven (Settings > Network Settings > File Sharing) and shows the Quest's address. Only
-two read requests are ever sent to it: /getListing and /downloadFile. Nothing is uploaded to the Quest or deleted.
+File Sharing is started inside Eleven (Settings > Network Settings > File Sharing) and shows the Quest's address. The
+import sends it only two read requests: /getListing and /downloadFile. Nothing is ever deleted there. One file is ever
+written, and only when you ask for it (machine_put, the app's "Put on my Quest" for the training plan's ball machine
+presets): settings/BallLauncherSettings.json, the game's own ball machine file, after a copy of the one there is kept.
 """
 import json
 import os
@@ -13,7 +15,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-LOG_NAME = re.compile(r'^ALL-\d{2}\.\d{2}\.\d{4}\.\d{1,2}\.\d{2}\.\d{2}\.(AM|PM)\.log\Z')    # \Z: no newline after it
+from . import logstore
+from .logstore import LOG_NAME      # noqa: F401 (the name the rest of the package imports it by)
+
 DEFAULT_PORT = 8090
 
 
@@ -115,8 +119,17 @@ def check(host, timeout=5):
     return out
 
 
+def _keep(logs_dir, name, say):
+    """A log just copied in: kept compressed (logstore), or plain if that could not be done."""
+    try:
+        logstore.compress(logs_dir, name)
+    except OSError as e:
+        say(f'  {name}: kept uncompressed ({e})')
+
+
 def from_quest(host, logs_dir, say=print):
-    """Copy logs that are new, or have grown, from the Quest into logs_dir. Returns the names copied."""
+    """Copy logs that are new, or have grown, from the Quest into logs_dir, each kept compressed. Returns the names
+    copied. Logs kept plain from before are compressed too."""
     base = f'http://{normalize_host(host)}'
     try:
         listing = _listing(f'{base}/getListing?path=logs')
@@ -141,7 +154,7 @@ def from_quest(host, logs_dir, say=print):
             say(f'  {name}: {size:,} bytes, larger than any game log; skipped')
             continue
         dest = os.path.join(logs_dir, name)
-        have = os.path.getsize(dest) if os.path.exists(dest) else -1
+        have = logstore.stored_size(logs_dir, name)
         if have >= size:
             if have > size:
                 say(f'  kept the larger local copy of {name} ({have:,} bytes here, {size:,} on the Quest)')
@@ -176,11 +189,60 @@ def from_quest(host, logs_dir, say=print):
         os.replace(part, dest)
         got.append(name)
         say(f'  {"updated" if have >= 0 else "new"}: {name} ({n:,} bytes)')
+        _keep(logs_dir, name, say)
+    logstore.compress_all(logs_dir, say)
     return got
 
 
+def _unreachable(host, e):
+    return QuestUnreachable(f'Quest not reached at {host} ({getattr(e, "reason", None) or e}). Open Eleven and start File '
+                            'Sharing (Settings > Network Settings > File Sharing), on the same network as this computer.')
+
+
+def machine_get(host, timeout=20):
+    """The game's ball machine file on the Quest, as bytes, or None when there is none yet (the game writes it the first
+    time a preset is saved). Two read requests: the settings folder's list, then the file."""
+    from .machine import FILE, MAX_FILE, QUEST_DIR
+    base = f'http://{normalize_host(host)}'
+    try:
+        listing = _listing(f'{base}/getListing?path={QUEST_DIR}', timeout)
+        if not isinstance(listing, list):
+            raise ValueError('not a listing')
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
+        raise _unreachable(host, e) from None
+    if not any(isinstance(f, dict) and f.get('type') == 'file' and f.get('name') == FILE for f in listing):
+        return None
+    try:
+        with _open(f'{base}/downloadFile?path=' + urllib.parse.quote(f'{QUEST_DIR}/{FILE}'), timeout=timeout) as r:
+            data = r.read(MAX_FILE + 1)
+    except (urllib.error.URLError, OSError) as e:
+        raise _unreachable(host, e) from None
+    if len(data) > MAX_FILE:
+        raise ValueError('the ball machine file on the Quest is larger than any the game writes')
+    return data
+
+
+def machine_put(host, data, timeout=30):
+    """Write the game's ball machine file on the Quest (the request File Sharing's own page makes for an upload), then
+    read it back. The only request elevendash ever sends that changes anything there; it is sent only when asked."""
+    from .machine import FILE, QUEST_DIR
+    base = f'http://{normalize_host(host)}'
+    url = f'{base}/uploadFile?path={urllib.parse.quote(QUEST_DIR)}&filename={urllib.parse.quote(FILE)}'
+    req = urllib.request.Request(url, data=data, method='PUT', headers={'Content-Type': 'application/json'})
+    try:
+        with _open(req, timeout=timeout) as r:
+            r.read(1 << 16)
+    except (urllib.error.URLError, OSError) as e:
+        raise _unreachable(host, e) from None
+    back = machine_get(host, timeout)
+    if back != data:
+        raise RuntimeError('the file on the Quest does not read back as it was sent')
+    return len(data)
+
+
 def from_files(paths, logs_dir, say=print):
-    """Copy ALL-*.log files, or the ones in the given folders, into logs_dir: new ones and ones that have grown."""
+    """Copy ALL-*.log files, or the ones in the given folders, into logs_dir: new ones and ones that have grown, each
+    kept compressed. Logs kept plain from before are compressed too."""
     files = []
     for p in paths:
         if os.path.isdir(p):
@@ -197,13 +259,15 @@ def from_files(paths, logs_dir, say=print):
         dest = os.path.join(logs_dir, name)
         if os.path.abspath(f) == os.path.abspath(dest):
             continue
-        size, have = os.path.getsize(f), os.path.getsize(dest) if os.path.exists(dest) else -1
+        size, have = os.path.getsize(f), logstore.stored_size(logs_dir, name)
         if have >= size:
             continue
         shutil.copyfile(f, dest + '.part')
         os.replace(dest + '.part', dest)
         got.append(name)
         say(f'  {"updated" if have >= 0 else "new"}: {name} ({size:,} bytes)')
+        _keep(logs_dir, name, say)
     if skipped:
         say(f'  {skipped} file(s) skipped: not named like a game log (ALL-MM.DD.YYYY.h.mm.ss.AM.log)')
+    logstore.compress_all(logs_dir, say)
     return got

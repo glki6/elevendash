@@ -28,7 +28,7 @@
   const unpacked = () => lazy().filter((s) => s.textContent === '').length;
   const shown = () => q('#replay-select') && q('#replay-select').value;
   const SECTIONS = ['area-overview', 'ov-findings', 'session', 'match', 'progress', 'form', 'won-lost', 'pick', 'records-part', 'findings', 'points-end', 'serve',
-    'shots', 'strokes', 'plan', 'works', 'journal-part'];
+    'shots', 'strokes', 'plan', 'ballmachine', 'brief', 'plan-history-part', 'works', 'journal-part'];
   // on screen: laid out, and not put out of sight with its area or its part
   const seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().height > 0;
 
@@ -276,6 +276,97 @@
       const flat = rows.filter((r) => r.flat).length;
       check('findings: one with no clear difference comes last as its headline alone, in Tactics and the Overview',
         order && shape(rows, cards) && shape(rows.slice(0, 3), ov), rows.length + ' findings, ' + flat + ' with no clear difference');
+    }
+
+    // 2e. each plan item, still to work on or already working, carries the game's ball machine settings for its ball
+    // (plan_machine): a column for each kind of spin in the data, the numbers as in the data; an item with no rows has
+    // no table
+    {
+      ER.go({area: 'coaching', part: ''});
+      await wait(200);
+      const mach = ER.rows('plan_machine') || [], plan = ER.rows('plan') || [];
+      let bad = '', seen = 0;
+      qa('#plan-items .er-pitem, #plan-keep .er-pitem').forEach((li) => {
+        const key = li.id.replace('plan-', ''), r = plan.find((x) => x.key === key);
+        const ms = mach.filter((m) => r && m.item === key && m.level === r.level).sort((a, b) => a.order - b.order);
+        const fold = [...li.querySelectorAll('details.er-more')].find((d) => d.querySelector('.er-bm'));
+        if (!ms.length) {
+          if (fold) bad += ' ' + key + ': a table and no data';
+          return;
+        }
+        if (!fold) {
+          bad += ' ' + key + ': no table';
+          return;
+        }
+        seen += 1;
+        const cols = fold.querySelectorAll('.er-bm thead th').length - 1;
+        const num = (sel) => [...fold.querySelectorAll(sel)].map((e) => Number(e.textContent.replace('−', '-')));
+        const speed = num('.er-bm [data-field="speed"]'), tb = num('.er-bm [data-field="tb"]');
+        if (cols !== ms.length || speed.length !== ms.length || speed.some((v, i) => Math.abs(v - ms[i].speed) > 0.006)
+          || tb.some((v, i) => Math.abs(v - ms[i].tb) > 0.06)) bad += ' ' + key + ': numbers';
+      });
+      check('coaching: each plan item has ball machine settings for its ball, as in the data, already working ones too', !bad && (seen > 0 || !mach.length),
+        seen + ' items with settings' + bad);
+    }
+
+    // 2f. Ball machine training: one set of picks for Train this on the plan and the list under it. Every item with
+    // settings has both; the ones still to work on start picked; a tick in either shows in the other and in the
+    // summary; See its settings opens the item's settings. Then the coaching brief has its own section.
+    {
+      ER.go({area: 'coaching', part: ''});
+      await wait(200);
+      const mach = ER.rows('plan_machine') || [], plan = ER.rows('plan') || [];
+      let fresh = true;
+      try {
+        fresh = localStorage.getItem('elevendash.train') === null;
+      } catch (e) {
+        // no storage: the picks start as the plan says all the same
+      }
+      const withSet = plan.filter((r) => mach.some((m) => m.item === r.key && m.level === r.level));
+      const ticks = (key) => qa('[data-train="' + key + '"]');
+      const on = (key) => ticks(key).map((b) => b.getAttribute('aria-pressed'));
+      let bad = '';
+      withSet.forEach((r) => {
+        const head = q('#plan-' + r.key + ' .er-phead .er-train'), row = q('#ballmachine .er-bmtick[data-train="' + r.key + '"]');
+        if (!head || !row) bad += ' ' + r.key + ': no tick';
+      });
+      plan.filter((r) => !withSet.includes(r)).forEach((r) => {
+        if (ticks(r.key).length) bad += ' ' + r.key + ': a tick and no settings';
+      });
+      const keepOf = (r) => r.status === 'reached' || (r.gain != null && r.gain < 0.15);
+      const startOk = !fresh || withSet.every((r) => on(r.key).every((v) => v === String(!keepOf(r))));
+      const t = withSet.find(keepOf) || withSet[0];
+      let synced = true, summed = true, back = true, opened = true;
+      if (t) {
+        const was = on(t.key)[0], sum0 = q('#bm-sum').textContent;
+        q('#ballmachine .er-bmtick[data-train="' + t.key + '"]').click();
+        await wait(60);
+        synced = on(t.key).every((v) => v !== was) && ER.train().keys.includes(t.key) === (was === 'false');
+        summed = q('#bm-sum').textContent !== sum0;
+        q('#plan-' + t.key + ' .er-train').click();
+        await wait(60);
+        back = on(t.key).every((v) => v === was) && q('#bm-sum').textContent === sum0;
+        [...q('#ballmachine .er-bmtick[data-train="' + t.key + '"]').parentNode.querySelectorAll('.er-bmgo')].forEach((b) => b.click());
+        const fold = await until(() => [...q('#plan-' + t.key).querySelectorAll('details.er-more')].find((d) => d.open && d.querySelector('.er-bm')), 2000);
+        opened = !!fold;
+        if (fold) fold.open = false;
+        try {
+          if (fresh) localStorage.removeItem('elevendash.train');
+        } catch (e) {
+          // nothing kept
+        }
+      }
+      const order = [...q('#plan').parentNode.children].filter((e) => e.matches('section')).map((e) => e.id);
+      const placed = order.indexOf('ballmachine') === order.indexOf('plan') + 1 && order.indexOf('brief') === order.indexOf('ballmachine') + 1;
+      check('ball machine training: Train this and the list are one set of picks, those still to work on picked first',
+        !bad && startOk && synced && summed && back && opened && (withSet.length > 0 || !mach.length) && placed,
+        withSet.length + ' items' + bad + (startOk ? '' : '; start picks off') + (synced ? '' : '; not in step') + (summed ? '' : '; summary did not change')
+          + (back ? '' : '; did not go back') + (opened ? '' : '; settings not opened') + (placed ? '' : '; sections in order ' + order.join(',')));
+      const noapp = q('#bm-noapp'), bnoapp = q('#brief-noapp');
+      check('coaching brief: its own section after the ball machine, saying where it is made without the app',
+        seen(q('#brief h2')) && seen(noapp) && seen(bnoapp) && q('#bm-act').children.length === 0, q('#brief h2') ? q('#brief h2').innerText : 'no heading');
+      ER.go({area: 'overview', part: ''});
+      await wait(60);
     }
 
     // 3. point replays: only the month of the match on screen is unpacked, and its court draws

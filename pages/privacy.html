@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy · elevendash</title>
-<meta name="description" content="What elevendash does with your data: it runs on your computer, keeps your Eleven logs there, and only talks to your own Quest and, if you set it up, your own YouTube channel.">
+<meta name="description" content="What elevendash does with your data: it runs on your computer, keeps your Eleven logs there, and only talks to your own Quest.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='2' fill='%231f63c9'/%3E%3Cpath d='M3 16h26' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 3v26' stroke='%23fff' stroke-width='1' opacity='.7'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23e0700a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -25,7 +25,7 @@
 <main class="wrap">
   <article class="doc">
     <h1>Privacy</h1>
-    <p class="meta">Last updated 13 November 2026</p>
+    <p class="meta">Last updated 1 December 2026</p>
 
     <p>elevendash is free, open-source software that you run on your own computer. There is no elevendash server,
       account or analytics. The people who make elevendash never receive your logs, your match data or anything
@@ -38,8 +38,9 @@
     <ul>
       <li>copies the logs from your Quest to a folder on your computer that you choose (your workspace), using two
         read-only requests to Eleven's File Sharing on your own network: <code>/getListing</code> and
-        <code>/downloadFile</code>. It never uploads anything to the headset and never deletes anything there;</li>
-      <li>keeps the logs only in your workspace and never sends them anywhere;</li>
+        <code>/downloadFile</code>. It never deletes anything there, and writes there only when you press <b>Train in
+        game</b> or <b>Put back</b>: one file, the game's ball machine settings, after a copy of the one there is kept;</li>
+      <li>keeps the logs only in your workspace, compressed, and never sends them anywhere;</li>
       <li>writes a dashboard that holds match data only (scores, points, shots, dates), never log lines, tokens, ids
         or account names. Who you share the dashboard with is up to you.</li>
     </ul>
@@ -51,27 +52,6 @@
       ends, scores, ball contacts, the paddle hand, and online ratings with the players' ids replaced), for the rare
       case you need to show one. <code>--full</code> keeps every line and removes tokens, ids, names, e-mail and
       network addresses instead. Read the copy before you share it.</p>
-
-    <h2>Optional: YouTube uploads</h2>
-    <p>If you choose to set it up, the <code>youtube/</code> part of elevendash uploads a session's headset recording
-      and a highlight reel to <em>your own</em> YouTube channel. It uses Google's official API libraries and an OAuth
-      client that you create in your own Google Cloud project. It asks for two permissions:</p>
-    <ul>
-      <li><code>youtube.upload</code>, to upload the videos you choose, always as unlisted;</li>
-      <li><code>youtube.readonly</code>, to show which channel you signed in to and to check that each upload has
-        finished processing and is unlisted.</li>
-    </ul>
-    <p>It cannot edit or delete anything on your channel. The sign-in token is saved on your computer in
-      <code>~/.eleven-youtube</code> and is sent only to Google. Video ids go into <code>videos.json</code> in your
-      workspace so the dashboard can link to them. elevendash does not use your Google data for advertising, does
-      not sell or transfer it, and does not use it for anything other than these uploads.</p>
-    <p>elevendash's use of information received from Google APIs adheres to the
-      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
-      Policy</a>, including the Limited Use requirements. Uploaded videos are subject to
-      <a href="https://www.youtube.com/t/terms">YouTube's Terms of Service</a> and
-      <a href="https://policies.google.com/privacy">Google's Privacy Policy</a>. You can remove elevendash's access at
-      any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, and delete
-      the token by deleting <code>~/.eleven-youtube</code>.</p>
 
     <h2>Optional: PDF</h2>
     <p><code>elevendash pdf</code> prints the dashboard with a browser already installed on your computer (Chrome,

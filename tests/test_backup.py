@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
-from elevendash import backup, cli, export, sample, workspace  # noqa: E402
+from elevendash import backup, cli, export, logstore, sample, workspace  # noqa: E402
 
 
 class Backup(unittest.TestCase):
@@ -45,8 +45,9 @@ class Backup(unittest.TestCase):
         got = backup.restore(self.file, root, say=lambda *a: None)
         self.assertEqual(got, {'logs': len(self.names), 'notes': True})
         ws = workspace.find(root)
+        self.assertEqual(sorted(os.listdir(ws.logs)), sorted(n + '.gz' for n in self.names))     # kept compressed
         for n in self.names:
-            with open(os.path.join(self.ws.logs, n), 'rb') as a, open(os.path.join(ws.logs, n), 'rb') as b:
+            with open(os.path.join(self.ws.logs, n), 'rb') as a, logstore.open_bytes(os.path.join(ws.logs, n)) as b:
                 self.assertEqual(a.read(), b.read(), n)
         self.assertEqual(ws.config().get('quest'), '192.168.1.20:8090')
         self.assertNotIn('phone_key', ws.config())
@@ -78,7 +79,7 @@ class Backup(unittest.TestCase):
             z.writestr('elevendash.json', json.dumps({'quest': '10.0.0.9:8090', 'phone': True, 'phone_key': 'theirs', 'hand': ['x']}))
         backup.restore(junk, root, say=lambda *a: None)
         found = sorted(os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/') for d, _, fs in os.walk(root) for f in fs)
-        self.assertEqual(found, ['elevendash.json', 'logs/' + self.names[0]])
+        self.assertEqual(found, ['elevendash.json', 'logs/' + self.names[0] + '.gz'])
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'escaped.log')))
         self.assertEqual(workspace.find(root).config(), {'version': 1, 'quest': '10.0.0.9:8090'})
 

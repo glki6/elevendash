@@ -23,8 +23,7 @@ git config core.hooksPath tools/hooks
 ```
 
 It refuses a push that holds anything private from that workspace: values from your game logs (ids, names, tokens,
-location), your Google client values and video ids if you use `youtube/`, anything that looks like a log, and any word
-you list in `private-words.txt` (one word or regular expression a line: your name, an address; git ignores the file).
+location), anything that looks like a log (plain or compressed), and any word you list in `private-words.txt` (one word or regular expression a line: your name, an address; git ignores the file).
 It reads the files to be committed and every file version in the commits being pushed, and prints file names only.
 `python tools/prepush/check.py` runs it by hand.
 
@@ -36,7 +35,7 @@ It reads the files to be committed and every file version in the commits being p
   `site/` …) are ignored by git; keep it that way.
 - No other people's data: no screenshots or dashboards with real player names unless they agreed.
 - The dashboard needs only the Python standard library. A new dependency needs a strong reason, and goes in an
-  optional extra like `youtube`.
+  optional extra.
 - Everything a player sees is in English and Traditional Chinese. After changing any English text (the page, chart
   labels, or the notes `builddata.py` writes), add its translation to `src/elevendash/web/zh-Hant.json` and run the
   check, which must print 0 everywhere:

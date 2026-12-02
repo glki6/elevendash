@@ -32,11 +32,6 @@ under the SIL Open Font License 1.1, whose full text sits next to the font files
 - Inter (Regular, SemiBold), Copyright 2016 The Inter Project Authors, https://github.com/rsms/inter:
   `pages/fonts/OFL-Inter.txt`
 
-## Optional extras
-
-`pip install -e ".[youtube]"` installs Google's API client libraries (Apache License 2.0) and NumPy (BSD 3-Clause)
-from PyPI for the optional `youtube/` tools. They are not part of this repository.
-
 ## Names
 
 Eleven Table Tennis is a game by For Fun Labs; Meta Quest is a product of Meta; 11hero is an independent site. elevendash

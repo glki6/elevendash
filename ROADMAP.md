@@ -86,7 +86,7 @@ done once, with every piece in hand.
 | Section | The question | What goes in it |
 |---|---|---|
 | **Overview** | How am I doing? | Main level and recent form at a glance, the three findings worth the most points (each linking to its detail), the last session in one line, the top training plan item. Readable in under a minute. |
-| **Match review** | What happened? | **Sessions**: session report, comparison, session card, videos and reels. **Matches**: match explorer, services, rally shots, notes, match card, 11hero metrics. **Replay**: point by point, 2D and 3D, Deciding shot, landing call, side-by-side replay. |
+| **Match review** | What happened? | **Sessions**: session report, comparison, session card. **Matches**: match explorer, services, rally shots, notes, match card, 11hero metrics. **Replay**: point by point, 2D and 3D, Deciding shot, landing call, side-by-side replay. |
 | **Progress** | Am I getting better? | **Results**: progress by day, rolling results, online rating. **Skills**: a skill over time. **Compare**: then and now, matches you pick, matches won and lost. **Consistency**: your floor, through a session. **Records**. |
 | **Tactics** | What wins me points? | How points end (and length of point), serves and returns (and where serves land), after you attack, patterns that win points, where your rally shots land. |
 | **Shot analysis** | How well am I hitting the ball? | Rally shots by type and 11hero metrics, the Shot explorer as it is, speed, spin and timing. |
