@@ -1,3 +1,13 @@
+## What's new in 1.2.0
+
+- **Ball machine training.** Every item of the training plan now comes with settings for Eleven's own ball machine that send you the ball the item is about, worked out from the AI's balls in your recent sessions. Tick the items to work on under **Ball machine training** in Coaching (or press **Train this** on an item), then press **Train in game**: the presets go into the game's ball machine. Quit Eleven and start it again, then open Practice › Ball machine. They are numbered after your own presets, which stay as they were, switched off. The page lists the numbers, and **Put back** undoes it.
+- **Coaching brief.** One short page with your training plan, its drills and ball machine settings, the findings and your recent sessions, to paste into an AI coaching tool or give to a coach. **Copy the brief** copies it in one click, and each brief is kept in `export\coaching`.
+- **Trainer.** Turn it on under **Settings › Trainer** while you play the AI: it reads the headset's log and gives a tip after each game and one for the match, on screen and read aloud. Eleven saves its log only about every 10 seconds, so a game's tip comes 12 to 22 seconds after the game; by default the trainer speaks after the match. You can have it speak after each game or not at all, and set how often it looks.
+- **Less to read.** Coaching, Shot analysis, the session report, Progress and Tactics show less text up front. Nothing that holds a number is gone: the rest is under **In full** or a fold, and the PDF prints all of it. Shot analysis shows one view at a time, picked under **Look at**.
+- **Logs take less space.** Imported logs are kept compressed, about 7 times smaller. Each copy is read back and checked against the log before the uncompressed one is removed, so nothing is lost. Logs you already have are compressed at your next import. Backups still hold the logs as the game wrote them.
+- Settings shows one language at a time.
+- The app now writes to your headset, but only when you press **Train in game** or **Put back**: one file, the game's ball machine settings, after a copy of the one there is kept in `backups\ball-machine`. It never deletes anything on the headset.
+
 ## What's new in 1.1.2
 
 - The gear's menu works from the keyboard: Tab moves into it when it opens and on through it, and Shift+Tab goes back.
@@ -27,7 +37,7 @@
 3. The app opens in your browser on a welcome screen. On the headset, start File Sharing in Eleven (**Settings › Network Settings › File Sharing**). Type the address it shows into the welcome screen, press **Check the connection**, then **Import the logs**.
 4. Your dashboard opens. After every session, press **Import new logs** (behind the gear button at the top). Under the gear's **Settings**, **Add to Start menu and desktop** lets you open the app from there next time.
 
-Your logs and results are kept in `Documents\elevendash` on your computer. Nothing is uploaded anywhere.
+Your logs and results are kept in `Documents\elevendash` on your computer and are never uploaded anywhere.
 
 **Updating:** stop the old app (**Settings › Stop the app**), then unzip this one over it. Your data is not in the app's folder, so it stays as it is.
 
