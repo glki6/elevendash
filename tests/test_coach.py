@@ -1,4 +1,4 @@
-"""The coaching brief: one short Markdown page for a coach or an AI tool, from the built data only."""
+"""The coaching brief: one Markdown page for a coach or an AI tool, from the built data only, in three lengths."""
 import contextlib
 import io
 import json
@@ -20,8 +20,11 @@ class Coach(unittest.TestCase):
         sample.write_logs(cls.ws.logs)
         with contextlib.redirect_stdout(io.StringIO()):
             cli.do_build(cls.ws)
-        cls.en = coach.brief(cls.ws.build, 'en')
-        cls.zh = coach.brief(cls.ws.build, 'zh')
+        cls.en = coach.brief(cls.ws.build, 'en', 'short')        # the brief as it was before there were lengths
+        cls.zh = coach.brief(cls.ws.build, 'zh', 'short')
+        cls.std = coach.brief(cls.ws.build, 'en', 'standard')
+        cls.det = coach.brief(cls.ws.build, 'en', 'detailed')
+        cls.det_zh = coach.brief(cls.ws.build, 'zh', 'detailed')
 
     @classmethod
     def tearDownClass(cls):
@@ -71,17 +74,64 @@ class Coach(unittest.TestCase):
         self.assertTrue(self.zh.startswith('# 桌球教練簡報'))
         for r in self.rows('plan'):
             self.assertIn(r['title_zh'], self.zh)
-        for heading in ('## The player', '## Training plan', '## Recent sessions', '## Terms'):
-            self.assertNotIn(heading, self.zh)
+        for text in (self.zh, self.det_zh):
+            for heading in ('## The player', '## Training plan', '## Recent sessions', '## Terms', '## The balls you miss',
+                            '## Serves and returns', '## Matches won and lost', '## Form', '## By AI level', '## Notes from',
+                            '| Measure |', '| Serve |', 'By session, share'):
+                self.assertNotIn(heading, text)
 
     def test_match_data_only(self):
-        for text in (self.en, self.zh):
+        for text in (self.en, self.zh, self.std, self.det, self.det_zh):
             for word in ('AuthToken', 'PlatformAccessToken', 'UserName', 'Bearer', 'youtube'):
                 self.assertNotIn(word, text)
+
+    def test_three_lengths(self):
+        """Short is the brief as it was; standard and detailed add to it, each about twice the one before."""
+        new = ('## The balls you miss most', '## Serves and returns', '## Matches won and lost', '## Form',
+               '## Notes from recent sessions')
+        for h in new + ('## By AI level', '### How a session goes', '### Your serves'):
+            self.assertNotIn(h, self.en)
+        self.assertIn('## Last session', self.en)
+        for h in new:
+            self.assertIn(h, self.std)
+            self.assertIn(h, self.det)
+        for h in ('## By AI level', '### How a session goes', '### Your serves'):
+            self.assertNotIn(h, self.std)
+            self.assertIn(h, self.det)
+        self.assertNotIn('## Last session', self.std)
+        words = [len(t.split()) for t in (self.en, self.std, self.det)]
+        self.assertTrue(words[0] < words[1] < words[2], words)
+        self.assertGreater(words[1], words[0] * 1.4)
+        # standard: every item's why and drill, and its last sessions; detailed: ball machine settings for every item
+        plan = self.rows('plan')
+        for r in plan:
+            if r['status'] != 'none':
+                self.assertIn(r['drill'], self.std)
+        self.assertIn('By session, share (tries)', self.std)
+        items = {r['key'] for r in plan if r['status'] != 'none'}
+        machine = [m for m in self.rows('plan_machine') if m['item'] in items]
+        self.assertGreater(self.det.count('seconds per launch'), self.std.count('seconds per launch'))
+        self.assertGreaterEqual(self.det.count('seconds per launch'), len(machine))
+        # each length shows as many recent sessions as it says
+        sessions = self.rows('sessions')
+        for text, n in ((self.std, coach.DEPTH['standard']['sessions']), (self.det, coach.DEPTH['detailed']['sessions'])):
+            for s in sessions[-n:]:
+                self.assertIn(f"| {s['n']} | {s['date']} |", text)
+        self.assertIn('- More misses a match:', self.std)
+        self.assertIn('- Likely range:', self.det)
+        self.assertEqual(coach.brief(self.ws.build, 'en', 'detailed'), self.det)    # the same data gives the same text
+        self.assertEqual(coach.brief(self.ws.build, 'en'), self.std)                # standard unless another is picked
+        sizes = coach.sizes(self.tmp.name, self.ws.build)
+        self.assertEqual(sorted(sizes), sorted(coach.LENGTHS))
+        self.assertEqual(sizes['detailed']['en'], len(self.det.split()))
+        self.assertEqual(sizes['detailed']['zh'], len(''.join(self.det_zh.split())))
+        self.assertTrue(sizes['short']['zh'] < sizes['standard']['zh'] < sizes['detailed']['zh'])
 
     def test_errors(self):
         with self.assertRaises(ValueError):
             coach.brief(self.ws.build, 'fr')
+        with self.assertRaises(ValueError):
+            coach.brief(self.ws.build, 'en', 'huge')
         with self.assertRaises(ValueError):
             coach.brief(os.path.join(self.tmp.name, 'nothing'), 'en')
 
@@ -89,31 +139,42 @@ class Coach(unittest.TestCase):
         when = coach.stamp(self.ws.build)
         self.assertRegex(when, r'^\d{4}-\d\d-\d\d \d\d:\d\d$')
         self.assertIn(f'up to the match that ended {when}.', self.en)       # the brief says which data it is from
-        self.assertEqual(coach.brief(self.ws.build, 'en'), self.en)        # the same data gives the same text
+        self.assertEqual(coach.brief(self.ws.build, 'en', 'short'), self.en)   # the same data gives the same text
         with tempfile.TemporaryDirectory() as root:
             # shown, not kept: nothing is written
-            peek = coach.latest(root, self.ws.build, 'en')
-            self.assertEqual((peek['saved'], peek['new'], peek['previous']), (False, False, None))
+            peek = coach.latest(root, self.ws.build, 'en', length='short')
+            self.assertEqual((peek['saved'], peek['new'], peek['previous'], peek['length']), (False, False, None, 'short'))
             self.assertFalse(os.path.exists(peek['file']))
             self.assertEqual(peek['text'], self.en)
-            # kept: a file named after the newest match, not the time it was written
-            first = coach.latest(root, self.ws.build, 'en', keep=True)
+            # kept: a file named after the newest match, not the time it was written; short as briefs were named
+            # before there were lengths, so the ones kept then are short ones
+            first = coach.latest(root, self.ws.build, 'en', keep=True, length='short')
             self.assertEqual((first['saved'], first['new']), (True, True))
-            self.assertEqual(first['name'], coach.file_name(when, 'en'))
+            self.assertEqual(first['name'], coach.file_name(when, 'en', 'short'))
             self.assertRegex(first['name'], r'^coaching-\d{4}-\d\d-\d\d-\d{4}\.md$')
             self.assertEqual(os.path.dirname(first['file']), os.path.join(os.path.abspath(root), coach.FOLDER))
             # no new matches: the brief kept is read back as it is (even with the player's own lines in it), not written
             with open(first['file'], 'a', encoding='utf-8') as f:
                 f.write('\nMy own note.\n')
             os.utime(first['file'], (1000000000, 1000000000))
-            again = coach.latest(root, self.ws.build, 'en', keep=True)
+            again = coach.latest(root, self.ws.build, 'en', keep=True, length='short')
             self.assertEqual((again['saved'], again['new'], again['file']), (True, False, first['file']))
             self.assertTrue(again['text'].endswith('My own note.\n'))
             self.assertEqual(os.path.getmtime(first['file']), 1000000000)
             # Chinese is its own file
-            zh = coach.latest(root, self.ws.build, 'zh', keep=True)
+            zh = coach.latest(root, self.ws.build, 'zh', keep=True, length='short')
             self.assertEqual(zh['name'], first['name'][:-3] + '-zh.md')
             self.assertTrue(zh['new'] and zh['text'].startswith('# 桌球教練簡報'))
+            # each length is its own file too, with the length in its name; the short one kept is not its previous
+            std = coach.latest(root, self.ws.build, 'en', keep=True)
+            self.assertEqual((std['length'], std['new'], std['previous'], std['text']), ('standard', True, None, self.std))
+            self.assertEqual(std['name'], first['name'][:-3] + '-standard.md')
+            det_zh = coach.latest(root, self.ws.build, 'zh', keep=True, length='detailed')
+            self.assertEqual(det_zh['name'], first['name'][:-3] + '-detailed-zh.md')
+            self.assertEqual(det_zh['chars'], len(''.join(self.det_zh.split())))
+            self.assertEqual(os.path.getmtime(first['file']), 1000000000)     # never written over
+            for n in (first, zh, std, det_zh):
+                self.assertTrue(coach.NAME.match(n['name']), n['name'])
             # a newer match: a new file, and the older one stays
             build2 = os.path.join(root, 'build2')
             shutil.copytree(self.ws.build, build2)
@@ -124,30 +185,40 @@ class Coach(unittest.TestCase):
             with open(os.path.join(build2, 'matches.json'), 'w', encoding='utf-8') as f:
                 json.dump(doc, f)
             self.assertEqual(coach.stamp(build2), '2099-01-03 00:20')         # past midnight: the next day
-            newer = coach.latest(root, build2, 'en', keep=True)
+            newer = coach.latest(root, build2, 'en', keep=True, length='short')
             self.assertTrue(newer['new'])
             self.assertEqual((newer['name'], newer['previous']), ('coaching-2099-01-03-0020.md', first['name']))
             self.assertTrue(os.path.isfile(first['file']) and os.path.isfile(newer['file']))
+            newer_std = coach.latest(root, build2, 'en', keep=True)
+            self.assertEqual((newer_std['name'], newer_std['previous']), ('coaching-2099-01-03-0020-standard.md', std['name']))
             self.assertEqual(sorted(os.listdir(os.path.dirname(first['file']))),
-                             sorted([first['name'], zh['name'], newer['name']]))      # no .part left behind
+                             sorted(n['name'] for n in (first, zh, std, det_zh, newer, newer_std)))  # no .part left behind
 
     def test_command_line(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(['--dir', self.ws.root, 'coach']), 0)
         self.assertIn('Match data only', out.getvalue())
-        name = coach.file_name(coach.stamp(self.ws.build), 'en')
+        name = coach.file_name(coach.stamp(self.ws.build), 'en', 'standard')        # standard unless asked
+        self.assertTrue(name.endswith('-standard.md'))
         with open(os.path.join(self.ws.root, coach.FOLDER, name), encoding='utf-8') as f:
-            self.assertTrue(f.read().startswith('# Table tennis coaching brief'))
+            self.assertEqual(f.read(), self.std)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(['--dir', self.ws.root, 'coach']), 0)
-        self.assertIn('No new matches since this brief', out.getvalue())
+        self.assertIn('No new matches since this standard brief', out.getvalue())
         self.assertIn(name, out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(cli.main(['--dir', self.ws.root, 'coach', '--lang', 'zh', '--out', '-']), 0)
-        self.assertTrue(out.getvalue().startswith('# 桌球教練簡報'))
+            self.assertEqual(cli.main(['--dir', self.ws.root, 'coach', '--length', 'short']), 0)
+        short = coach.file_name(coach.stamp(self.ws.build), 'en', 'short')
+        self.assertIn(short, out.getvalue())
+        with open(os.path.join(self.ws.root, coach.FOLDER, short), encoding='utf-8') as f:
+            self.assertEqual(f.read(), self.en)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(['--dir', self.ws.root, 'coach', '--lang', 'zh', '--length', 'detailed', '--out', '-']), 0)
+        self.assertEqual(out.getvalue(), self.det_zh + '\n')
 
 
 if __name__ == '__main__':

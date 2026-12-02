@@ -547,16 +547,33 @@
     }
   };
 
-  // The coaching brief (Coaching, under Ball machine training): one short page for a coach or an AI coaching tool
-  // (app.py /api/coach, coach.py), shown here in both languages to read and copy in one click. Copying also keeps it in
-  // export/coaching, one file per data: named after the newest match, a new file only when there are new matches; with
-  // none, the brief kept before is the one shown and copied, and the page says so. The phone copies too.
+  // The coaching brief (Coaching, under Ball machine training): one page for a coach or an AI coaching tool (app.py
+  // /api/coach, coach.py), in three lengths the player picks from first, each with its size for this data. The length
+  // picked is shown here in both languages to read, and copied in one click. Copying also keeps it in export/coaching,
+  // one file per data and length: named after the newest match, a new file only when there are new matches; with none,
+  // the brief kept before is the one shown and copied, and the page says so. The phone copies too. The length picked
+  // is this browser's (standard until another is picked).
   let brief = null;
   const BRIEF_ZH = [
     [/^an import is running/, '正在匯入，完成後再試。'],
     [/^there is no match data yet/, '還沒有比賽資料。'],
   ];
   const briefZh = (m) => (BRIEF_ZH.find(([re]) => re.test(m)) || [0, m])[1];
+  const LENGTHS = {         // name, who it is for, in English and Chinese
+    short: ['Short', '短版', 'For a small model, or a quick read', '給小型模型，或想快速看完'],
+    standard: ['Standard', '標準版', 'For most AI tools', '給大多數 AI 工具'],
+    detailed: ['Detailed', '詳細版', 'For a large model, or a coach', '給大型模型，或交給教練'],
+  };
+  const LENGTH_KEY = 'elevendash.app.briefLength';
+  const lengthKept = () => {
+    try {
+      const k = localStorage.getItem(LENGTH_KEY);
+      return k in LENGTHS ? k : 'standard';
+    } catch (e) {
+      return 'standard';
+    }
+  };
+  const about = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : n).toLocaleString();
   const ended = (stamp, z) => when(stamp.replace(' ', 'T'), z);
   // within the click: the clipboard where the page may use it (the computer), else a selected text box (the phone's link)
   const copyOld = (text) => {
@@ -595,17 +612,35 @@
       return z ? `到 ${at} 結束的比賽為止。複製時會存為 ${b.name}。`
         : `Up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
     };
+    for (const [k, el] of Object.entries(brief.sizes)) {
+      const n = v.sizes && v.sizes[k];
+      el.replaceChildren(...(n ? two(`about ${about(n.en)} words`, `約 ${about(n.zh)} 字`) : []));
+    }
+    // an app started before there were lengths (its page read anew from disk) answers with the one brief it has
+    brief.pick.hidden = !(v.length in LENGTHS);
+    const [name, nameZh] = LENGTHS[v.length] || [];
+    brief.copyLabel.replaceChildren(...(name ? two(`Copy the ${name.toLowerCase()} brief`, `複製${nameZh}簡報`)
+      : two('Copy the brief', '複製簡報')));
     brief.state.replaceChildren(...two(line(v.en, false), line(v.zh, true)));
     brief.textEn.textContent = v.en.text;
     brief.textZh.textContent = v.zh.text;
     if (brief.folder) brief.folder.hidden = !(v.en.saved || v.zh.saved);
-    brief.copy.disabled = brief.busy;
+    brief.copy.disabled = brief.busy || brief.loading;
   };
   const briefLoad = async () => {
+    const length = brief.length, ask = ++brief.asked;
+    brief.loading = brief.copy.disabled = true;
     try {
-      brief.v = await A.api('GET', '/api/coach');
+      const v = await A.api('GET', '/api/coach?length=' + encodeURIComponent(length));
+      if (ask !== brief.asked) return;         // another length was picked meanwhile: its answer is the one to show
+      brief.v = v;
+      brief.loading = false;
       briefShow();
     } catch (err) {
+      if (ask !== brief.asked) return;
+      brief.loading = false;
+      brief.v = null;                          // nothing to copy at the length picked; asked again after an import
+      brief.copy.disabled = true;
       say(brief.msg, err.message, briefZh(err.message), 'bad');
     }
   };
@@ -620,9 +655,46 @@
     if (noapp) noapp.hidden = true;
     const box = document.createElement('div'), state = document.createElement('p'), row = document.createElement('div'),
       copy = document.createElement('button'), msg = document.createElement('span'), read = document.createElement('details'),
-      sum = document.createElement('summary'), textEn = document.createElement('pre'), textZh = document.createElement('pre');
+      sum = document.createElement('summary'), textEn = document.createElement('pre'), textZh = document.createElement('pre'),
+      pick = document.createElement('fieldset'), legend = document.createElement('legend'),
+      copyLabel = document.createElement('span');
     box.className = 'ed-share ed-bm ed-brief';
     box.id = 'ed-brief';
+    // the length first: three choices, each with its size for this data, then the brief of the one picked to copy
+    pick.className = 'ed-brief-len';
+    pick.id = 'ed-brief-len';
+    legend.append(...two('Pick a length', '選擇長度'));
+    pick.append(legend);
+    const sizes = {}, length = lengthKept();
+    for (const [k, [name, nameZh, who, whoZh]] of Object.entries(LENGTHS)) {
+      const opt = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span'),
+        head = document.createElement('b'), size = document.createElement('span'), for_ = document.createElement('small');
+      opt.className = 'ed-brief-opt';
+      input.type = 'radio';
+      input.name = 'ed-brief-length';
+      input.value = k;
+      input.checked = k === length;
+      text.className = 'ed-brief-opt-text';
+      head.append(...two(name, nameZh));
+      size.className = 'ed-brief-size';
+      for_.append(...two(who, whoZh));
+      text.append(head, size, for_);
+      opt.append(input, text);
+      pick.append(opt);
+      sizes[k] = size;
+      input.addEventListener('change', () => {
+        if (!input.checked || brief.length === k) return;
+        brief.length = k;
+        try {
+          localStorage.setItem(LENGTH_KEY, k);
+        } catch (e) {
+          // this page only
+        }
+        msg.replaceChildren();
+        msg.className = 'ed-app-msg';
+        briefLoad();
+      });
+    }
     state.className = 'ed-brief-state';
     state.id = 'ed-brief-state';
     row.className = 'ed-machine-row';
@@ -630,7 +702,9 @@
     copy.className = 'ed-app-btn ed-app-main ed-bm-go';
     copy.id = 'ed-brief-copy';
     copy.disabled = true;
-    copy.append(...two('Copy the brief', '複製簡報'));
+    const [name0, nameZh0] = LENGTHS[length];
+    copyLabel.append(...two(`Copy the ${name0.toLowerCase()} brief`, `複製${nameZh0}簡報`));
+    copy.append(copyLabel);
     row.append(copy);
     let folder = null;
     if (!s.remote) {          // where it is kept is the computer's business
@@ -653,21 +727,22 @@
     textEn.className = textZh.className = 'ed-brief-text';
     textEn.tabIndex = textZh.tabIndex = 0;
     read.append(sum, textEn, textZh);
-    box.append(state, row, msg, read);
+    box.append(pick, state, row, msg, read);
     host.append(box);
-    brief = {box, state, copy, folder, msg, read, textEn, textZh, v: null, busy: false};
+    brief = {box, pick, sizes, state, copy, copyLabel, folder, msg, read, textEn, textZh, length, v: null, busy: false,
+      loading: false, asked: 0};
     copy.addEventListener('click', async () => {
-      const lang = zh() ? 'zh' : 'en', b = brief.v && brief.v[lang];
-      if (!b || brief.busy) return;
+      const lang = zh() ? 'zh' : 'en', v = brief.v, b = v && v[lang];
+      if (!b || brief.busy || brief.loading) return;
       brief.busy = copy.disabled = true;
       const copying = copyText(b.text);        // first, while the click still counts as the person's own
       msg.replaceChildren();
       msg.className = 'ed-app-msg';
       const copied = await copying;
       try {
-        const r = await A.api('POST', '/api/coach', {lang});
-        brief.v[lang] = r;
-        briefShow();
+        const r = await A.api('POST', '/api/coach', {lang, length: v.length});
+        v[lang] = r;
+        if (brief.v === v) briefShow();
         if (r.text !== b.text) {        // new matches came in since this page asked: the copy is the older brief
           say(msg, 'There are newer matches than this page showed: press Copy the brief again for the newer brief.',
             '有比這頁顯示的更新的比賽：請再按一次「複製簡報」取得較新的簡報。', 'bad');
@@ -688,7 +763,7 @@
           copied ? '已複製，但沒有存檔：' + briefZh(err.message) : briefZh(err.message), 'bad');
       }
       brief.busy = false;
-      copy.disabled = !brief.v;
+      copy.disabled = !brief.v || brief.loading;
     });
     if (!s.busy) briefLoad();
   };

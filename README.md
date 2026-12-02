@@ -177,14 +177,21 @@ What to practise next, ranked by how many points a match each item is worth, wit
 and **Train this** on an item ticks the same box. In the app, **Train in game** puts the ticked items' presets in the
 game's ball machine for you (Eleven and its File Sharing on; then restart Eleven): your own presets stay, switched off,
 and **Put back** undoes it. They are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the
-first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching brief** is one short page (about 1,500 words) with your training
-plan, its drills and ball machine settings, the findings, your recent sessions and what the terms mean, in the page's
-language. In the app it is shown right there: **Copy the brief** copies it in one click, to paste into an AI coaching
-tool (including one that runs on your own computer: it is small enough for a small model to read in one go) or to give
-to a coach. Copying also keeps it in `export/coaching`, named after your newest match (`coaching-2026-02-04-2150.md`,
-`…-zh.md` in Chinese), so older briefs stay: a new file only when there are new matches. With none since, the brief
-kept before is the one shown and copied, and the page says so. Match data only, with no log lines, tokens or account
-details. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
+first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching brief** is one page about your game in the page's language,
+to paste into an AI coaching tool (including one that runs on your own computer) or to give to a coach. Pick its length
+first; each shows its size for your data:
+
+| Length | Size | What it has |
+|---|---|---|
+| Short | about 1,500 words for one player | Your training plan with its drills and ball machine settings, the findings, your last five sessions, the last session's notes and what the terms mean. Small enough for a small model to read in one go |
+| Standard (the default) | about twice that | All of short, plus why and how to practise every plan item and how it went session by session, the balls you miss most, serves and returns, matches won against lost, your form, ten sessions and three sessions' notes |
+| Detailed | about four times short | All of standard, plus ball machine settings for every item, the kinds of serve both ways, how a session goes from its first match on, every AI level, thirty sessions and twelve sessions' notes. For a large model or a coach |
+
+In the app it is shown right there: **Copy the standard brief** (or whichever length you picked) copies it in one click.
+Copying also keeps it in `export/coaching`, named after your newest match and the length
+(`coaching-2026-02-04-2150-standard.md`, `…-detailed.md`, `…-zh.md` in Chinese; a short one has no length in its name),
+so older briefs stay: a new file only when there are new matches. With none since, the brief of that length kept before
+is the one shown and copied, and the page says so. Match data only, with no log lines, tokens or account details. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
 came back.
 
 ### What works for you
@@ -339,7 +346,7 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash backup [--out FILE]` | One file with your logs, notes and settings, to move to another computer. It holds your account tokens: keep it on your own drives |
 | `elevendash restore FILE [DIR]` | Unpack a backup into a new or empty folder and build its dashboard |
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
-| `elevendash coach [--lang en\|zh] [--out FILE\|-]` | A short coaching brief in Markdown for a coach or an AI coaching tool, kept in `export/coaching` and named after your newest match: a new file only when there are new matches, else it names the one there (`--out` writes where you say; `-` prints it). Match data only |
+| `elevendash coach [--length short\|standard\|detailed] [--lang en\|zh] [--out FILE\|-]` | A coaching brief in Markdown for a coach or an AI coaching tool (standard unless you pick another length), kept in `export/coaching` and named after your newest match and the length: a new file only when there are new matches, else it names the one there (`--out` writes where you say; `-` prints it). Match data only |
 | `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |

@@ -291,19 +291,30 @@ class App:
         return export.write(self.ws.build, os.path.join(self.ws.root, 'export'), fmt)
 
     # ---- the coaching brief: shown on the page to copy, kept in export/coaching, one file per data ---------------
-    def coach_brief(self, lang=None, keep=False, remote=False):
-        """The brief for the data as it is now (coach.latest). keep=True writes it unless the brief for this data is
-        kept already. The phone gets no paths."""
+    def coach_brief(self, lang=None, keep=False, remote=False, length=None):
+        """The brief for the data as it is now, at the length picked (coach.latest). keep=True writes it unless the
+        brief for this data and length is kept already. The phone gets no paths."""
+        self._coach_ready()
+        if lang not in coach.LANGS:
+            lang = self.ws.config().get('lang') if self.ws.config().get('lang') in coach.LANGS else 'en'
+        got = coach.latest(self.ws.root, self.ws.build, lang, keep, length if length in coach.LENGTHS else coach.LENGTH)
+        if remote:
+            got.pop('file', None)
+        return got
+
+    def coach_view(self, length=None, remote=False):
+        """What the Coaching section shows: the brief at the length picked in both languages, and how long each
+        length is, so the player can pick before copying. Writes nothing."""
+        self._coach_ready()
+        length = length if length in coach.LENGTHS else coach.LENGTH
+        return {'length': length, 'lengths': list(coach.LENGTHS), 'sizes': coach.sizes(self.ws.root, self.ws.build),
+                **{lang: self.coach_brief(lang, remote=remote, length=length) for lang in coach.LANGS}}
+
+    def _coach_ready(self):
         if not self.built():
             raise ValueError('there is no match data yet')
         if self.job.busy:
             raise ValueError('an import is running; try again when it is done')
-        if lang not in coach.LANGS:
-            lang = self.ws.config().get('lang') if self.ws.config().get('lang') in coach.LANGS else 'en'
-        got = coach.latest(self.ws.root, self.ws.build, lang, keep)
-        if remote:
-            got.pop('file', None)
-        return got
 
     # ---- the ball machine: the training plan's presets on the Quest -------------------------------------------
     # The game reads its ball machine file (settings/BallLauncherSettings.json) when it starts. Put reads the file on
@@ -930,10 +941,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/export' and m == 'POST':
                 body = self._body(4096)
                 return self._send(200, app.make_export(body.get('format', 'csv'), body.get('lang')))
-            if path == '/api/coach' and m == 'GET':     # both languages, to show and copy; writes nothing
-                return self._send(200, {lang: app.coach_brief(lang, remote=self.remote) for lang in coach.LANGS})
+            if path == '/api/coach' and m == 'GET':     # one length in both languages, and every length's size; writes nothing
+                length = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('length', [None])[0]
+                return self._send(200, app.coach_view(length, remote=self.remote))
             if path == '/api/coach' and m == 'POST':    # keep it: a new file for new matches, else the one kept
-                return self._send(200, app.coach_brief(self._body(4096).get('lang'), keep=True, remote=self.remote))
+                body = self._body(4096)
+                return self._send(200, app.coach_brief(body.get('lang'), keep=True, remote=self.remote,
+                                                       length=body.get('length')))
             if path == '/api/live' and m == 'GET':
                 try:
                     since = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('since', ['0'])[0])
