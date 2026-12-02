@@ -3,6 +3,7 @@ Runs a real server on a free port with generated logs; no browser and no Quest n
 import http.client
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -11,7 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 
-from elevendash import app, sample, workspace  # noqa: E402
+from elevendash import app, logstore, sample, workspace  # noqa: E402
 
 
 class AppServer(unittest.TestCase):
@@ -89,6 +90,20 @@ class AppServer(unittest.TestCase):
         self.assertEqual(code, 202)
         s = self.wait()
         self.assertEqual(s['result']['code'], 'need_quest')
+        # the ball machine and the trainer also need the Quest's address, and say so
+        code, v = self.call('GET', '/api/machine')
+        self.assertEqual((code, v['items'], v['quest'], v['undo']), (200, [], False, ''))
+        code, v = self.call('POST', '/api/machine', {'action': 'put'})
+        self.assertEqual(code, 400)
+        self.assertIn('No Quest address', v['error'])
+        self.assertEqual(self.call('POST', '/api/machine', {'action': 'delete'})[0], 400)
+        for bad in ('steady', [1], ['x' * 41], ['a'] * 51):
+            code, v = self.call('POST', '/api/machine', {'action': 'put', 'items': bad})
+            self.assertEqual((code, v['error']), (400, 'items must be a list of plan item keys'))
+        self.assertEqual(self.call('POST', '/api/live', {'on': True})[0], 400)
+        self.assertEqual(self.call('POST', '/api/live', {'on': 'yes'})[0], 400)
+        code, v = self.call('GET', '/api/live?since=x')
+        self.assertEqual((code, v['on'], v['tips']), (200, False, []))
 
     def test_4_bad_names(self):
         code, s = self.call('POST', '/api/upload?name=..%5Cevil.log', raw=b'x')
@@ -142,6 +157,14 @@ class AppServer(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(s['quest'], '192.168.1.20:8090')
         self.assertIsNone(s['started'])
+        # how often the trainer looks at the Quest's log: one of the choices, kept, nothing rebuilt
+        self.assertEqual(s['settings']['trainer_every'], '10')
+        for bad in ('7', 30, ''):
+            self.assertEqual(self.call('POST', '/api/settings', {'trainer_every': bad})[0], 400)
+        code, s = self.call('POST', '/api/settings', {'trainer_every': '30'})
+        self.assertEqual((code, s['settings']['trainer_every'], s['started']), (200, '30', None))
+        self.assertEqual(self.app.trainer.every(), 30.0)
+        self.call('POST', '/api/settings', {'trainer_every': '10'})
 
     def test_8_second_start_finds_the_first(self):
         self.assertEqual(app.running_port(self.ws), self.port)
@@ -195,10 +218,12 @@ class AppServer(unittest.TestCase):
         """A log that reads oddly is listed after the build, in both languages, and the list outlives a restart."""
         s = self.call('GET', '/api/status')[1]
         self.assertEqual(s['report']['problems'], {})
-        path = os.path.join(self.ws.logs, self.names[0])
-        with open(path, encoding='utf-8') as f:
+        stored = logstore.path(self.ws.logs, self.names[0])      # kept compressed once an import has run
+        with logstore.open_text(stored, newline='') as f:
             text = f.read()
-        with open(path, 'w', encoding='utf-8') as f:
+        os.remove(stored)
+        path = os.path.join(self.ws.logs, self.names[0])
+        with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(text.replace('postCollisionState:', 'stateAfter:'))
         self.assertEqual(self.call('POST', '/api/import', {'source': 'rebuild'})[0], 202)
         s = self.wait()
@@ -225,6 +250,28 @@ class AppServer(unittest.TestCase):
         # a backup goes into an empty workspace only
         with open(self.call('POST', '/api/backup')[1]['file'], 'rb') as f:
             self.assertEqual(self.call('POST', '/api/restore', raw=f.read())[0], 400)
+
+    def test_9c3_coaching_brief(self):
+        """Shown in both languages to copy, with nothing written; kept as a new file only when there are new matches."""
+        folder = os.path.join(self.ws.root, 'export', 'coaching')
+        shutil.rmtree(folder, ignore_errors=True)
+        code, v = self.call('GET', '/api/coach')
+        self.assertEqual(code, 200)
+        self.assertEqual(sorted(v), ['en', 'zh'])
+        self.assertTrue(v['en']['text'].startswith('# Table tennis coaching brief'))
+        self.assertTrue(v['zh']['text'].startswith('# 桌球教練簡報'))
+        self.assertFalse(v['en']['saved'] or os.path.isdir(folder))
+        code, r = self.call('POST', '/api/coach', {'lang': 'en'})
+        self.assertEqual((code, r['new'], r['saved'], r['text']), (200, True, True, v['en']['text']))
+        self.assertEqual(r['file'], os.path.join(folder, v['en']['name']))
+        code, r2 = self.call('POST', '/api/coach', {'lang': 'en'})
+        self.assertEqual((code, r2['new'], r2['file']), (200, False, r['file']))
+        self.assertEqual(os.listdir(folder), [v['en']['name']])
+        self.assertTrue(self.call('GET', '/api/coach')[1]['en']['saved'])
+        # the old way in still works the same way
+        code, r3 = self.call('POST', '/api/export', {'format': 'coach', 'lang': 'zh'})
+        self.assertEqual((code, r3['new'], r3['name']), (200, True, v['zh']['name']))
+        self.assertNotIn('file', self.app.coach_brief('en', remote=True))       # the phone is not told where it is
 
 
     def test_9c2_the_bar_keeps_to_its_own_names(self):
@@ -419,9 +466,15 @@ class Phone(unittest.TestCase):
         self.assertTrue(s['remote'])
         self.assertNotIn('home', s)                         # where the data lives stays on the computer
         for path in ('/api/phone', '/api/folder', '/api/shortcut', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/share',
-                     '/api/diagnose'):
+                     '/api/diagnose', '/api/machine'):
             self.assertEqual(self.call('POST', path, cookie=key)[0], 403, path)
         self.assertEqual(self.call('GET', '/api/phone', cookie=key)[0], 403)
+        self.assertEqual(self.call('GET', '/api/machine', cookie=key)[0], 403)     # writing to the Quest: the computer only
+        # the trainer is the phone's too (it shows and reads out tips); without a Quest address it does not start
+        code, _, body = self.call('GET', '/api/live', cookie=key)
+        self.assertEqual((code, json.loads(body)['on']), (200, False))
+        self.assertEqual(self.call('POST', ('/api/live', {'on': True}), cookie=key)[0], 400)
+        self.assertFalse(self.app.trainer.on)
         # the phone never points the computer at another address, nor has it try one
         self.assertEqual(self.call('POST', ('/api/settings', {'quest': '10.9.8.7'}), cookie=key)[0], 403)
         self.assertEqual(self.call('POST', ('/api/check', {'quest': '10.9.8.7'}), cookie=key)[0], 403)

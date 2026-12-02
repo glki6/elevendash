@@ -3,7 +3,8 @@
 `elevendash app` starts a small web server on this computer only (127.0.0.1) and opens the dashboard in your default
 browser. A bar above the dashboard imports new logs: from the Quest over Wi-Fi (the same two read-only requests as
 `elevendash fetch`), or from log files you pick. Then it rebuilds the data and the page reloads with your new session.
-Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest.
+Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
+press Train in game or Put back, the game's ball machine file written back there (see machine_put).
 
 The server answers only this computer, only pages it served itself (a per-run key in the page; requests from other
 websites are refused), and stops on its own a while after the last dashboard tab is closed. Starting it again while it
@@ -30,7 +31,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import __version__, backup, cli, export, fetch, health, qr, report, workspace
+from . import __version__, backup, cli, coach, export, fetch, health, machine, qr, report, trainer, workspace
 from .page import LANGS, THEMES
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -43,11 +44,14 @@ STATE = '.app.json'            # in the workspace: the port of the running app, 
 NOTES = 'notes.json'
 RESTORE = '.restore.zip'       # an uploaded backup waits here until the restore job unpacks it
 MAX_BACKUP = 16 << 30
-FOLDERS = ('backups', 'export', 'share', 'diagnose')      # what Open folder may open besides the workspace itself
+FOLDERS = ('backups', 'export', 'export/coaching', 'share', 'diagnose')  # what Open folder may open besides the workspace
+MACHINE_BACKUPS = os.path.join('backups', 'ball-machine')    # the Quest's ball machine file as it was before each put
+MACHINE_USED = 'put-back'                                     # under it: backups an Undo has put back, and what they replaced
 REPORT = '.import.json'        # in the workspace: the logs the last build could not read as usual, and why
 INCOMING = '.incoming'         # uploaded logs wait here until the import job copies them in
 APP_NAME = 'Eleven Dashboard'
-SETTINGS = {'hand': ('auto', 'right', 'left'), 'theme': THEMES, 'lang': LANGS}
+SETTINGS = {'hand': ('auto', 'right', 'left'), 'theme': THEMES, 'lang': LANGS,
+            'trainer_every': trainer.EVERY}       # how often the trainer looks at the Quest's log, in seconds
 
 
 def _same(given, key):
@@ -167,6 +171,10 @@ class App:
         self.phone_lock = threading.Lock()
         self.phone_trying = False
         self.stopping = False
+        self.machine_lock = threading.Lock()
+        # the trainer (trainer.py): off until a page turns it on; reads the Quest's log while on
+        self.trainer = trainer.Trainer(ws, lambda: ws.config().get('quest'), lambda: ws.config().get('hand'),
+                                       every_of=lambda: ws.config().get('trainer_every', trainer.EVERY[0]))
 
     # ---- jobs -------------------------------------------------------------------------------------------------
     def start_job(self, kind, **kw):
@@ -275,10 +283,143 @@ class App:
         path, text = diagnose.write(self.ws)
         return {'file': path, 'text': text}
 
-    def make_export(self, fmt):
+    def make_export(self, fmt, lang=None):
         if not self.built():
             raise ValueError('there is no match data to export yet')
+        if fmt == 'coach':      # the coaching brief, in the page's language: kept as a new file only for new matches
+            return self.coach_brief(lang, keep=True)
         return export.write(self.ws.build, os.path.join(self.ws.root, 'export'), fmt)
+
+    # ---- the coaching brief: shown on the page to copy, kept in export/coaching, one file per data ---------------
+    def coach_brief(self, lang=None, keep=False, remote=False):
+        """The brief for the data as it is now (coach.latest). keep=True writes it unless the brief for this data is
+        kept already. The phone gets no paths."""
+        if not self.built():
+            raise ValueError('there is no match data yet')
+        if self.job.busy:
+            raise ValueError('an import is running; try again when it is done')
+        if lang not in coach.LANGS:
+            lang = self.ws.config().get('lang') if self.ws.config().get('lang') in coach.LANGS else 'en'
+        got = coach.latest(self.ws.root, self.ws.build, lang, keep)
+        if remote:
+            got.pop('file', None)
+        return got
+
+    # ---- the ball machine: the training plan's presets on the Quest -------------------------------------------
+    # The game reads its ball machine file (settings/BallLauncherSettings.json) when it starts. Put reads the file on
+    # the Quest, keeps it in backups/ball-machine, adds the plan's presets (machine.merge) and writes it back through
+    # File Sharing, then reads it back. Undo writes back the newest copy kept. Both only on a button press, on the
+    # computer only, never during an import.
+    def _plan_rows(self):
+        out = []
+        for name in ('plan', 'plan_machine'):
+            try:
+                with open(os.path.join(self.ws.build, name + '.json'), encoding='utf-8') as f:
+                    out.append(json.load(f).get('rows') or [])
+            except (OSError, ValueError, AttributeError):
+                out.append([])
+        return out
+
+    def _machine_host(self):
+        host = self.ws.config().get('quest')
+        if not host:
+            raise ValueError("No Quest address yet: enter it in Settings first.")
+        if self.job.busy:
+            raise ValueError('an import is running; try again when it is done')
+        return host
+
+    def _machine_kept(self):
+        d = os.path.join(self.ws.root, MACHINE_BACKUPS)
+        try:
+            names = sorted(n for n in os.listdir(d) if re.fullmatch(r'BallLauncherSettings-\d{8}-\d{6}\.json', n))
+        except OSError:
+            names = []
+        return d, names
+
+    @staticmethod
+    def _machine_added(path):
+        """Beside each copy kept before a put: what that put added (numbers and names), so the page can say where
+        the presets are in the game's ball machine. The newest copy's is what the Quest has now, as far as the app knows."""
+        return path[:-len('.json')] + '.added.json'
+
+    def machine_view(self):
+        """Every plan item with ball machine settings (needs: still to work on, picked unless the page says otherwise),
+        when the newest copy kept was made (Put back), and what the newest put added (last: {at, top, added})."""
+        plan, rows = self._plan_rows()
+        d, kept = self._machine_kept()
+        at, last = '', None
+        if kept:
+            m = re.search(r'(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)', kept[-1])
+            at = f'{m[1]}-{m[2]}-{m[3]}T{m[4]}:{m[5]}'
+            try:
+                with open(self._machine_added(os.path.join(d, kept[-1])), encoding='utf-8') as f:
+                    v = json.load(f)
+                if isinstance(v, dict) and isinstance(v.get('added'), list):
+                    last = {'at': at, 'top': v.get('top', 0), 'added': v['added']}
+            except (OSError, ValueError):
+                pass
+        return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': len(ms),
+                           'needs': need} for r, ms, need in machine.choices(plan, rows)],
+                'quest': bool(self.ws.config().get('quest')), 'undo': at, 'last': last}
+
+    def machine_put(self, picks=None):
+        """picks: the plan item keys to put on the ball machine; None is every item still to work on."""
+        host = self._machine_host()
+        plan, rows = self._plan_rows()
+        machine.plan_items(plan, rows, picks)       # a bad pick is told before the Quest is asked
+        if not self.machine_lock.acquire(blocking=False):
+            raise ValueError('the ball machine file is being written already')
+        try:
+            before = fetch.machine_get(host)
+            if before is None:
+                raise ValueError('There is no ball machine file on the Quest yet. In Eleven, open the ball machine, save '
+                                 'any preset once, then try again.')
+            text, info = machine.merge(before, plan, rows, picks)
+            data = text.encode('utf-8')
+            if data == before:
+                return dict(info, same=True, backup='')
+            if fetch.machine_get(host) != before:
+                raise ValueError('The ball machine file on the Quest changed while this ran. Close the ball machine menu '
+                                 'in Eleven and try again.')
+            d, _ = self._machine_kept()
+            os.makedirs(d, exist_ok=True)
+            kept = os.path.join(d, datetime.datetime.now().strftime('BallLauncherSettings-%Y%m%d-%H%M%S.json'))
+            with open(kept, 'wb') as f:
+                f.write(before)
+            fetch.machine_put(host, data)
+            with open(self._machine_added(kept), 'w', encoding='utf-8', newline='\n') as f:
+                json.dump({'top': info['top'], 'added': info['added']}, f, ensure_ascii=False, indent=1)
+                f.write('\n')
+            return dict(info, same=False, backup=kept)
+        finally:
+            self.machine_lock.release()
+
+    def machine_undo(self):
+        host = self._machine_host()
+        d, kept = self._machine_kept()
+        if not kept:
+            raise ValueError('there is no copy of an earlier ball machine file to put back')
+        src = os.path.join(d, kept[-1])
+        with open(src, 'rb') as f:
+            data = f.read()
+        machine.read(data)
+        if not self.machine_lock.acquire(blocking=False):
+            raise ValueError('the ball machine file is being written already')
+        try:
+            now = fetch.machine_get(host)
+            used = os.path.join(d, MACHINE_USED)
+            os.makedirs(used, exist_ok=True)
+            if now is not None:            # what Undo replaces is kept too, out of Undo's way
+                with open(os.path.join(used, 'replaced-by-' + kept[-1]), 'wb') as f:
+                    f.write(now)
+            if now != data:
+                fetch.machine_put(host, data)
+            os.replace(src, os.path.join(used, kept[-1]))
+            if os.path.exists(self._machine_added(src)):     # what that put added is gone from the Quest with it
+                os.replace(self._machine_added(src), self._machine_added(os.path.join(used, kept[-1])))
+        finally:
+            self.machine_lock.release()
+        return dict(self.machine_view(), put_back=kept[-1])
 
     def receive_backup(self, stream, length):
         """A backup picked on the welcome screen: kept until the restore job unpacks it. Only into an empty workspace."""
@@ -351,7 +492,8 @@ class App:
         v = self.job.view()
         v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), 'logs': cli.log_count(self.ws),
                   'built': self.built(), 'matches': self.match_count(), 'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
-                  'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report})
+                  'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
+                  'trainer': self.trainer.on})
         if not remote:            # where things are on the computer is the computer's business
             v.update({'home': self.ws.root, 'shortcut': os.name == 'nt'})
             return v
@@ -384,6 +526,8 @@ class App:
                 new[k] = body[k]
         before = self.ws.config()
         self.ws.set(**new)
+        if 'trainer_every' in new:
+            self.trainer.wake.set()        # its next wait is the new one
         job = None
         if self.built() and 'hand' in new and new['hand'] != before.get('hand', 'auto'):
             job = 'rebuild'
@@ -764,7 +908,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 app.write_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
             if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
-                        '/api/share') and self.remote:
+                        '/api/share', '/api/machine') and self.remote:
                 return self._send(403, {'error': 'only on the computer itself'})
             if path == '/api/quit' and m == 'POST':
                 if app.job.busy:
@@ -784,7 +928,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/diagnose' and m == 'POST':
                 return self._send(200, app.make_diagnose())
             if path == '/api/export' and m == 'POST':
-                return self._send(200, app.make_export(self._body(4096).get('format', 'csv')))
+                body = self._body(4096)
+                return self._send(200, app.make_export(body.get('format', 'csv'), body.get('lang')))
+            if path == '/api/coach' and m == 'GET':     # both languages, to show and copy; writes nothing
+                return self._send(200, {lang: app.coach_brief(lang, remote=self.remote) for lang in coach.LANGS})
+            if path == '/api/coach' and m == 'POST':    # keep it: a new file for new matches, else the one kept
+                return self._send(200, app.coach_brief(self._body(4096).get('lang'), keep=True, remote=self.remote))
+            if path == '/api/live' and m == 'GET':
+                try:
+                    since = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('since', ['0'])[0])
+                except ValueError:
+                    since = 0
+                return self._send(200, app.trainer.view(since))
+            if path == '/api/live' and m == 'POST':
+                on = self._body(4096).get('on')
+                if not isinstance(on, bool):
+                    raise ValueError('on must be true or false')
+                if on and not app.ws.config().get('quest'):
+                    raise ValueError("No Quest address yet: enter it in Settings first.")
+                return self._send(200, app.trainer.set(on))
+            if path == '/api/machine' and m == 'GET':
+                return self._send(200, app.machine_view())
+            if path == '/api/machine' and m == 'POST':
+                body = self._body(4096)
+                action, picks = body.get('action'), body.get('items')
+                if action not in ('put', 'undo'):
+                    raise ValueError('action must be put or undo')
+                if picks is not None and (not isinstance(picks, list) or len(picks) > 50
+                                          or not all(isinstance(k, str) and len(k) <= 40 for k in picks)):
+                    raise ValueError('items must be a list of plan item keys')
+                try:
+                    return self._send(200, app.machine_put(picks) if action == 'put' else app.machine_undo())
+                except fetch.QuestUnreachable:
+                    return self._send(502, {'error': 'unreachable'})
             if path == '/api/share' and m == 'POST':
                 keys = self._body(1 << 20).get('matches')
                 if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):

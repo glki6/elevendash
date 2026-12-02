@@ -42,7 +42,8 @@ def _finished(game):
 
 def check_log(path, matches):
     """What looks wrong in one log, given what extract_log made of it. An empty list for a log that reads as usual."""
-    with open(path, encoding='utf-8', errors='replace') as f:
+    from .logstore import open_text
+    with open_text(path) as f:
         text = f.read()
     n = {k: text.count(k) for k in (SCORE, CONTACT, AFTER_HIT, OPPONENT)}
     found = []

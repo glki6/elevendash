@@ -13,11 +13,11 @@ Coordinates are "your view": your half of the table is z < 0, the AI's half z > 
 """
 import glob, json, math, os, sys
 from collections import Counter, defaultdict
-from . import health, i18n
+from . import health, i18n, logstore
 from .extract import extract_log
-from .fetch import LOG_NAME
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
+from .machine import preset as machine_preset
 from .metrics import player_metrics, match_metrics, metric_sums, from_sums
 
 logs_dir, out_dir = sys.argv[1], sys.argv[2]
@@ -37,8 +37,9 @@ METRICS = ['serveSpeed', 'serveTop', 'serveBack', 'rallySpeed', 'rallyTop', 'ral
 SHOT_ORDER = ['Drive', 'SlowLoop', 'FastLoop', 'Push', 'Chop']
 ENDS = {0: 'your winner', 1: 'AI error', 2: 'your error', 3: 'AI winner', 4: 'other'}
 
-# only files named as the game names its logs: a renamed copy ("ALL-... - Copy.log") would count its matches twice
-logs = sorted(p for p in glob.glob(os.path.join(logs_dir, 'ALL-*.log')) if LOG_NAME.match(os.path.basename(p)))
+# only files named as the game names its logs: a renamed copy ("ALL-... - Copy.log") would count its matches twice;
+# each log once, kept compressed (ALL-….log.gz) or plain
+logs = list(logstore.files(logs_dir).values())
 input_meta = {'label': 'Input', 'value': f'{len(logs)} Eleven Table Tennis game logs (ALL-*.log) copied from the Quest'}
 
 
@@ -95,12 +96,12 @@ else:
         try:
             found = extract_log(path)
         except Exception as e:      # a line the reader did not expect: leave this log out and say so, keep the others
-            PROBLEMS[os.path.basename(path)] = [health.note(f'could not be read ({type(e).__name__}) and was left out',
+            PROBLEMS[logstore.name_of(path)] = [health.note(f'could not be read ({type(e).__name__}) and was left out',
                                                             f'無法讀取（{type(e).__name__}），已略過')]
             continue
         bad = health.check_log(path, found)
         if bad:
-            PROBLEMS[os.path.basename(path)] = bad
+            PROBLEMS[logstore.name_of(path)] = bad
         for m in found:
             m['games'] = [g for g in m['games'] if g['points']]
             if not m['games']:
@@ -492,7 +493,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
         r['session'] = f"{ms[0]['date']} {ms[0]['start']}"; r['sessionMatch'] = i + 1
 # every dataset of sums, in the order written. A pass with no matches of its own (you only play online, or only the
 # AI) writes them empty, so nothing of an earlier build is left standing.
-SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
+SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan', 'plan_trend', 'plan_machine', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
            'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
 if not scope_ms:
@@ -837,6 +838,74 @@ if scope_ms:
                   'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(total_gain)})
     write('plan', plan)
     write('plan_trend', plan_trend)
+
+    # ---------------- plan_machine: each plan item's ball as settings for the game's own ball machine ----------------
+    # The ball an item is about, over the same recent sessions as its number now: the AI's slower rally balls (both
+    # slower-ball items), its fast ones, its serves to your backhand side, its serves to the middle or your forehand
+    # side. Serve with topspin has none. Each ball as it left the AI's bat turns into ball machine settings
+    # (machine.py). The balls are split by spin as everywhere else on the page (topspin, little spin, backspin: the AI's
+    # serves come in two clusters, and one preset between them would throw neither), and each kind that is at least
+    # MACHINE_SHARE of the item's balls, with MACHINE_MIN balls or more, gets a preset: each setting the median over its
+    # balls, its spread half the width of their middle half (the machine adds up to the spread either way at random).
+    # The game runs several presets in turn, or shuffled. Rally balls come as often as the AI's do in your rallies (the
+    # median time between two of its shots); serves every 2 s. The machine adds about MACHINE_ADDS seconds of its own to
+    # the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26, 0.94 gave
+    # 1.14), so 'every' is the setting that gives that time between balls.
+    MACHINE_MIN, MACHINE_SHARE, MACHINE_SERVE_EVERY, MACHINE_ADDS = 20, 0.15, 2.0, 0.2
+    MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
+    MACHINE_BALL = {'easy': 'easy', 'steady': 'easy', 'fast': 'fast', 'bh': 'bh', 'fh': 'fh'}
+
+
+    def quantile(xs, f):
+        at = f * (len(xs) - 1)
+        lo = int(at)
+        return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (at - lo)
+
+
+    def ball_settings(e, sx):
+        """A bat contact from a point's track as ball machine settings, mirrored to the frame where you stand at -z."""
+        if e.get('vel') is None or e.get('rr') is None:
+            return None
+        m3 = lambda v: (v[0] * sx, v[1], v[2] * sx)
+        return machine_preset(m3(e['pos']), m3(e['vel']), m3(e['rr']))
+
+
+    machine_balls, machine_gaps = defaultdict(list), []
+    for you, p in [it for _, ms in lv_sessions[len(lv_sessions) - n_recent:] for it in sess_items(ms)]:
+        hits, sx = p['hits'], 1 if you == 'A' else -1
+        trk = [e for e in p.get('track') or [] if e['k'] == 'hit']
+        if not hits or len(trk) != len(hits):
+            continue
+        rb = next((b for b in p['bounces'] if b['side'] != hits[0]['side']), None)
+        if hits[0]['side'] != you and rb:
+            s = ball_settings(trk[0], sx)
+            if s:
+                machine_balls['bh' if SIDE_OF(rb['pos'][0] * sx) == BH else 'fh'].append((spin_kind(hits[0]), s))
+        for i, h in enumerate(hits):
+            if h['side'] != you or h['serve'] or i == 0 or h['n'] == 2:
+                continue
+            s = ball_settings(trk[i - 1], sx)
+            if s:
+                machine_balls['fast' if hits[i - 1]['speed'] >= PACE else 'easy'].append((spin_kind(hits[i - 1]), s))
+        theirs = [e['gt'] for e, h in zip(trk, hits) if h['side'] != you and not h['serve'] and e.get('gt') is not None]
+        machine_gaps += [b - a for a, b in zip(theirs, theirs[1:]) if 0.4 < b - a < 4]
+    machine_gaps.sort()
+    rally_every = round(quantile(machine_gaps, 0.5), 2) if len(machine_gaps) >= MACHINE_MIN else 1.5
+    plan_machine = []
+    for key, *_ in PLAN:
+        balls = machine_balls.get(MACHINE_BALL.get(key), [])
+        kinds = [(k, [s for kk, s in balls if kk == k]) for k in ('topspin', 'little spin', 'backspin')]
+        kinds = [(k, bs) for k, bs in kinds if len(bs) >= MACHINE_MIN and len(bs) >= MACHINE_SHARE * len(balls)]
+        for order, (kind, bs) in enumerate(sorted(kinds, key=lambda t: -len(t[1]))):
+            row = {'key': f'{key}|{kind}', 'item': key, 'kind': kind, 'order': order, 'level': plan_level, 'balls': len(bs),
+                   'itemBalls': len(balls), 'share': pc(len(bs), len(balls)),
+                   'every': round(max(0.3, (MACHINE_SERVE_EVERY if key in ('bh', 'fh') else rally_every) - MACHINE_ADDS), 2)}
+            for f, nd in MACHINE_FIELDS:
+                xs = sorted(b[f] for b in bs)
+                row[f] = round(quantile(xs, 0.5), nd) + 0.0
+                row[f + 'Spread'] = round((quantile(xs, 0.75) - quantile(xs, 0.25)) / 2, nd) + 0.0
+            plan_machine.append(row)
+    write('plan_machine', plan_machine)
 
     # ---------------- plan progress: each item since it joined the list ----------------
     # The plan keeps no history: it is rebuilt from the logs at every update. So the same sums are done again as they would

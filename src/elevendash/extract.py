@@ -3,7 +3,7 @@
 Calibrated against 11hero.com (see CALIBRATION.md): hit speed/spin/top-back component and shot types match exactly.
 Usage: python -m elevendash.extract <log> [<log> ...] > matches.json   (or import extract_log)
 """
-import json, math, re, sys
+import io, json, math, re, sys
 
 # [MM/DD/YYYY HH:MM:SS][ms,frame]: wall clock to the second, then milliseconds since the app started
 TS = re.compile(r'^\[(\d+)/(\d+)/(\d+) (\d+:\d+:\d+)\](?:\[(\d+),)?')
@@ -109,7 +109,8 @@ def finish_point(pt):
     return pt
 
 
-def extract_log(path):
+def extract_log(path, text=None):
+    """The matches in a log file; text: the log's text when it is not read from path (the trainer's live copy)."""
     matches, m, game, pt = [], None, None, None
     user_side, ai, diff, strict = 'A', False, None, None
     hand = None              # 'right' or 'left': the player's paddle hand, from the paddle settings the game loads
@@ -169,8 +170,12 @@ def extract_log(path):
             e.update(k='hit', speed=math.hypot(*vel), spin=math.hypot(*rr) / 360, top=top_back(vel, rr), vel=vel, rr=rr)
         ev.append(e)
 
-    with open(path, encoding='utf-8', errors='replace') as f:
-        lines = f.readlines()
+    if text is None:
+        from .logstore import open_text      # kept compressed (ALL-….log.gz) or plain
+        with open_text(path) as f:
+            lines = f.readlines()
+    else:
+        lines = io.StringIO(text, newline=None).readlines()      # line ends read as open() reads them
     for line in lines:
         if block is not None:
             if line.startswith('\t'):
@@ -233,7 +238,7 @@ def extract_log(path):
         elif 'Setting StrictServingRules from' in line:
             strict = line.strip().endswith('True')
         elif '[matchRunning] from [False] to [True]' in line:
-            m = {'log': path.replace('\\', '/').split('/')[-1], 'date': date, 'start': clock, 'ai': ai,
+            m = {'log': re.sub(r'\.gz\Z', '', path.replace('\\', '/').split('/')[-1]), 'date': date, 'start': clock, 'ai': ai,
                  'difficulty': diff if ai else None, 'strict': strict, 'you': user_side, 'hand': hand, 'games': [],
                  't0': ms / 1000 if ms is not None else None}
             if not ai:

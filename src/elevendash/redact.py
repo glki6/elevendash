@@ -261,9 +261,10 @@ def redact(text, full=False):
 def redact_file(src, dst, full=False):
     """Write a redacted copy of the log src to dst (never over src). Returns the counts from redact()."""
     import os
+    from .logstore import open_text
     if os.path.abspath(src) == os.path.abspath(dst):
         raise ValueError('write the redacted copy to a new file, not over the log')
-    with open(src, encoding='utf-8', errors='surrogateescape', newline='') as f:
+    with open_text(src, errors='surrogateescape', newline='') as f:      # a log kept compressed (.log.gz) too
         text = f.read()
     text, counts = redact(text, full=full)
     with open(dst, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:

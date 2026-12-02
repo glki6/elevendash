@@ -72,6 +72,12 @@ PHRASES = [
      f'Lets are left out. Matches against the {AI} are not in these totals: the switch at the top of the page shows them.',
      '擦網重發不計。線上比賽不計入對 AI 的總數：用頁面頂部的切換鍵可以查看。',
      f'擦網重發不計。對 {AI} 的比賽不計入這些總數：用頁面頂部的切換鍵可以查看。'),
+    ("No item of the plan has ball machine settings yet. They come from the AI's balls in your recent sessions, so play a "
+     "few more matches at this level.",
+     f"The ball machine plays the {AI}'s balls, so its settings are with your matches against the {AI}: the switch at the top "
+     "of the page shows them.",
+     '計劃裡還沒有項目有發球機設定。設定來自你最近幾節中 AI 的來球，所以請在這個等級多打幾場。',
+     f'發球機發的是 {AI} 的球，所以它的設定在你對 {AI} 的比賽那邊：用頁面頂部的切換鍵可以查看。'),
     ("The AI level is the game's difficulty setting; 100 is legendary. On days you changed level, the progress chart labels "
      "the day with the higher one.",
      "Ratings are the game's own. Both players' ratings are read from the log as each online match starts, and the change "
@@ -163,6 +169,13 @@ KEEP = {
     'AI level',
     'Level',
     'Angle off your bat, degrees above level',
+    # the ball machine plays the AI's balls, on either side of the page
+    "Each item's presets are the AI's own balls for that item in your recent sessions, one preset for each kind of spin it "
+    "sends there: the numbers are under Ball machine settings on the item. Train in game reads the ball machine file on your "
+    "Quest and keeps a copy of it on your computer. It takes out the presets it put there before, switches your own presets "
+    "off (they stay in the game) and adds each picked item as a new numbered group, with the first item's presets switched "
+    "on. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back. Two items about "
+    "the same ball share their presets.",
 }
 
 _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"), "your opponent's"),

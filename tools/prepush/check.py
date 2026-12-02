@@ -36,7 +36,7 @@ import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, 'src'))
-from elevendash import redact  # noqa: E402
+from elevendash import logstore, redact  # noqa: E402
 
 ZERO = '0' * 40
 LOGLINE = re.compile(r'\[\d\d/\d\d/\d{4} \d\d:\d\d:\d\d\]\[')
@@ -102,8 +102,8 @@ def private():
     counts = {}
     values = set()
     for home in homes():
-        for log in glob.glob(os.path.join(home, 'logs', 'ALL-*.log')):
-            with open(log, encoding='utf-8', errors='replace') as f:
+        for log in logstore.files(os.path.join(home, 'logs')).values():     # kept compressed (.log.gz) or plain
+            with logstore.open_text(log) as f:
                 text = f.read()
             for m in redact.FIELD.finditer(text):
                 short_ok = bool(NAMES.search(m.group(1)))
@@ -257,6 +257,14 @@ def texts(data, path, depth=0):
         except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
             pass
         return
+    if data[:2] == b'\x1f\x8b' and depth < 2:          # gzip, as the workspace keeps its logs
+        try:
+            inner = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(data, 256 << 20)
+        except zlib.error:
+            inner = None
+        if inner is not None:
+            yield from texts(inner, path + ' (unpacked)', depth + 1)
+            return
     text = data.decode('utf-8', errors='replace')
     meta = picture_text(data)
     if meta is not None:
@@ -287,7 +295,7 @@ def look(data, path, pats):
         found.append(f'{shaped} secret-shaped value(s) (a token or key)')
     if loglike:
         found.append('lines that look like a game log')
-    if path.lower().endswith('.log') or path.startswith('logs/') or '/logs/' in path:
+    if path.lower().endswith(('.log', '.log.gz', '.log.gz.part')) or path.startswith('logs/') or '/logs/' in path:
         found.append('a log file')
     return found
 

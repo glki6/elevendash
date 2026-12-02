@@ -28,7 +28,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 sys.path.insert(0, HERE)
 from elevendash import extract as ett_extract     # noqa: E402
-from elevendash import workspace                  # noqa: E402
+from elevendash import logstore, workspace        # noqa: E402
 import yt               # noqa: E402
 
 try:
@@ -156,7 +156,7 @@ def main():
     print(f'Recording: {os.path.basename(path)}, {clock(duration)} long, began about {began:%Y-%m-%d %H:%M:%S}')
 
     # Logs the app opened before the recording ended and not more than half a day earlier can hold its matches.
-    names = sorted((n for n in os.listdir(LOGS) if LOG_NAME.match(n)), key=log_opened)
+    names = sorted(logstore.names(LOGS), key=log_opened)        # kept compressed (.log.gz) or plain
     near = [n for n in names if datetime.timedelta(0) <= ended - log_opened(n) <= datetime.timedelta(hours=12)]
     on = None
     sync, covered = [], []

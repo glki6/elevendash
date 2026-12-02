@@ -14,8 +14,15 @@
   elevendash backup [--out FILE]         one file with your logs, notes and settings, to move to another computer
   elevendash restore FILE [DIR]          unpack a backup into a new workspace and build it
   elevendash export [--format csv|json]  matches, points and shots as tables for other tools (match data only)
+  elevendash coach [--lang en|zh] [--out FILE|-]
+                                         a short coaching brief (Markdown) for a coach or an AI coaching tool, kept
+                                         in export/coaching: a new file only when there are new matches
   elevendash share --last N | --from DATE [--to DATE] | --match KEY
                                          a dashboard file of some matches only, to send to a coach
+  elevendash machine [--put | --undo | --out FILE] [--item KEY ...]
+                                         the training plan's ball machine presets: list them, put them on the Quest
+                                         (a copy of its file is kept first), put that copy back, or write the file;
+                                         --item picks the plan items (default: every item still to work on)
   elevendash demo [DIR]                  try it without a Quest: a workspace of made-up matches and its dashboard
   elevendash redact [--full] LOG OUT     a copy of a log with only what elevendash reads (no account, people or place)
   elevendash diagnose                    a report for a bug report: versions, counts and log problems, nothing private
@@ -33,7 +40,7 @@ import runpy
 import sys
 import tempfile
 
-from . import __version__, fetch, report, workspace
+from . import __version__, fetch, logstore, report, workspace
 from .page import LANGS, THEMES
 from .site import build_site
 
@@ -55,7 +62,7 @@ def lower_priority():
 
 
 def log_count(ws):
-    return len([n for n in os.listdir(ws.logs) if fetch.LOG_NAME.match(n)]) if os.path.isdir(ws.logs) else 0
+    return len(logstore.names(ws.logs))
 
 
 def do_fetch(ws, quest=None, say=print):
@@ -82,7 +89,9 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
     say(f'Building match data from {n} log file(s) ...')
     from . import health, i18n
     build = out or ws.build
-    videos = ws.videos if only is None else os.path.join(build, 'no-videos.json')       # a file that is not there
+    # links to session recordings (videos.json, youtube/): off unless the hidden setting videos=on is set
+    with_videos = only is None and ws.config().get('videos') == 'on'
+    videos = ws.videos if with_videos else os.path.join(build, 'no-videos.json')       # a file that is not there
 
     def run(side, **given):
         """One pass of the builder: 'ai' writes every match and the sums against the AI, 'people' the online sums."""
@@ -156,7 +165,7 @@ def do_share(ws, keys, out=None, say=print, theme=None, lang=None):
                              f'({type(e).__name__}: {e}). Try a few more matches, and please report this at '
                              'https://github.com/glki6/elevendash/issues.')
     say(f'Shared dashboard: {out} ({n} match{"" if n == 1 else "es"}, {os.path.getsize(out) // 1024:,} KB).')
-    say('  It holds those matches only, as match data: no logs, tokens, account details, names or video links.')
+    say('  It holds those matches only, as match data: no logs, tokens, account details or names.')
     return out, n
 
 
@@ -175,6 +184,57 @@ def share_keys(ws, last=None, since=None, until=None, matches=()):
 def need_data(ws):
     if not os.path.exists(os.path.join(ws.build, 'sessions.json')):
         raise SystemExit('No match data yet. Run "elevendash build" first.')
+
+
+def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
+    """The training plan's ball machine presets: list them; --put puts them on the Quest; --undo puts the newest copy
+    kept back; --out writes the Quest's file with them added to a file here (reads only). items: the plan item keys to
+    put (--item); none given is every item still to work on."""
+    from . import app, machine
+    need_data(ws)
+    a = app.App(ws, open_browser=False)
+    if undo:
+        v = a.machine_undo()
+        say(f'Put back on the Quest: {v["put_back"]} (kept in {os.path.join(ws.root, app.MACHINE_BACKUPS)}).')
+        say('Quit Eleven and start it again: it reads the ball machine file when it starts.')
+        return 0
+    plan, rows = a._plan_rows()
+    every = machine.choices(plan, rows)
+    if not every:
+        say('No item of the training plan has ball machine settings yet.')
+        return 1
+    if not put and not out:
+        for r, ms, need in every:
+            say(f'{"[x]" if need else "[ ]"} {r["key"]:<7} {r.get("title", r["key"])}: {len(ms)} preset(s) '
+                f'({", ".join(m["kind"] for m in ms)}){"" if need else ", already working"}')
+        say('[x]: still to work on, put by default. elevendash machine --put puts them on the Quest (--item KEY for '
+            'others); --out FILE writes the file here instead.')
+        return 0
+    machine.plan_items(plan, rows, items)
+    if out:
+        host = a._machine_host()
+        before = fetch.machine_get(host)
+        if before is None:
+            raise ValueError('There is no ball machine file on the Quest yet. In Eleven, open the ball machine, save any '
+                             'preset once, then try again.')
+        text, info = machine.merge(before, plan, rows, items)
+        with open(out, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+        say(f'Written: {out} ({len(info["added"])} presets added). Upload it on File Sharing\'s page, in the settings folder.')
+        return 0
+    info = a.machine_put(items)
+    nums = [p['number'] for p in info['added']]
+    span = f'numbers {nums[0]} to {nums[-1]}' if len(nums) > 1 else f'number {nums[0]}'
+    own = f', after your own presets (up to {info["top"]})' if info['top'] else ''
+    say(f"In the game's ball machine as {span}{own}:")
+    for p in info['added']:
+        say(f'  {p["name"]}{"  (on)" if p["on"] else ""}')
+    n = lambda k, one, many: f'{k} {one if k == 1 else many}'
+    say(f'On the Quest: {n(len(info["added"]), "preset", "presets")} added, '
+        f'{n(info["removed"], "earlier one", "earlier ones")} from the dashboard replaced, '
+        f'your own {info["kept"]} kept and switched off. A copy of the file before: {info["backup"]}')
+    say('Quit Eleven and start it again: it reads the ball machine file when it starts.')
+    return 0
 
 
 def do_report(ws, say=print):
@@ -197,14 +257,18 @@ SETTINGS = {
     'theme': (THEMES, 'how the dashboard and PDF open; the page has a switch for the other'),
     'lang': (LANGS, 'the language the dashboard and PDF open in: en, or zh for Traditional Chinese'),
 }
+# kept in the code but off and not listed: links to session recordings (videos.json, made by youtube/). Shown by
+# "elevendash config" only once set; videos=on takes effect at the next build.
+HIDDEN = {'videos': (('off', 'on'), 'links to the session recordings in videos.json')}
 
 
 def do_config(ws, pairs, say=print):
     """Show the settings, or set KEY=VALUE pairs. A changed hand takes effect at the next build."""
     new = {}
+    every = dict(SETTINGS, **HIDDEN)
     for pair in pairs:
         key, _, value = pair.partition('=')
-        if key not in SETTINGS or value not in SETTINGS[key][0]:
+        if key not in every or value not in every[key][0]:
             choices = '; '.join(f'{k}={"|".join(v[0])}' for k, v in SETTINGS.items())
             say(f'elevendash config: {pair!r} is not a setting. Settings: {choices}')
             return 2
@@ -212,10 +276,11 @@ def do_config(ws, pairs, say=print):
     if new:
         ws.set(**new)
     c = ws.config()
-    for key, (choices, text) in SETTINGS.items():
-        say(f'{key} = {c.get(key, choices[0])}    ({text})')
-    if 'hand' in new:
-        say('Run "elevendash build" for the new hand to reach the data.')
+    for key, (choices, text) in every.items():
+        if key in SETTINGS or c.get(key, choices[0]) != choices[0]:
+            say(f'{key} = {c.get(key, choices[0])}    ({text})')
+    if 'hand' in new or 'videos' in new:
+        say('Run "elevendash build" for it to reach the data.')
     return 0
 
 
@@ -279,12 +344,11 @@ def main(argv=None):
     p = sub.add_parser('build', help='turn the logs into match data')
     p.add_argument('-v', '--verbose', action='store_true', help='list every data file written')
     sub.add_parser('report', help="print your last session's report")
-    for name, text in (('site', 'write the dashboard as one HTML file'), ('pdf', 'print the dashboard to a PDF (without your video links)')):
+    for name, text in (('site', 'write the dashboard as one HTML file'), ('pdf', 'print the dashboard to a PDF')):
         p = sub.add_parser(name, help=text)
         p.add_argument('--out', help='where to write it')
         # a PDF is made to be sent: it never carries the links to your (unlisted) uploads; the flag stays for old scripts
-        p.add_argument('--no-videos', action='store_true',
-                       help='leave out the links to your YouTube uploads' if name == 'site' else argparse.SUPPRESS)
+        p.add_argument('--no-videos', action='store_true', help=argparse.SUPPRESS)     # for old scripts; video links are off
         p.add_argument('--theme', choices=THEMES, help='dark or light (default: the theme setting, else dark)')
         p.add_argument('--lang', choices=LANGS, help='en, or zh for Traditional Chinese (default: the lang setting, else en)')
     p = sub.add_parser('config', help='show or change settings')
@@ -297,6 +361,10 @@ def main(argv=None):
     p = sub.add_parser('export', help='write matches, points and shots as CSV or JSON')
     p.add_argument('--format', choices=('csv', 'json'), default='csv')
     p.add_argument('--out', help='the folder to write into (default: export/ in the workspace)')
+    p = sub.add_parser('coach', help='write a short coaching brief (Markdown) for a coach or an AI coaching tool')
+    p.add_argument('--lang', choices=('en', 'zh'), help='English or Traditional Chinese (default: the lang setting)')
+    p.add_argument('--out', help='the file to write (default: a new file in export/coaching named after your newest '
+                                 'match, or the one there already when no match is new; - prints it)')
     p = sub.add_parser('share', help='write a dashboard of some matches only, to send to a coach')
     p.add_argument('--last', type=int, metavar='N', help='the last N sessions')
     p.add_argument('--from', dest='since', metavar='DATE', help='matches from this day on (YYYY-MM-DD)')
@@ -305,10 +373,17 @@ def main(argv=None):
     p.add_argument('--out', help='where to write it (default: share/ in the workspace)')
     p.add_argument('--theme', choices=THEMES)
     p.add_argument('--lang', choices=LANGS)
+    p = sub.add_parser('machine', help="the training plan's presets for Eleven's ball machine")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument('--put', action='store_true', help="put them in the Quest's ball machine file (a copy of it is kept in backups/ball-machine)")
+    g.add_argument('--undo', action='store_true', help='put the newest copy kept back on the Quest')
+    g.add_argument('--out', help="write the Quest's ball machine file with them added here instead (reads the Quest, writes nothing there)")
+    p.add_argument('--item', action='append', metavar='KEY',
+                   help='a plan item to train (its key, as the list shows); again for more. Default: every item still to work on')
     p = sub.add_parser('update', help='fetch, build, report and site in one go')
     p.add_argument('--offline', action='store_true', help='do not contact the Quest; rebuild from the logs you have')
     p.add_argument('--quest', help="the Quest's File Sharing address (remembered for next time)")
-    p.add_argument('--no-videos', action='store_true', help='leave out the links to your YouTube uploads')
+    p.add_argument('--no-videos', action='store_true', help=argparse.SUPPRESS)
     p = sub.add_parser('app', help='open the dashboard in your browser, with an Import button (runs until you close it)')
     p.add_argument('--port', type=int, default=None, help='the local port (default 8737, or any free one)')
     p.add_argument('--no-browser', action='store_true', help='start the app without opening a browser tab')
@@ -395,12 +470,32 @@ def main(argv=None):
             print(f'Export: {got["dir"]} ({", ".join(got["files"])})')
             print('  ' + ', '.join(f'{n:,} {k}' for k, n in got['rows'].items()) + '. Match data only: no log lines, tokens or account details.')
             return 0
+        if a.cmd == 'coach':
+            from . import coach
+            lang = a.lang or ws.config().get('lang') or 'en'
+            lang = lang if lang in coach.LANGS else 'en'
+            if a.out == '-':
+                print(coach.brief(ws.build, lang))
+                return 0
+            if a.out:
+                got = coach.write(ws.build, a.out, lang)
+                print(f'Coaching brief: {got["file"]} ({got["kb"]} KB). Match data only: no log lines, tokens or account details.')
+                return 0
+            got = coach.latest(ws.root, ws.build, lang, keep=True)
+            if got['new']:
+                print(f'Coaching brief, up to the match that ended {got["stamp"]}: {got["file"]} ({got["kb"]} KB). '
+                      'Match data only: no log lines, tokens or account details.')
+            else:
+                print(f'No new matches since this brief, up to the match that ended {got["stamp"]}: {got["file"]}')
+            return 0
         if a.cmd == 'share':
             if not (a.last or a.since or a.until or a.match):
                 print('elevendash share: say which matches: --last N (sessions), --from DATE [--to DATE], or --match KEY', file=sys.stderr)
                 return 2
             do_share(ws, share_keys(ws, a.last, a.since, a.until, a.match), a.out, theme=a.theme, lang=a.lang)
             return 0
+        if a.cmd == 'machine':
+            return do_machine(ws, a.put, a.undo, a.out, a.item)
         if a.cmd == 'pdf':
             from .pdf import make_pdf
             need_data(ws)
