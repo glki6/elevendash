@@ -334,5 +334,70 @@ class Resilience(unittest.TestCase):
                 self.assertTrue(any(r['vs'] != 'AI' for r in json.load(f)['rows']))
 
 
+class Levels(unittest.TestCase):
+    """The generated logs with two changes: the first match of the first session has no level (its "[AI] Difficulty:"
+    line is gone), and the third session mixes levels (its first three matches at 75, the rest at 100)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from elevendash import workspace
+        cls.tmp = tempfile.TemporaryDirectory()
+        ws = workspace.init(os.path.join(cls.tmp.name, 'w'))
+        names = sorted(sample.write_logs(ws.logs))
+
+        def edit(name, change):
+            p = os.path.join(ws.logs, name)
+            with open(p, encoding='utf-8') as f:
+                lines = f.read().split('\n')
+            with open(p, 'w', encoding='utf-8', newline='\n') as f:
+                f.write('\n'.join(change(lines)))
+
+        def no_level(lines):
+            i = next(i for i, line in enumerate(lines) if 'Difficulty:' in line)
+            return lines[:i] + lines[i + 1:]
+
+        def mixed(lines):
+            at = [i for i, line in enumerate(lines) if 'Difficulty: 100' in line][:3]
+            return [line.replace('Difficulty: 100', 'Difficulty: 75') if i in at else line for i, line in enumerate(lines)]
+        edit(names[0], no_level)
+        edit(names[2], mixed)
+        cls.said = []
+        cls.problems = cli.do_build(ws, say=cls.said.append)
+        cls.build = ws.build
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def rows(self, name):
+        with open(os.path.join(self.build, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['rows']
+
+    def test_an_ai_match_with_no_level_is_left_out(self):
+        """It used to stop the whole build: sorting the levels met None."""
+        ai = [r for r in self.rows('matches') if r['vs'] == 'AI']
+        self.assertEqual(len(ai), sum(n for _, n in sample.SESSIONS) - 1)
+        self.assertTrue(all(isinstance(r['level'], int) for r in ai))
+        self.assertTrue(any('have no level, so they were left out' in s for found in self.problems.values() for s in found),
+                        self.problems)
+
+    def test_each_level_average_holds_only_its_own_matches(self):
+        """A session is set against your earlier average at its main level. A session that mixed levels used to put
+        all its points into its main level's average, so later sessions at that level counted the other level's
+        matches as theirs."""
+        ms = [r for r in self.rows('matches') if r['vs'] == 'AI']
+        sessions = self.rows('sessions')
+        self.assertEqual(sessions[2]['levels'], '75 / 100')
+        checked = 0
+        for s in sessions:
+            if s['basePoints'] is None:
+                continue
+            before = [r for r in ms if r['session'] < s['key'] and r['level'] == s['level']]
+            self.assertEqual((s['baseMatches'], s['basePoints']), (len(before), sum(r['points'] for r in before)), s['key'])
+            checked += 1
+        self.assertEqual(sessions[3]['baseMatches'], 4)          # the third session's four matches at 100, not seven
+        self.assertGreaterEqual(checked, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

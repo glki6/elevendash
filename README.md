@@ -55,7 +55,7 @@ Then:
    keeps only its most recent logs, and elevendash keeps a copy of every log it has seen.
 
 Once there is a dashboard, **Import new logs** and **Settings** are behind the gear button at the top right, beside
-the theme and language buttons. A dot on the gear means it has something to tell you.
+the theme button. A dot on the gear means it has something to tell you.
 
 If a log does not read as expected after an import (a game update can change the log format), the app lists it above
 the dashboard and says why, as `elevendash build` does on the command line.
@@ -65,7 +65,7 @@ into `backups` in your folder, to move to another computer: there, the welcome s
 it and builds the dashboard again. The logs in a backup hold your account tokens, so keep it on your own drives and
 never send or post it. *Export as CSV* or *JSON* writes your matches, points and shots as tables for other tools into
 `export`, with a `columns.txt` that says what each column holds: match data only, with no log lines, tokens or account
-details. The coaching brief is in Coaching (see [Training plan](#training-plan)).
+details. Coaching with your own AI is in Coaching (see [Training plan](#training-plan)).
 
 To show a coach some of your matches and not your whole history, pick them under **Matches you pick** and press
 **Share these matches…**. It writes a dashboard file of those matches alone into `share` (see
@@ -93,7 +93,7 @@ running from sign-in (it doesn't open a browser tab then, and while the phone li
 Tick **Settings › Trainer** before you play the AI, with Eleven's File Sharing on. After each game a card says the score
 and one thing to work on from that game's points (the serve, your returns on one side, fast or slow balls), and when
 the match is over one more card gives the result, each game's score and what cost you most over the whole match.
-**Say the tips** picks what the computer or the phone reads out, in the page's language: **After the match** (the
+**Say the tips** picks what the computer or the phone reads out: **After the match** (the
 default), **After each game**, or **Never** (cards only); each computer or phone keeps its own choice.
 
 **Voice** picks who reads them: **Automatic** takes the most natural voice this computer or phone has, or lists
@@ -183,25 +183,35 @@ against your average before it.
 
 What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. An item already working is one line, its number against the target, with the rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it uses there.
 
-**Ball machine training**, under the plan, is a list of those items to tick: the ones still to work on start ticked,
-and **Train this** on an item ticks the same box. In the app, **Train in game** puts the ticked items' presets in the
+**Ball machine training**, under the plan, is a list of those items to tick: the ones still to work on start ticked
+(or, with a plan from your own AI in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Train in game** puts the ticked items' presets in the
 game's ball machine for you (Eleven and its File Sharing on; then restart Eleven): your own presets stay, switched off,
 and **Put back** undoes it. They are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the
-first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching brief** is one page about your game in the page's language,
-to paste into an AI coaching tool (including one that runs on your own computer) or to give to a coach. Pick its length
+first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
+Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the facts
+measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball only,
+because the game does not log your body or your bat, and your AI chooses what to work on from them. Pick its length
 first; each shows its size for your data:
 
-| Length | Size | What it has |
-|---|---|---|
-| Short | about 1,500 words for one player | Your training plan with its drills and ball machine settings, the findings, your last five sessions, the last session's notes and what the terms mean. Small enough for a small model to read in one go |
-| Standard (the default) | about twice that | All of short, plus why and how to practise every plan item and how it went session by session, the balls you miss most, serves and returns, matches won against lost, your form, ten sessions and three sessions' notes |
-| Detailed | about four times short | All of standard, plus ball machine settings for every item, the kinds of serve both ways, how a session goes from its first match on, every AI level, thirty sessions and twelve sessions' notes. For a large model or a coach |
+| Length | What it has |
+|---|---|
+| Short | Every measure the dashboard tracks, broken down only where practice is worth points, your last five sessions. For a small model |
+| Standard (the default) | Every measure broken down by the ball that came in, what you did and how it missed, the balls you miss more than usual, your last eight sessions. For most AI chats |
+| Detailed | All of standard, plus more breakdowns (timing after the bounce, rising or falling ball, incoming speed), twenty sessions. For a large model |
 
-In the app it is shown right there: **Copy the standard brief** (or whichever length you picked) copies it in one click.
-Copying also keeps it in `export/coaching`, named after your newest match and the length
-(`coaching-2026-02-04-2150-standard.md`, `…-detailed.md`, `…-zh.md` in Chinese; a short one has no length in its name),
-so older briefs stay: a new file only when there are new matches. With none since, the brief of that length kept before
-is the one shown and copied, and the page says so. Match data only, with no log lines, tokens or account details. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
+**Copy the standard brief** (or whichever length you picked) copies it in one click and keeps it in `export/coaching`,
+named after your newest match and the length (`brief-2026-02-04-2150-standard.md`), with the facts it gave beside it
+(`….json`). Your AI answers with a coaching plan as JSON. Paste its whole answer into **Paste your AI's plan** and
+**Check the plan**: the dashboard checks it against the facts of the brief it answers (every number must come from a
+fact it cites, targets must start from your measured numbers, ball machine presets must exist, known technique mistakes
+such as an open bat against topspin are caught). If something is wrong you get one message to paste back to your AI,
+which sends the plan again. A plan that passes is kept (in `plans.json` in your workspace, which backups include) and
+shown under **Your plan**: what the data shows, the likely causes, what to change, drills and targets, and how each
+target has gone in the matches since. The newest plan you keep also leads the Training plan: its items come first,
+never under Already working, with its targets (on the number and the chart), what it saw in your data, its cues and
+its drills, and one line saying how the dashboard on its own would rank the item (its own drill and why fold away).
+Ball machine training ticks those items, and the Overview shows the first of them, until you stop using the plan. The next brief tells your AI what the earlier plans asked for and how they went.
+Match data only, with no log lines, tokens or account details, and nothing is sent anywhere by the dashboard. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
 came back.
 
 ### What works for you
@@ -373,8 +383,9 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash backup [--out FILE]` | One file with your logs, notes and settings, to move to another computer. It holds your account tokens: keep it on your own drives |
 | `elevendash restore FILE [DIR]` | Unpack a backup into a new or empty folder and build its dashboard |
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
-| `elevendash coach [--length short\|standard\|detailed] [--lang en\|zh] [--out FILE\|-]` | A coaching brief in Markdown for a coach or an AI coaching tool (standard unless you pick another length), kept in `export/coaching` and named after your newest match and the length: a new file only when there are new matches, else it names the one there (`--out` writes where you say; `-` prints it). Match data only |
-| `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, every item still to work on |
+| `elevendash coach [--length short\|standard\|detailed] [--out FILE\|-]` | A coaching brief to paste into your own AI chat (standard unless you pick another length), kept in `export/coaching` with the facts it gave, named after your newest match and the length (`--out` writes where you say, not kept; `-` prints it). Match data only |
+| `elevendash plan [FILE\|-] [--keep]` | Checks your AI's answer to a kept brief (from a file, or pasted into the input) and keeps the plan if it passes (`--keep`: even if not), for the Training plan and `machine` to follow; if not, prints the message to paste back to your AI |
+| `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |
 | `elevendash redact [--game \| --full] LOG OUT` | A copy of a log with only the lines elevendash reads (`--game`: and every line about play; `--full`: every line): no account, people or location data |
@@ -396,9 +407,10 @@ or **Share these matches…** in the app, writes a dashboard of just those match
 they were all the matches you have, so nothing of the others is in the file: every number, chart and plan in it comes
 from the shared matches, and sessions are counted among them. It holds no notes, journal or goals.
 
-The dashboard opens dark and in English; switches at the top change the look (dark or light) and the language
-(English or Traditional Chinese), and the address remembers the choice. `?theme=light` or `?lang=zh` on the file's
-address, or `elevendash config theme=light lang=zh`, changes what it opens with. The PDF follows the same settings.
+The dashboard opens dark; the switch at the top changes the look (dark or light), and the address remembers the
+choice. `?theme=light` on the file's address, or `elevendash config theme=light`, changes what it opens with. The PDF
+follows the same setting. The dashboard is in English only for now: its Traditional Chinese is still in the code,
+unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 
 ## How it works
 
@@ -427,9 +439,10 @@ address, or `elevendash config theme=light lang=zh`, changes what it opens with.
 Coordinates are your view: your half of the table is z < 0 and +x is your right. Which side is your backhand comes
 from the paddle hand the game records in the log (`elevendash config hand=left` or `hand=right` overrides it).
 
-To change a Chinese wording, edit `web/zh-Hant.json`. After changing any English text, run
+The Chinese wordings are in `web/zh-Hant.json`, unused while the dashboard is English only. Run
 `python -I -c "import sys; sys.path.insert(0, 'src'); from elevendash import i18n; i18n.check()"` from the repository:
-it lists text with no Chinese yet, entries nothing uses any more, and placeholders that do not match.
+it lists text with no Chinese yet, entries nothing uses any more, and placeholders that do not match (with Chinese
+off, only placeholders that do not match count as errors).
 
 ## Status
 

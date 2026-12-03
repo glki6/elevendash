@@ -176,6 +176,8 @@ def extract_log(path, text=None):
             lines = f.readlines()
     else:
         lines = io.StringIO(text, newline=None).readlines()      # line ends read as open() reads them
+    if lines and not lines[-1].endswith('\n'):
+        lines.pop()     # a log copied while the game writes it can end halfway through a line: read it at the next import
     for line in lines:
         if block is not None:
             if line.startswith('\t'):

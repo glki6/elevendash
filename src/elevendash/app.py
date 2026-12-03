@@ -36,8 +36,9 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import __version__, backup, cli, coach, export, fetch, health, logstore, machine, qr, report, speech, trainer, workspace
-from .page import LANGS, THEMES
+from . import (__version__, backup, cli, coach, export, facts, fetch, health, logstore, machine, plans, qr, report, speech,
+               trainer, workspace)
+from .page import CHINESE, LANGS, THEMES, shown_lang
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
 
@@ -168,6 +169,7 @@ class App:
         self.open_browser = open_browser
         self.token = secrets.token_urlsafe(24)
         self.job = Job()
+        self.redraw = False         # draw the saved dashboard again when the redraw running ends (_plan_page)
         self.seen = time.monotonic()
         self.report = self._read_report()
         self.server = None
@@ -181,6 +183,7 @@ class App:
         self.stopping = False
         self.restart = False         # Restart the app: run() starts a new one once this one has let go of its port
         self.machine_lock = threading.Lock()
+        self.plan_lock = threading.Lock()       # plans.json: one write at a time
         # compressing the logs in the background (pack_soon); held by whatever reads the logs meanwhile (logs_held)
         self.pack_lock = threading.Lock()
         self.pack_stop = threading.Event()
@@ -219,7 +222,10 @@ class App:
                 result.update(code='shared', file=path, n=n)
             elif kind == 'site':
                 cli.do_site(self.ws, say=say)
-                result['changed'] = True
+                while self.redraw:
+                    self.redraw = False
+                    cli.do_site(self.ws, say=say)
+                result['changed'] = not kw.get('quiet')        # quiet: the open page already has what changed
             elif kind == 'logs':
                 path, n = cli.do_export_logs(self.ws, kw['keep'], kw['names'], say=say, lang=kw.get('lang'))
                 result.update(code='logs', file=path, n=n, keep=kw['keep'])
@@ -373,40 +379,121 @@ class App:
         if names is not None and (not isinstance(names, list) or not names or len(names) > 10000
                                   or not all(isinstance(n, str) and fetch.LOG_NAME.match(n) for n in names)):
             raise ValueError('pick some logs first')
-        return self.start_job('logs', keep=keep, names=names, lang=lang if lang in LANGS else None)
+        return self.start_job('logs', keep=keep, names=names, lang=shown_lang(lang))
 
     def make_export(self, fmt, lang=None):
         if not self.built():
             raise ValueError('there is no match data to export yet')
-        if fmt == 'coach':      # the coaching brief, in the page's language: kept as a new file only for new matches
-            return self.coach_brief(lang, keep=True)
+        if fmt == 'coach':      # the coaching brief, kept in export/coaching with the facts it gives
+            return self.coach_brief(keep=True)
         return export.write(self.ws.build, os.path.join(self.ws.root, 'export'), fmt)
 
-    # ---- the coaching brief: shown on the page to copy, kept in export/coaching, one file per data ---------------
-    def coach_brief(self, lang=None, keep=False, remote=False, length=None):
-        """The brief for the data as it is now, at the length picked (coach.latest). keep=True writes it unless the
-        brief for this data and length is kept already. The phone gets no paths."""
+    # ---- coaching with the player's own AI: the brief to copy, and the plan pasted back (coach.py, plans.py) -------
+    def coach_brief(self, keep=False, remote=False, length=None):
+        """The brief for the data as it is now, at the length picked (coach.latest). keep=True writes it, with the
+        facts it gives, to export/coaching. The phone gets no paths."""
         self._coach_ready()
-        if lang not in coach.LANGS:
-            lang = self.ws.config().get('lang') if self.ws.config().get('lang') in coach.LANGS else 'en'
-        got = coach.latest(self.ws.root, self.ws.build, lang, keep, length if length in coach.LENGTHS else coach.LENGTH)
+        got = coach.latest(self.ws.root, self.ws.build, keep, length if length in coach.LENGTHS else coach.LENGTH)
         if remote:
             got.pop('file', None)
         return got
 
     def coach_view(self, length=None, remote=False):
-        """What the Coaching section shows: the brief at the length picked in both languages, and how long each
-        length is, so the player can pick before copying. Writes nothing."""
+        """What the Coaching section shows: the brief at the length picked, how long each length is (so the player can
+        pick before copying), and the plans kept. Writes nothing."""
         self._coach_ready()
         length = length if length in coach.LENGTHS else coach.LENGTH
         return {'length': length, 'lengths': list(coach.LENGTHS), 'sizes': coach.sizes(self.ws.root, self.ws.build),
-                **{lang: self.coach_brief(lang, remote=remote, length=length) for lang in coach.LANGS}}
+                'brief': self.coach_brief(remote=remote, length=length), **self.plans_view()}
+
+    def plans_view(self):
+        """The plans kept and still used, newest first, each with how its targets went on the matches since."""
+        with self.plan_lock:
+            recs = plans.active(plans.load(self.ws.root))
+        rows = [r for r in facts.shots(self.ws.build) if r.get('vs') == 'AI'] if recs and self.built() else []
+        return {'plans': [dict(r, progress=plans.follow_up(r, rows)) for r in reversed(recs)]}
+
+    def check_plan(self, body):
+        """An AI's answer pasted back: read, checked against the kept brief it names (else the newest kept brief),
+        and kept when it passes, or when the player asks to keep it anyway (keep: true). Returns plans.check's
+        {'ok', 'errors', 'warnings', 'notes', 'fix', 'plan'} with the brief it was checked against, a note when that
+        was not the brief it named, and kept: the new plan's id or None."""
+        self._coach_ready()
+        text = body.get('text')
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("paste your AI's answer first")
+        try:
+            named, readable = plans.read(text).get('brief'), True
+        except ValueError:
+            named, readable = None, False
+        b = coach.kept(self.ws.root, named) if isinstance(named, str) else None
+        note = ''
+        if b is None:
+            b = coach.kept(self.ws.root)
+            if b is None:
+                raise ValueError('copy a brief first: a plan is checked against the facts its brief gave')
+            if isinstance(named, str):
+                note = (f"The plan names the brief {named[:60]}, which is not kept here, so it was checked against the "
+                        f"newest brief, {b['brief']}.")
+            elif readable:
+                note = f"The plan names no brief, so it was checked against the newest brief, {b['brief']}."
+        got = plans.check(text, b)
+        got.update(brief=b['brief'], stamp=b.get('stamp'), note=note, kept=None)
+        if got['plan'] is not None and (got['ok'] or body.get('keep') is True):
+            with self.plan_lock:
+                rec = plans.keep(self.ws.root, got['plan'], b, got)
+            try:
+                folder = os.path.join(self.ws.root, coach.FOLDER)
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, f"plan-{rec['id']}-{rec['created'][:10]}.md"), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(plans.markdown(rec))
+            except Exception:
+                pass            # the plan is kept in plans.json; the Markdown copy is only for reading
+            got['kept'] = rec['id']
+            got['page'] = self._plan_page()
+        return got
+
+    def withdraw_plan(self, rid):
+        if self.data_busy():
+            raise ValueError('an import is running; try again when it is done')
+        with self.plan_lock:
+            plans.withdraw(self.ws.root, str(rid))
+        view = self.plans_view()
+        view['page'] = self._plan_page()
+        return view
+
+    def _plan_page(self):
+        """After a plan is kept or stopped: the newest plan still used goes into build/ai_plan.json and the saved
+        dashboard is redrawn with it, quietly (the open page takes the rows returned, dash.setData). [] for none; None
+        when the page could not take it now (the plan is kept all the same, so this never fails a paste or a stop)."""
+        if not self.built():
+            return []
+        for wait in (0.3, None):
+            try:
+                with self.plan_lock:
+                    rows = plans.to_build(self.ws.root, self.ws.build)
+                break
+            except OSError:         # the file open in a redraw for a moment (Windows); the next build writes it
+                if wait is None:
+                    return None
+                time.sleep(wait)
+            except Exception:       # a plan the page cannot show: Coaching still lists it, and the next build tries again
+                return None
+        if not self.start_job('site', quiet=True):
+            self.redraw = True      # a redraw is running: it draws again when done, with this plan
+        return rows
 
     def _coach_ready(self):
         if not self.built():
             raise ValueError('there is no match data yet')
-        if self.job.busy:
+        if self.data_busy():
             raise ValueError('an import is running; try again when it is done')
+
+    def data_busy(self):
+        """A job that changes the match data is running: an import, a rebuild or a restore. A redraw of the saved
+        dashboard alone (after a plan is kept or stopped) changes none of it."""
+        with self.job.lock:
+            return self.job.busy and self.job.kind != 'site'
 
     # ---- the ball machine: the training plan's presets on the Quest -------------------------------------------
     # The game reads its ball machine file (settings/BallLauncherSettings.json) when it starts. Put reads the file on
@@ -427,7 +514,7 @@ class App:
         host = self.ws.config().get('quest')
         if not host:
             raise ValueError("No Quest address yet: enter it in Settings first.")
-        if self.job.busy:
+        if self.data_busy():
             raise ValueError('an import is running; try again when it is done')
         return host
 
@@ -1061,10 +1148,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/coach' and m == 'GET':     # one length in both languages, and every length's size; writes nothing
                 length = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('length', [None])[0]
                 return self._send(200, app.coach_view(length, remote=self.remote))
-            if path == '/api/coach' and m == 'POST':    # keep it: a new file for new matches, else the one kept
+            if path == '/api/coach' and m == 'POST':    # keep it, with the facts it gives
                 body = self._body(4096)
-                return self._send(200, app.coach_brief(body.get('lang'), keep=True, remote=self.remote,
-                                                       length=body.get('length')))
+                return self._send(200, app.coach_brief(keep=True, remote=self.remote, length=body.get('length')))
+            if path == '/api/plan' and m == 'GET':      # the plans kept and still used
+                return self._send(200, app.plans_view())
+            if path == '/api/plan' and m == 'POST':     # an AI's answer pasted back: checked, and kept if it passes
+                return self._send(200, app.check_plan(self._body(1 << 20)))
+            if path == '/api/plan/withdraw' and m == 'POST':
+                return self._send(200, app.withdraw_plan(self._body(4096).get('id')))
             if path == '/api/live' and m == 'GET':
                 try:
                     since = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('since', ['0'])[0])
@@ -1145,7 +1237,7 @@ def _web(name):
 def app_parts(token):
     """The bar's style, markup and script. The first script runs before the page's own, so the page finds
     window.__elevendashApp (its notes go to the workspace through it)."""
-    conf = json.dumps({'token': token}).replace('<', '\\u003c')
+    conf = json.dumps({'token': token, 'zh': CHINESE}).replace('<', '\\u003c')
     head = (f'<style>{_web("app.css")}</style>'
             f'<script>window.__elevendashApp={{conf:{conf}}};\n{_web("app-head.js")}</script>')
     return head, _web('app.html'), f'<script>{_web("app.js")}</script>'
@@ -1163,8 +1255,10 @@ def welcome_page(token, config=None):
     look = read_look()
     c = config or {}
     theme = c.get('theme') if c.get('theme') in ('dark', 'light') else 'dark'
-    # the language saved in Settings, or until one is saved, the browser's
-    if c.get('lang') in ('en', 'zh'):
+    # the language saved in Settings, or until one is saved, the browser's; English while Chinese is not shown
+    if not CHINESE:
+        lang = 'document.documentElement.lang="en";'
+    elif c.get('lang') in ('en', 'zh'):
         lang = 'document.documentElement.lang=' + json.dumps('zh-Hant' if c['lang'] == 'zh' else 'en') + ';'
     else:
         lang = 'document.documentElement.lang=(navigator.language||"").toLowerCase().startsWith("zh")?"zh-Hant":"en";'

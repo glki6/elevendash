@@ -1,0 +1,509 @@
+"""The measured facts for a coaching brief (coach.py), from the built data (build/), never from the logs.
+
+- shots(build): every shot record of the player, decoded (what came in, what they did, how it missed, ball timing).
+- METRICS: measures a coaching target can be set on. Each is computed from the shot records and points, so a target
+  set today can be measured again later ("did it work?", plans.py). The plan's six measures are among them, with the
+  dashboard's own definitions.
+- pack(build, history, length): the facts as JSON with an id on every fact (P measures, F match-level facts, G kinds
+  of ball missed most, I investigations of each measure, M metrics, S sessions, H earlier plans and what happened),
+  and text(pack) for the brief. A plan must cite these ids, and checks.py checks that it does.
+
+stats(rows, filt, by) is the investigation tool: any filter, grouped by any field, with landed rate, how misses missed,
+and the ball's measured speed, spin, launch angle, contact height, distance from the net and timing after the bounce.
+All of these are ball measurements. None of them observes the player's body, grip or racket directly.
+"""
+import json
+import os
+import statistics
+from collections import Counter, defaultdict
+
+SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
+               'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz']      # builddata.SHOT_FIELDS, after the point id
+INT = {'n', 'ok', 'speed', 'top', 'win', 'cx', 'cy', 'inSpeed', 'inTop', 'bx', 'bz', 'since', 'up', 'cz', 'lx', 'lz'}
+SHOT_NAME = {'S': 'serve', 'D': 'drive', 'L': 'slow loop', 'F': 'fast loop', 'P': 'push', 'C': 'chop', 'X': 'not reached'}
+# builddata.landing_call splits a ball that did not get over the net into n (into it), h (onto the player's own half)
+# and s (down off the table on their side without touching the net); the facts name the three apart, as the
+# dashboard's Shot analysis does (tested 2026-12-03: plans as good as with one merged 'net' kind, and fewer of them
+# told the player to open the bat against topspin), and the net-share measures count all three
+NOT_OVER = ('n', 'h', 's')
+MISS_NAME = {'n': 'into the net', 'h': 'own side of the table', 's': 'short of the net', 'l': 'long', 'w': 'wide',
+             'o': 'other', 'u': 'unknown', 'x': 'not reached'}
+MISS_LEGEND = ("HOW A MISS ENDED: into the net (it touched the net and came down on the player's side); own side of the "
+               "table (it bounced on the player's own half); short of the net (it came down off the table on the "
+               "player's side without touching the net); long or wide (it crossed the net and missed the table); not "
+               "reached (no bat contact). The two net-share measures count the first three together.")
+
+
+def _miss(code, default=None):
+    return MISS_NAME.get(code or 'u', code if default is None else default)
+
+
+SPIN_NAME = {'t': 'topspin', 'n': 'little spin', 'b': 'backspin'}
+SIDE_NAME = {'B': 'backhand side', 'F': 'forehand side', 'M': 'middle', '-': 'unknown side'}
+DEPTH_NAME = {'s': 'short (<0.5 m from net)', 'h': 'half-long (0.5-1 m)', 'l': 'long (>1 m)', '-': 'unknown depth'}
+PACE, HARD, SPIN_T = 10.0, 12.0, 20       # builddata: m/s, m/s, r/s
+
+
+def _rows(build, name):
+    try:
+        with open(os.path.join(build, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['rows']
+    except (FileNotFoundError, KeyError, ValueError):
+        return []
+
+
+def shots(build):
+    """Every shot record of the player at every match, decoded. Speeds in m/s, angles in degrees, cm, ms."""
+    matches = {m['key']: m for m in _rows(build, 'matches')}
+    won = {p['key']: p['won'] for p in _rows(build, 'points')}
+    out = []
+    for row in _rows(build, 'shots'):
+        m = matches.get(row['key'])
+        if not m:
+            continue
+        for rec in row['s'].split(';') if row['s'] else []:
+            parts = rec.split(',')
+            pid, vals = parts[0], parts[1:]
+            r = {}
+            for k, v in zip(SHOT_FIELDS, vals):
+                if v == '':
+                    r[k] = None
+                elif k in INT:
+                    try:
+                        r[k] = int(v)
+                    except ValueError:
+                        r[k] = None
+                else:
+                    r[k] = v
+            g, _, p = pid.partition('.')
+            r['match'], r['date'], r['level'], r['vs'] = m['key'], m['date'], m['level'], m.get('vs')
+            r['point'] = f"{m['key']}|{g}|{p}"
+            r['pointWon'] = won.get(r['point'])
+            for k in ('speed', 'inSpeed'):
+                if r.get(k) is not None:
+                    r[k] = r[k] / 10
+            if r.get('up') is not None:
+                r['up'] = r['up'] / 10
+            cls = r.get('cls') or '----'
+            r['spinIn'], r['side'], r['depth'], r['paceIn'] = (cls + '----')[:4]
+            out.append(r)
+    return out
+
+
+# ---------------------------------------------------------------- filters and stats -----------------------------------
+def _match(r, f):
+    for k, want in f.items():
+        if want is None:
+            continue
+        if k == 'since':
+            if r['date'] < want:
+                return False
+        elif k == 'until':
+            if r['date'] > want:
+                return False
+        elif k == 'after':      # matches that started after a moment ('YYYY-MM-DD HH:MM:SS'; a match's key is its start)
+            if r['match'] <= want:
+                return False
+        elif k == 'in_speed_min':
+            if r.get('inSpeed') is None or r['inSpeed'] < want:
+                return False
+        elif k == 'in_speed_max':
+            if r.get('inSpeed') is None or r['inSpeed'] >= want:
+                return False
+        elif k == 'speed_min':
+            if r.get('speed') is None or r['speed'] < want:
+                return False
+        elif k == 'speed_max':
+            if r.get('speed') is None or r['speed'] >= want:
+                return False
+        elif k == 'rally':      # rally shots: the player's shots after the serve and the return (n >= 3)
+            if (r.get('n') or 0) < 3 if want else (r.get('n') or 0) >= 3:
+                return False
+        else:
+            v = r.get({'spin_in': 'spinIn', 'pace_in': 'paceIn', 'in_shot': 'inShot'}.get(k, k))
+            if isinstance(want, (list, tuple, set)):
+                if v not in want:
+                    return False
+            elif v != want:
+                return False
+    return True
+
+
+def select(rows, filt):
+    return [r for r in rows if _match(r, filt or {})]
+
+
+def _band(v, edges, unit):
+    if v is None:
+        return 'unknown'
+    lo = None
+    for e in edges:
+        if v < e:
+            return f'under {e}{unit}' if lo is None else f'{lo}-{e}{unit}'
+        lo = e
+    return f'{lo}{unit} or more'
+
+
+GROUPS = {
+    'shot': lambda r: SHOT_NAME.get(r['shot'], r['shot']),
+    'spin_in': lambda r: SPIN_NAME.get(r['spinIn'], 'unknown spin'),
+    'side': lambda r: SIDE_NAME.get(r['side'], r['side']),
+    'depth': lambda r: DEPTH_NAME.get(r['depth'], r['depth']),
+    'pace_in': lambda r: 'incoming fast (10 m/s or more)' if r['paceIn'] == 'f' else 'incoming slow (under 10 m/s)' if r['paceIn'] == 's' else 'unknown',
+    'speed_band': lambda r: _band(r.get('speed'), (8, 10, 12, 14), ' m/s'),
+    'in_speed_band': lambda r: _band(r.get('inSpeed'), (6, 8, 10, 12), ' m/s'),
+    'miss': lambda r: 'landed' if r['ok'] else _miss(r.get('miss')),
+    'rise': lambda r: {'r': 'still rising at contact', 'f': 'already falling at contact'}.get(r.get('rise'), 'unknown'),
+    'timing_band': lambda r: _band(r.get('since'), (150, 250, 350, 450), ' ms after bounce'),
+    'role': lambda r: {'S': 'serve', 'R': 'return', 'A': 'rally shot'}.get(r['role'], r['role']),
+    'date': lambda r: r['date'],
+    'level': lambda r: f"level {r['level']}",
+    'third': lambda r: 'third ball' if r.get('n') == 3 else 'later rally shot' if (r.get('n') or 0) > 3 else 'serve or return',
+}
+
+
+def _med(xs):
+    xs = [x for x in xs if x is not None]
+    return round(statistics.median(xs), 1) if xs else None
+
+
+def cliffs_delta(a, b):
+    """P(a > b) - P(a < b) over all pairs: how far apart two groups are, whatever their spread (None below 10 each)."""
+    from bisect import bisect_left, bisect_right
+    a = [x for x in a if x is not None]
+    b = sorted(x for x in b if x is not None)
+    if len(a) < 10 or len(b) < 10:
+        return None
+    gt = lt = 0
+    for x in a:
+        gt += bisect_left(b, x)                 # b below x
+        lt += len(b) - bisect_right(b, x)       # b above x
+    return (gt - lt) / (len(a) * len(b))
+
+
+def effect(a, b):
+    """A word for how different two groups are (Romano et al.'s thresholds for Cliff's delta)."""
+    d = cliffs_delta(a, b)
+    if d is None:
+        return 'too few to tell'
+    d = abs(d)
+    return 'no real difference' if d < 0.147 else 'small difference' if d < 0.33 else \
+        'medium difference' if d < 0.474 else 'large difference'
+
+
+def summary(rs, landed_ref=None):
+    """Shots the player touched (n, landed, how the misses missed, ball measurements), and separately the balls they
+    never reached (not counted in n or landed, as on the dashboard's plan). landed_ref: for a group of misses only (one
+    kind of miss), the landed balls to set them against in landed_vs_missed (vs_landed_of_all True)."""
+    unreached = sum(1 for r in rs if r.get('miss') == 'x')
+    rs = [r for r in rs if r.get('miss') != 'x']
+    n = len(rs)
+    if not n:
+        return {'n': 0, 'not_reached': unreached}
+    ok = sum(r['ok'] for r in rs)
+    miss = Counter(_miss(r.get('miss'), 'unknown') for r in rs if not r['ok'])
+    landed, missed = [r for r in rs if r['ok']], [r for r in rs if not r['ok']]
+    ref = bool(landed_ref and missed and not landed)
+    landed = landed_ref if ref else landed
+    s = {'n': n, 'landed': ok, 'landed_pct': round(100 * ok / n, 1), 'not_reached': unreached,
+         'misses': dict(miss.most_common()),
+         'speed_ms': _med(r.get('speed') for r in rs if r.get('miss') != 'x'),
+         'topspin_rps': _med(r.get('top') for r in rs if r.get('miss') != 'x'),
+         'launch_angle_deg': _med(r.get('up') for r in rs),
+         'contact_height_cm': _med(r.get('cy') for r in rs),
+         'contact_from_net_cm': _med(-r['cz'] if r.get('cz') is not None else None for r in rs),
+         'ms_after_bounce': _med(r.get('since') for r in rs),
+         'rising_pct': round(100 * sum(r.get('rise') == 'r' for r in rs) / max(1, sum(r.get('rise') in ('r', 'f') for r in rs)), 1),
+         'incoming_speed_ms': _med(r.get('inSpeed') for r in rs),
+         'incoming_spin_rps': _med(r.get('inTop') for r in rs)}
+    if landed and missed:
+        fields = (('speed_ms', lambda r: r.get('speed')), ('launch_angle_deg', lambda r: r.get('up')),
+                  ('contact_height_cm', lambda r: r.get('cy')), ('ms_after_bounce', lambda r: r.get('since')),
+                  ('contact_from_net_cm', lambda r: -r['cz'] if r.get('cz') is not None else None))
+        s['landed_vs_missed'] = {k: [_med(f(r) for r in landed), _med(f(r) for r in missed)] for k, f in fields}
+        s['landed_vs_missed_effect'] = {k: effect([f(r) for r in landed], [f(r) for r in missed]) for k, f in fields}
+        if ref:
+            s['vs_landed_of_all'] = True
+    won = [r['pointWon'] for r in rs if r.get('pointWon') is not None]
+    if won:
+        s['point_won_pct'] = round(100 * sum(won) / len(won), 1)
+    return {k: v for k, v in s.items() if v is not None}
+
+
+def stats(rows, filt=None, by=None, min_n=10):
+    """The investigation tool: rows matching filt, overall and grouped by one of GROUPS."""
+    rs = select(rows, filt)
+    out = {'filter': filt or {}, 'all': summary(rs)}
+    if by:
+        if by not in GROUPS:
+            raise ValueError(f'by must be one of {", ".join(GROUPS)}')
+        g = defaultdict(list)
+        for r in rs:
+            g[GROUPS[by](r)].append(r)
+        out['by'] = by
+        # a kind of miss is set against all the landed balls ("into the net: met later than the landed balls")
+        ref = [r for r in rs if r['ok'] and r.get('miss') != 'x'] if by == 'miss' else None
+        sums = ((k, summary(v, ref)) for k, v in sorted(g.items(), key=lambda kv: -len(kv[1])))
+        out['groups'] = {k: sm for k, sm in sums if sm.get('n', 0) >= min_n}
+    return out
+
+
+# ---------------------------------------------------------------- metrics --------------------------------------------
+def _rate(rs, num):
+    rs = list(rs)
+    return (round(100 * sum(1 for r in rs if num(r)) / len(rs), 1), len(rs)) if rs else (None, 0)
+
+
+HIT = ['S', 'D', 'L', 'F', 'P', 'C']     # shots the player actually hit (X: a ball they never touched)
+METRICS = {
+    # the plan's six (the plan counts only balls the player touched), with builddata's definitions
+    'fh': {'label': "Returns landed when the AI serves to the middle or your forehand side", 'plan': True,
+           'filter': {'role': 'R', 'n': 2, 'side': ['F', 'M', '-'], 'shot': HIT}, 'value': 'landed'},
+    'easy': {'label': "Rally shots hit at 10 m/s or more when the AI's ball comes in under 10 m/s", 'plan': True,
+             'filter': {'rally': True, 'in_speed_max': PACE, 'shot': HIT}, 'value': 'pace'},
+    'steady': {'label': "Rally shots landed when the AI's ball comes in under 10 m/s", 'plan': True,
+               'filter': {'rally': True, 'in_speed_max': PACE, 'shot': HIT}, 'value': 'landed'},
+    'fast': {'label': "Rally shots landed when the AI's ball arrives at 10 m/s or more", 'plan': True,
+             'filter': {'rally': True, 'in_speed_min': PACE, 'shot': HIT}, 'value': 'landed'},
+    'bh': {'label': 'Points won when the AI serves to your backhand side', 'plan': True,
+           'filter': {'role': 'R', 'n': 2, 'side': 'B', 'shot': HIT}, 'value': 'point_won'},
+    'serve': {'label': 'Serves hit with topspin', 'plan': True, 'filter': {'role': 'S'}, 'value': 'topspin'},
+    # more, for narrower targets
+    'bh_return_landed': {'label': 'Returns landed when the AI serves to your backhand side', 'filter': {'role': 'R', 'n': 2, 'side': 'B'}, 'value': 'landed'},
+    'return_vs_backspin_landed': {'label': 'Returns landed against backspin serves', 'filter': {'role': 'R', 'n': 2, 'spin_in': 'b'}, 'value': 'landed'},
+    'return_vs_topspin_landed': {'label': 'Returns landed against topspin serves', 'filter': {'role': 'R', 'n': 2, 'spin_in': 't'}, 'value': 'landed'},
+    'return_net_share': {'label': 'Returns that did not get over the net (share of all returns)', 'filter': {'role': 'R', 'n': 2}, 'value': 'net', 'lower_is_better': True},
+    'return_long_share': {'label': 'Returns that went long (share of all returns)', 'filter': {'role': 'R', 'n': 2}, 'value': 'long', 'lower_is_better': True},
+    'third_ball_landed': {'label': 'Third balls landed (your shot after your serve and their return)', 'filter': {'n': 3}, 'value': 'landed'},
+    'rally_landed': {'label': 'All rally shots landed', 'filter': {'rally': True}, 'value': 'landed'},
+    'rally_net_share': {'label': 'Rally shots that did not get over the net (share of all rally shots)', 'filter': {'rally': True}, 'value': 'net', 'lower_is_better': True},
+    'rally_long_share': {'label': 'Rally shots that went long (share of all rally shots)', 'filter': {'rally': True}, 'value': 'long', 'lower_is_better': True},
+    'fast_ball_reached': {'label': "Fast balls (10 m/s or more) you got your bat to", 'filter': {'rally': True, 'in_speed_min': PACE}, 'value': 'reached'},
+    'serve_landed': {'label': 'Serves landed', 'filter': {'role': 'S'}, 'value': 'landed'},
+}
+VALUES = {
+    'landed': lambda r: r['ok'] == 1,
+    'pace': lambda r: (r.get('speed') or 0) >= PACE,
+    'topspin': lambda r: (r.get('top') or 0) > SPIN_T,
+    'net': lambda r: not r['ok'] and r.get('miss') in NOT_OVER,
+    'long': lambda r: not r['ok'] and r.get('miss') == 'l',
+    'reached': lambda r: r.get('miss') != 'x',
+}
+
+
+def measure(rows, key_or_spec, since=None, until=None, level=None, after=None):
+    """A metric over the rows (optionally a date window, matches after a moment, and AI level): (percent, tries).
+    A spec may be a METRICS key or {'filter': {...}, 'value': one of VALUES or 'point_won'}."""
+    spec = METRICS[key_or_spec] if isinstance(key_or_spec, str) else key_or_spec
+    f = dict(spec['filter'], since=since, until=until, level=level, after=after)
+    rs = select(rows, f)
+    if spec['value'] == 'point_won':
+        rs = [r for r in rs if r.get('pointWon') is not None]
+        return _rate(rs, lambda r: r['pointWon'] == 1)
+    if spec['value'] not in VALUES:
+        raise ValueError(f"value must be one of {', '.join(VALUES)} or point_won")
+    return _rate(rs, VALUES[spec['value']])
+
+
+# ---------------------------------------------------------------- investigations --------------------------------------
+INVESTIGATE = {     # for each plan item: which shots, and the breakdowns worth reading
+    'fh': ({'role': 'R', 'n': 2, 'side': ['F', 'M']}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
+    'bh': ({'role': 'R', 'n': 2, 'side': 'B'}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
+    'easy': ({'rally': True, 'in_speed_max': PACE}, ['shot', 'spin_in', 'speed_band', 'side', 'miss']),
+    'steady': ({'rally': True, 'in_speed_max': PACE}, ['shot', 'speed_band', 'spin_in', 'side', 'miss']),
+    'fast': ({'rally': True, 'in_speed_min': PACE}, ['side', 'shot', 'timing_band', 'miss', 'spin_in']),
+    'serve': ({'role': 'S'}, ['depth', 'miss']),
+}
+
+
+def investigate(rows, item, since=None, level=None, extra=False):
+    """One measure's balls: overall, and broken down by the groups worth reading (extra: EXTRA's too)."""
+    filt, groups = INVESTIGATE[item]
+    groups = groups + [g for g in EXTRA[item] if g not in groups] if extra else groups
+    f = dict(filt, since=since, level=level)
+    return {'item': item, 'overall': stats(rows, f)['all'], 'breakdowns': {g: stats(rows, f, g)['groups'] for g in groups}}
+
+
+# ---------------------------------------------------------------- the pack -------------------------------------------
+# What each length of the brief holds. Standard is the one tested most: every measure investigated, eight sessions,
+# the eight kinds of ball missed most. Short is for a small model: breakdowns and ball machine presets only on the
+# measures worth practising (PLAN_ON, or the two worth most), five sessions. Detailed adds more breakdowns, sessions
+# and kinds of ball.
+PLAN_ON = 0.15      # builddata: an item is on the plan when closing its gap is worth this many points a match or more
+LENGTHS = {
+    'short': {'sessions': 5, 'missed': 5, 'breakdowns': 'worth', 'extra': False},
+    'standard': {'sessions': 8, 'missed': 8, 'breakdowns': 'all', 'extra': False},
+    'detailed': {'sessions': 20, 'missed': 12, 'breakdowns': 'all', 'extra': True},
+}
+EXTRA = {           # detailed: more breakdowns of each measure's balls
+    'fh': ['timing_band', 'rise'], 'bh': ['timing_band', 'rise'],
+    'easy': ['timing_band', 'rise', 'in_speed_band'], 'steady': ['timing_band', 'rise', 'in_speed_band'],
+    'fast': ['rise', 'in_speed_band', 'depth'], 'serve': [],
+}
+
+
+def _worth(r):
+    return r.get('gain') or 0
+
+
+def pack(build, history=None, length='standard'):
+    """The facts for a brief, as JSON with an id on every fact: P measures (the plan's six, without its titles,
+    reasons or drills), F match-level facts, G kinds of ball missed most, I investigations of each measure, M metrics,
+    S sessions, H earlier plans and what happened since. Returns (pack, the player's shots against the AI).
+    ValueError when the build has no training plan yet (too few matches)."""
+    if length not in LENGTHS:
+        raise ValueError(f'length must be one of {", ".join(LENGTHS)}')
+    d = LENGTHS[length]
+    plan = sorted(_rows(build, 'plan'), key=lambda r: r['rank'])
+    if not plan:
+        raise ValueError('there is no training plan yet: it needs more matches against the AI at one level')
+    level = plan[0]['level']
+    since = plan[0]['recentFrom']
+    rows = [r for r in shots(build) if r.get('vs') == 'AI']
+    machine = _rows(build, 'plan_machine')
+    findings = [f for f in _rows(build, 'findings') if f['key'] != 'main']
+    main = next((f for f in _rows(build, 'findings') if f['key'] == 'main'), {})
+    groups = sorted((g for g in _rows(build, 'shot_groups') if g.get('scope') == 'recent' and g.get('level') == level),
+                    key=lambda g: g['rank'])[:d['missed']]
+    sessions = _rows(build, 'sessions')[-d['sessions']:]
+    top = {r['key'] for r in sorted(plan, key=_worth, reverse=True)[:2]}
+    deep = {r['key'] for r in plan if d['breakdowns'] == 'all' or _worth(r) >= PLAN_ON or r['key'] in top}
+    p = {'schema': 'elevendash.evidence/1', 'length': length,
+         'data_until': max((m['date'] + ' ' + (m.get('end') or '')) for m in _rows(build, 'matches')),
+         'player': {'hand': main.get('hand'), 'level': level, 'level_matches': plan[0]['levelMatches'],
+                    'level_wins': plan[0]['levelWins'], 'recent_point_rate': plan[0]['recentRate'],
+                    'recent_window': {'from': since, 'to': plan[0]['recentTo'], 'sessions': plan[0]['recentSessions'],
+                                      'points': plan[0]['recentPoints']},
+                    'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
+                            'position, speed and spin at each contact and bounce. The game does not log the player\'s '
+                            'body, grip, racket angle or swing.'},
+         'plan': [], 'findings': [], 'missed': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
+    for r in plan:
+        e = {'id': f"P{r['rank']}", 'key': r['key'], 'title': r['title'], 'measure': r['metric'], 'now_pct': r['now'],
+             'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'], 'all_matches_pct': r['all'],
+             'worth_points_per_match': r['gain'], 'status': r['status'],
+             'machine_presets': [{'id': f"P{r['rank']}-{m['kind'].replace(' ', '')}", 'kind': m['kind'], 'share_pct': m['share'],
+                                  'speed_ms': m['speed'], 'topspin_rps': m['tb'], 'every_s': m['every'],
+                                  'position_m': [m['x'], m['y'], m['z']], 'angles_deg': [m['h'], m['v']]}
+                                 for m in sorted(machine, key=lambda m: m['order']) if m['item'] == r['key'] and m.get('level') == level],
+             'presets_shown': r['key'] in deep}
+        p['plan'].append(e)
+    for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
+        p['findings'].append({'id': f'F{i}', 'text': f.get('text') or f.get('levelText'), 'clear': not f.get('flat')})
+    for i, g in enumerate(groups, 1):
+        p['missed'].append({'id': f'G{i}', 'ball': g['label'], 'missed': g['failed'], 'of': g['n'], 'rate_pct': g['rate'],
+                            'usual_pct': g['usual'], 'extra_misses_per_match': g['extra'],
+                            'how': _how(g)})
+    for s in sessions:
+        p['sessions'].append({'id': f"S{s['n']}", 'date': s['date'], 'level': s['level'], 'matches_won': f"{s['wins']}/{s['matches']}",
+                              'point_pct': s['pointRate'], 'returns_landed_pct': s.get('returnsLanded'),
+                              'rally_landed_pct': s.get('rallyLanded'), 'serve_point_pct': s.get('servePointRate'),
+                              'return_point_pct': s.get('returnPointRate')})
+    done = {}
+    for r in plan:
+        if r['key'] not in INVESTIGATE:
+            continue
+        same = repr(INVESTIGATE[r['key']][0])
+        if same in done:        # 'easy' and 'steady' look at the same balls: investigate once, point to it
+            iid = done[same]
+            if r['key'] in deep and not p['investigations'][iid]['breakdowns']:
+                p['investigations'][iid] = investigate(rows, r['key'], since=since, level=level, extra=d['extra'])
+            p['plan'][r['rank'] - 1]['investigation'] = iid
+            continue
+        iid = f"I-{r['key']}"
+        inv = investigate(rows, r['key'], since=since, level=level, extra=d['extra'])
+        if r['key'] not in deep:
+            inv['breakdowns'] = {}
+        p['investigations'][iid] = inv
+        p['plan'][r['rank'] - 1]['investigation'] = done[same] = iid
+    for k, spec in METRICS.items():
+        v, n = measure(rows, k, since=since, level=level)
+        if n:
+            p['metrics'][k] = {'id': f'M-{k}', 'label': spec['label'], 'now_pct': v, 'tries': n,
+                               'lower_is_better': spec.get('lower_is_better', False), 'window': f'{since} on, level {level}'}
+    p['history'] = history or []
+    return p, rows
+
+
+def _fmt_summary(s):
+    if not s.get('n'):
+        return 'no shots'
+    bits = [f"n={s['n']} touched", f"landed {s['landed_pct']}%"]
+    if s.get('not_reached'):
+        bits.append(f"plus {s['not_reached']} balls not reached")
+    if s.get('misses'):
+        bits.append('misses: ' + ', '.join(f'{k} {v}' for k, v in s['misses'].items()))
+    for k, lab in (('speed_ms', 'speed m/s'), ('topspin_rps', 'topspin r/s'), ('launch_angle_deg', 'launch angle deg'),
+                   ('contact_height_cm', 'contact height cm'), ('contact_from_net_cm', 'contact distance from net cm'),
+                   ('ms_after_bounce', 'ms after bounce'), ('rising_pct', '% still rising at contact'),
+                   ('incoming_speed_ms', 'incoming m/s'), ('incoming_spin_rps', 'incoming spin r/s'), ('point_won_pct', 'points won %')):
+        if s.get(k) is not None:
+            bits.append(f'{lab} {s[k]}')
+    if s.get('landed_vs_missed'):
+        eff = s.get('landed_vs_missed_effect') or {}
+        lab = 'all landed balls vs these misses, medians: ' if s.get('vs_landed_of_all') else 'landed vs missed medians: '
+        bits.append(lab + '; '.join(
+            f'{k} {a} vs {b}' + (f' ({eff[k]})' if k in eff else '') for k, (a, b) in s['landed_vs_missed'].items()))
+    return ', '.join(bits)
+
+
+def _preset_line(m):
+    return (f"   ball machine preset [{m['id']}]: {m['kind']} ({m['share_pct']}% of these balls), {m['speed_ms']} m/s, "
+            f"{m['topspin_rps']} r/s topspin (negative = backspin), one ball every {m['every_s']} s")
+
+
+def _how(g):
+    """How the balls of a shot group were missed, named as MISS_NAME names them."""
+    names = (('net', 'into the net'), ('own', 'own side of the table'), ('short', 'short of the net'), ('long', 'long'),
+             ('wide', 'wide'), ('unreached', 'unreached'))
+    return {name: g[k] for k, name in names if g.get(k)}
+
+
+def text(p):
+    """The pack as compact text for the brief, every line starting with its fact id. Measured facts only, without the
+    dashboard's conclusions (its plan titles, reasons, drills and finding headlines), so the player's AI chooses what
+    to coach from the numbers. Each landed-vs-missed median says how different the two groups really are (Cliff's
+    delta in words: no real, small, medium, large difference)."""
+    pl = p['player']
+    out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
+           f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
+           f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
+           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, '',
+           'MEASURES (recent window): now, what your better recent matches reached, before, and what closing '
+           'the gap would be worth in points a match:']
+    for e in p['plan']:
+        better = 'unknown' if e['target_pct'] is None else f"{e['target_pct']}%"
+        out.append(f"[{e['id']}] {e['measure']}: now {e['now_pct']}% ({e['tries']} tries), your better recent matches "
+                   f"{better}, before {e['before_pct']}%, closing the gap is worth {e['worth_points_per_match']} points/match.")
+        if e.get('presets_shown', True):
+            out += [_preset_line(m) for m in e['machine_presets']]
+    if p['findings']:
+        out += ['', 'MATCH-LEVEL FACTS:']
+        out += [f"[{f['id']}] {f['text']}" + ('' if f['clear'] else ' (no clear difference)') for f in p['findings']]
+    if p['missed']:
+        out += ['', 'BALLS MISSED MORE THAN USUAL (recent window):']
+        out += [f"[{g['id']}] {g['ball']}: missed {g['missed']} of {g['of']} ({g['rate_pct']}%, usual {g['usual_pct']}%), "
+                f"{g['extra_misses_per_match']} extra misses/match; how: {g['how']}" for g in p['missed']]
+    if p['investigations']:
+        out += ['', 'INVESTIGATIONS OF EACH MEASURE (recent window, plan level; ball measurements only):']
+        for iid, inv in p['investigations'].items():
+            out.append(f"[{iid}] overall: {_fmt_summary(inv['overall'])}")
+            for g, groups in inv['breakdowns'].items():
+                for name, s in groups.items():
+                    out.append(f"[{iid}/{g}={name}] {_fmt_summary(s)}")
+    out += ['', 'METRICS a target can be set on (current value, recent window):']
+    plan = {e['key']: e for e in p['plan']}
+    for k, m in p['metrics'].items():
+        line = f"[{m['id']}] {m['label']}: {m['now_pct']}% of {m['tries']}" + (' (lower is better)' if m['lower_is_better'] else '')
+        e = plan.get(k)
+        if e and (e['now_pct'], e['tries']) != (m['now_pct'], m['tries']):
+            line += (f"; the MEASURES list shows {e['now_pct']}% of {e['tries']} (balls at exactly 10 m/s or 20 r/s "
+                     f"are rounded the other way there; either value is fine for now_pct)")
+        out.append(line)
+    out += ['', 'RECENT SESSIONS:']
+    out += [f"[{s['id']}] {s['date']} level {s['level']}: matches {s['matches_won']}, points {s['point_pct']}%, returns landed "
+            f"{s['returns_landed_pct']}%, rally shots landed {s['rally_landed_pct']}%" for s in p['sessions']]
+    if p['history']:
+        out += ['', 'EARLIER PLANS AND WHAT HAPPENED SINCE:']
+        out += [f"[{h['id']}] {h['text']}" for h in p['history']]
+    return '\n'.join(out)

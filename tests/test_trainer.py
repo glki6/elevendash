@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
@@ -224,6 +225,30 @@ class Watching(Logs):
         self.assertEqual(self.t.set(False)['state'], 'off')
         self.t.thread.join(10)
         self.assertFalse(self.t.thread.is_alive())
+
+    def test_switching_to_the_state_it_is_in(self):
+        """A second Stop, or a tab that missed another tab's switch, changes nothing and does not lock the trainer up
+        (set() used to call view() inside the lock view() takes)."""
+        self.t.on = False
+        got = []
+        for on in (False, False):
+            th = threading.Thread(target=lambda on=on: got.append(self.t.set(on)), daemon=True)
+            th.start()
+            th.join(5)
+            self.assertFalse(th.is_alive(), 'set() locked up')
+        self.assertEqual([v['state'] for v in got], ['off', 'off'])
+        self.assertTrue(self.t.lock.acquire(timeout=1))
+        self.t.lock.release()
+        self.quest.close()
+        on = self.t.set(True)
+        self.assertTrue(on['on'])
+        th = threading.Thread(target=lambda: got.append(self.t.set(True)), daemon=True)
+        th.start()
+        th.join(5)
+        self.assertFalse(th.is_alive(), 'set() locked up')
+        self.assertTrue(got[-1]['on'])
+        self.t.set(False)
+        self.t.thread.join(10)
 
 
 if __name__ == '__main__':

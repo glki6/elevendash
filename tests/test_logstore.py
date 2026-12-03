@@ -144,6 +144,27 @@ class Compress(Logs):
         self.assertEqual(sorted(os.listdir(self.dir)), sorted([a + '.xz', b + '.xz']))
         self.assertEqual(logstore.size(os.path.join(self.dir, b + '.xz')), len(self.raw(b)) + 5)
 
+    def test_a_damaged_compressed_copy(self):
+        """A compressed copy cut short (a crash or a full disk as it was written) has no length. It is not read over a
+        plain copy, it does not stop an import, a build or the packing, and the plain copy is compressed again over
+        it. Reading it used to raise EOFError, which only OSError was caught for: every import and build stopped."""
+        a, b = self.names[:2]
+        self.copy(a)
+        for n in (a, b):
+            packed = lzma.compress(self.raw(n))
+            with open(os.path.join(self.dir, n + '.xz'), 'wb') as f:
+                f.write(packed[:len(packed) // 2])
+        with self.assertRaises(OSError):
+            logstore.size(os.path.join(self.dir, b + '.xz'))
+        self.assertEqual(logstore.path(self.dir, a), os.path.join(self.dir, a))     # the plain copy, not the damaged one
+        self.assertEqual(logstore.stored_size(self.dir, a), len(self.raw(a)))
+        self.assertEqual(logstore.stored_size(self.dir, b), -1)                    # none to read: the next import fetches it again
+        self.assertEqual(logstore.names(self.dir), sorted([a, b]))
+        said = []
+        self.assertEqual(logstore.compress_all(self.dir, said.append)['logs'], 1)
+        self.assertEqual(sorted(os.listdir(self.dir)), sorted([a + '.xz', b + '.xz']))
+        self.assertEqual(self.unpacked(os.path.join(self.dir, a + '.xz')), self.raw(a))
+
     def test_stopped_partway_leaves_every_log_as_it_was(self):
         for n in self.names[:3]:
             self.copy(n)

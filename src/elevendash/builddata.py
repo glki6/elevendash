@@ -18,6 +18,7 @@ from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
 from .machine import preset as machine_preset
 from .metrics import player_metrics, match_metrics, metric_sums, from_sums
+from .landing import GAP, call as landing_call
 
 logs_dir, out_dir = sys.argv[1], sys.argv[2]
 videos_path = sys.argv[3] if len(sys.argv) > 3 else None
@@ -125,6 +126,9 @@ else:
         M = [t for t in M if f"{t[0]['date']} {t[0]['start']}" in ONLY]     # noqa: F821
     STOPPED = [(t[0], t[3]) for t in M if not played_out(t[0])]
     M = [t for t in M if played_out(t[0])]
+    # a match against the AI with no level (no "[AI] Difficulty:" line before it in its log): every AI number is kept by
+    # level, so it is left out rather than put at a level guessed, and its log's problems say so (health.check_log)
+    M = [t for t in M if not (t[0]['ai'] and t[0].get('difficulty') is None)]
 
 # Your paddle hand decides which side is your backhand. The game's paddle settings say which hand holds the paddle;
 # the hand used in most AI matches counts, unless the workspace sets one (elevendash config hand=left).
@@ -174,25 +178,18 @@ def expected(mine, theirs):
 SHOT_CODE = {'Serve': 'S', 'Drive': 'D', 'SlowLoop': 'L', 'FastLoop': 'F', 'Push': 'P', 'Chop': 'C'}
 
 
-def replay_track(p, you, sx):
-    """One point for the replay: every ball contact from the serve on, as 'kind,x,z,y,t' joined by ';'.
-    Your view, in cm and 1/1000 s from the serve. kind: h bat, b table, n net, o anything else (nearly always the floor),
-    x where the ball was heading when the log stops (estimated, not logged). A bat contact adds: y or a (you or the
-    opponent), speed in 0.1 m/s, topspin (+) or backspin (-) in r/s, shot letter, and 1 if the shot landed.
-    Then, for the 3D view, every logged contact ends with the ball's velocity as it arrived (x, y up, z; 0.1 m/s), and
-    a bat contact with two more triples: its velocity just after the hit, and its spin just after it (the turning axis
-    times r/s). A triple the log does not have is left empty (an online opponent's hit has no arriving velocity)."""
+def contact_fields(p, you, sx):
+    """Every ball contact of a point from the serve on, as the replay's fields (see replay_track), none left out, each
+    with the ball's velocity off the bat at the latest hit so far, as logged (None before any)."""
     tr = [e for e in (p.get('track') or []) if e['k'] != 'toss']
     first = next((i for i, e in enumerate(tr) if e['k'] == 'hit'), None)
     if first is None:
-        return None
+        return []
     tr = tr[first:]
     t0, last, hi, out, vel = tr[0]['gt'], 0, 0, [], None
     v3 = lambda v, k: [round(v[0] * sx * k), round(v[1] * k), round(v[2] * sx * k)] if v and any(v) else ['', '', '']
     for e in tr:
         t = max(last, round((e['gt'] - t0) * 1000))
-        if t - last > 4000:         # a contact long after the rally (the ball rolling away): not part of the point
-            break
         last = t
         x, y, z = e['pos']
         k = {'hit': 'h', 'table': 'b', 'net': 'n'}.get(e['k'], 'o')
@@ -205,9 +202,28 @@ def replay_track(p, you, sx):
         f += v3(e.get('pre'), 10)
         if k == 'h':
             f += v3(vel, 10) + v3(e.get('rr'), 1 / 360)
-        out.append(f)
-        if k == 'o':
+        out.append((f, vel))
+    return out
+
+
+def replay_track(p, you, sx):
+    """One point for the replay: every ball contact from the serve on, as 'kind,x,z,y,t' joined by ';'.
+    Your view, in cm and 1/1000 s from the serve. kind: h bat, b table, n net, o anything else (nearly always the floor),
+    x where the ball was heading when the log stops (estimated, not logged). A bat contact adds: y or a (you or the
+    opponent), speed in 0.1 m/s, topspin (+) or backspin (-) in r/s, shot letter, and 1 if the shot landed.
+    Then, for the 3D view, every logged contact ends with the ball's velocity as it arrived (x, y up, z; 0.1 m/s), and
+    a bat contact with two more triples: its velocity just after the hit, and its spin just after it (the turning axis
+    times r/s). A triple the log does not have is left empty (an online opponent's hit has no arriving velocity)."""
+    out, last, vel = [], 0, None
+    for f, v in contact_fields(p, you, sx):
+        if f[4] - last > GAP:       # a contact long after the rally (the ball rolling away): not part of the point
             break
+        last, vel = f[4], v
+        out.append(f)
+        if f[0] == 'o':
+            break
+    if not out:
+        return None
     end = out[-1]
     if end[0] != 'o':               # the log stops in mid-air: carry the ball on the way it was going for 0.4 s
         if end[0] == 'h' and vel:
@@ -223,38 +239,14 @@ def replay_track(p, you, sx):
 # ---------------- every shot of yours, for the shot explorer ----------------
 # One record for each shot you hit, and one for each ball that beat you without a touch (shot X). It says what came
 # at you (the opponent's shot, its speed and spin off their bat, where it bounced on your half), what you did with it
-# and, for a miss, how it missed. In your view: your half is z below 0 and your shots travel to z above 0.
+# and, for a miss, how it ended (landing.call, the replay's landing call). In your view: your half is z below 0 and
+# your shots travel to z above 0.
 # up is the angle the ball left your bat at, above level, in tenths of a degree; cz is where you met it, in cm from the net.
 # lx, lz is where a shot of yours that landed bounced on the far half, in cm (lz is from the net).
-TABLE_W, TABLE_L, FAST = 0.7625, 1.37, 10       # half the table's width and length, in metres; a fast ball, in m/s
+FAST = 10           # a fast ball, in m/s
 SPIN_C = {'topspin': 't', 'little spin': 'n', 'backspin': 'b'}
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
                'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz']
-
-
-def miss_kind(e, after, you, sx, serve):
-    """How a shot of yours missed: n it never got over the net (into it, short of it, or down on your own half),
-    l long past the end of the table, w wide of its side, o anything else, u the log does not say."""
-    land = None
-    for a in after:
-        if a['k'] == 'hit':
-            break
-        if a['k'] == 'net' or (serve and a['k'] == 'table' and a['side'] == you):
-            continue        # a serve bounces on your own half first
-        land = a
-        break
-    if land is None or not land.get('pos'):
-        return 'u'
-    x, z = land['pos'][0] * sx, land['pos'][2] * sx
-    if land['k'] == 'table':
-        return 'n' if land['side'] == you else 'o'
-    if z <= 0:
-        return 'n'
-    if z <= TABLE_L:
-        return 'w'          # it came down beside the table
-    x0, z0 = e['pos'][0] * sx, e['pos'][2] * sx
-    across = x0 + (x - x0) * (TABLE_L - z0) / (z - z0) if z > z0 else x     # where its line passes the end of the table
-    return 'l' if abs(across) <= TABLE_W else 'w'
 
 
 def shot_records(p, you, sx):
@@ -267,7 +259,7 @@ def shot_records(p, you, sx):
     at = [i for i, e in enumerate(tr) if e['k'] == 'hit']
     if len(at) != len(hits):
         return []
-    out = []
+    out, fields = [], [f for f, _ in contact_fields(p, you, sx)]
 
     def incoming(r, j, contact):
         """Fill in what came at you: the opponent's shot j, and its first bounce on your half."""
@@ -288,7 +280,7 @@ def shot_records(p, you, sx):
             continue
         e = tr[at[i]]
         r = {'n': h['n'], 'role': 'S' if i == 0 else 'R' if i == 1 else 'A', 'shot': SHOT_CODE[h['shot']], 'ok': int(h['ok']),
-             'miss': '' if h['ok'] else miss_kind(e, tr[at[i] + 1:], you, sx, i == 0), 'speed': round(h['speed'] * 10),
+             'miss': '' if h['ok'] else landing_call(fields, at[i]) or 'o', 'speed': round(h['speed'] * 10),
              'top': round(h['top']), 'win': int(bool(h.get('win'))), 'cx': round(e['pos'][0] * sx * 100), 'cy': round(e['pos'][1] * 100),
              'cz': round(e['pos'][2] * sx * 100)}
         v = e.get('vel')
@@ -635,8 +627,11 @@ if scope_ms:
             if i == 0 and wins:
                 row['inList'] = 1       # the page's match list says it too, so the page leaves it out; the text report keeps it
             session_notes.append(put(row, 'text', text))
-        level_before[lv].update(sc)
-        matches_before[lv] += len(ms)
+        # each match into the earlier average of its own level: a session that mixed levels is set against its main
+        # level's average (its row says "85 / 90"), but its matches at another level never count as that level's
+        for r in ms:
+            level_before[r['level']].update(tally([(scope_items[r['key']][0], p) for p in scope_items[r['key']][1]]))
+            matches_before[r['level']] += 1
     write('sessions', session_rows)
     write('session_notes', session_notes)
 
@@ -1502,7 +1497,8 @@ if scope_ms:
             row = {'key': f'{scope}|{i + 1}', 'scope': scope, 'rank': i + 1, 'level': plan_level, 'matches': len(ms),
                    'from': recent_from if scope == 'recent' else None, 'role': role, 'spin': spin, 'side': side, 'depth': depth,
                    'pace': pace, 'n': t['n'], 'failed': t['failed'], 'rate': pc(t['failed'], t['n']), 'usual': r1(100 * usual),
-                   'extra': round(extra, 2), 'net': t['miss_n'], 'long': t['miss_l'], 'wide': t['miss_w'], 'unreached': t['miss_x']}
+                   'extra': round(extra, 2), 'net': t['miss_n'], 'own': t['miss_h'], 'short': t['miss_s'], 'long': t['miss_l'], 'wide': t['miss_w'],
+                   'unreached': t['miss_x']}
             put(row, 'label', T('Returns of serves: {type}', type=lower(type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side],
                                                                                     C_SPIN[spin], C_DEPTH[depth])))
                 if role == 'R' else T('Rally shots against {pace} {spin} {side}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],

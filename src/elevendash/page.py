@@ -12,6 +12,15 @@ from .metrics import SUMS
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 THEMES = ('dark', 'light')       # the page opens dark; its switch changes to light
 LANGS = ('en', 'zh')             # English, and Traditional Chinese (i18n.py)
+# The dashboard, the app and the PDF show English only, by the player's choice (2026-12-02). The Chinese stays in the
+# code (zh-Hant.json, the data's _zh fields, the data-l spans) so a language picker can come back: True shows the
+# switches again and lets the lang setting pick.
+CHINESE = False
+
+
+def shown_lang(lang):
+    """The language a page opens in: the one asked for while Chinese is shown, else English."""
+    return lang if CHINESE and lang in LANGS else 'en'
 
 
 def look():

@@ -9,7 +9,7 @@
 /* Two sides: your matches against the AI, and your matches against people online. The switch at the top shows one;
    a part marked data-v belongs to one side, and a sentence that names the AI is in the page in both wordings. */
 /* hidden means hidden, whatever display a class sets (the Claude page frame has this rule; the file on its own did not) */
-.er-page [hidden]{display:none!important}
+.er-page [hidden],#pref-lang[hidden]{display:none!important}
 .er-page:not(.er-people) [data-v=people],.er-page.er-people [data-v=ai]{display:none!important}
 
 /* Layout: one reading column. A scoreboard strip opens it, findings run as an open two-column list,
@@ -201,6 +201,35 @@
 .er-ptag{justify-self:start;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums;padding:2px 11px;border-radius:999px;background:var(--er-you-tint)}
 .er-ptag.ok{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
 .er-ptag.none{background:var(--er-track);color:var(--color-fg-muted)}
+.er-ptag.ai{background:var(--er-you-tint);color:var(--color-fg);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--er-you) 45%,transparent)}
+.er-paline{margin:10px 0 0;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.er-paline>p{margin:0}
+.er-paiview{margin:0;font-size:var(--cds-font-size-caption);line-height:1.45;color:var(--color-fg-muted)}
+.er-paiseen{display:grid;gap:6px;min-width:0}
+.er-pitem>.er-paicoach{grid-column:1/-1;display:grid;gap:12px;align-content:start;padding:14px 16px;border:1px solid var(--er-line);border-radius:var(--cds-radius);line-height:1.5}
+.er-paicoach p{margin:0}
+.er-paidone>.er-label{display:block;margin-bottom:1px}
+.er-paititle{font-weight:var(--cds-font-weight-medium)}
+.er-paigrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;min-width:0}
+.er-paisec{display:grid;gap:8px;align-content:start;min-width:0}
+.er-paihead{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:.07em}
+.er-pailist{margin:0;padding-left:20px;display:grid;gap:4px}
+.er-paicues{margin:0;padding-left:22px;display:grid;gap:8px}
+.er-paicues li{min-width:0}
+.er-paicue{font-weight:var(--cds-font-weight-medium)}
+.er-paiwhy{display:block;color:var(--color-fg-muted)}
+.er-paid{display:grid;gap:6px;min-width:0}
+.er-paid+.er-paid{padding-top:10px;border-top:1px solid var(--er-line)}
+.er-paid b{font-weight:var(--cds-font-weight-medium)}
+.er-paichips{display:flex;flex-wrap:wrap;gap:6px}
+.er-paichip{font-size:var(--cds-font-size-caption);padding:1px 9px;border-radius:999px;background:var(--er-track)}
+.er-paiwhen{color:var(--color-fg-muted)}
+.er-paitg{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.er-paitg li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:baseline}
+.er-paitg .er-paiat{font-variant-numeric:tabular-nums;white-space:nowrap}
+.er-paistat{grid-column:1/-1;justify-self:start;font-size:var(--cds-font-size-caption);padding:1px 9px;border-radius:999px;background:var(--er-track);color:var(--color-fg-muted)}
+.er-paistat.good{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
+.er-paistat.bad{background:color-mix(in oklab,var(--color-bad) 15%,var(--color-panel));color:var(--color-bad)}
 .er-pdrill{display:grid;gap:3px;padding:10px 14px 11px;border-left:3px solid var(--er-you);border-radius:0 var(--cds-radius) var(--cds-radius) 0;background:var(--er-you-wash)}
 .er-pmetric{font-weight:var(--cds-font-weight-medium);line-height:1.35}
 .er-pnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
@@ -748,7 +777,7 @@ html.pdf .er-finder{display:none}
     <nav class="er-areas" id="areas" aria-label="Areas"><button class="er-areatab" type="button" data-go="overview" aria-current="page">Overview</button><button class="er-areatab" type="button" data-go="review">Match review</button><button class="er-areatab" type="button" data-go="progress">Progress</button><button class="er-areatab" type="button" data-go="tactics">Tactics</button><button class="er-areatab" type="button" data-go="shots">Shot analysis</button><button class="er-areatab" type="button" data-go="coaching">Coaching</button></nav>
     <div class="er-prefs" translate="no">
       <button class="er-btn er-ibtn" type="button" id="pref-theme"><svg class="er-sun" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.3v1.5M8 13.2v1.5M1.3 8h1.5M13.2 8h1.5M3.3 3.3l1 1M11.7 11.7l1 1M3.3 12.7l1-1M11.7 4.3l1-1"/></g></svg><svg class="er-moon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 10.2A5.8 5.8 0 0 1 5.8 2.5a5.8 5.8 0 1 0 7.7 7.7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      <button class="er-btn er-ibtn" type="button" id="pref-lang"><span data-l="en" lang="zh-Hant">中</span><span data-l="zh" lang="en">Eng</span></button>
+      <button class="er-btn er-ibtn" type="button" id="pref-lang" hidden><span data-l="en" lang="zh-Hant">中</span><span data-l="zh" lang="en">Eng</span></button>
     </div>
   </div>
   <div class="er-scope" id="scope">
@@ -1378,7 +1407,7 @@ html.pdf .er-finder{display:none}
     <div class="er-sxstrokes" id="sx-versus-wrap" data-look="versus">
       <h4>Your misses against the ones you landed</h4>
       <p class="er-muted" data-draw="sx-versus-note" data-source="shots"></p>
-      <div class="er-tablewrap"><table class="er-t er-sxst er-sxvs"><thead><tr><th>Measure</th><th data-out="ok">Landed</th><th data-out="n">Into the net</th><th data-out="l">Long</th><th data-out="w">Wide</th><th data-out="x">Not reached</th></tr></thead><tbody data-draw="sx-versus" data-source="shots"></tbody></table></div>
+      <div class="er-tablewrap"><table class="er-t er-sxst er-sxvs"><thead><tr><th>Measure</th><th data-out="ok">Landed</th><th data-out="n">Into the net</th><th data-out="h">Own side of the table</th><th data-out="s">Short of the net</th><th data-out="l">Long</th><th data-out="w">Wide</th><th data-out="x">Not reached</th></tr></thead><tbody data-draw="sx-versus" data-source="shots"></tbody></table></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">The larger figure is the middle value of the shots in that column, and under it is the range the middle half of them sit in. An arrow marks a column that runs clearly higher or lower than the ones you landed: a gap that would come up by chance about one time in a hundred. That is stricter than elsewhere on the page, because this table makes many comparisons at once. There is no arrow, and the figures are greyed, when a column has fewer than 20 shots. A gap shows what went with the miss, which is not always what caused it. The angle is how steeply the ball left your bat: above zero it was going up. A ball you did not reach has no shot of yours to measure.</p></details>
     </div>
     <div class="er-sxstrokes" id="sx-pair-wrap" data-look="pair">
@@ -1431,6 +1460,7 @@ html.pdf .er-finder{display:none}
     <div class="er-legend"><span><i class="er-sw dot"></i>Recent sessions, counted as now</span><span><i class="er-sw hollow"></i>Earlier sessions</span><span><i class="er-sw dash"></i>Target: what your better matches reach</span><span><i class="er-sw vdot"></i>Joined the plan</span></div>
   </div>
   <div class="er-multi er-plead" data-draw="plan-lead" data-source="plan"></div>
+  <div class="er-paline" id="plan-ai" data-draw="plan-ai" data-source="ai_plan" hidden></div>
   <ol class="er-plan" id="plan-items" data-draw="plan-items" data-source="plan plan_machine"></ol>
   <div class="er-keephead"><h3>Already working</h3><p class="er-muted">At or close to what your better matches reach. Nothing to drill here; keep doing it.</p></div>
   <ul class="er-plan keep" id="plan-keep" data-draw="plan-keep" data-source="plan plan_machine"></ul>
@@ -1452,12 +1482,12 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="brief">
   <div class="er-sechead">
-    <div><h2>Coaching brief</h2><p class="er-muted">One page about your game, in the length you pick, to give to a coach or paste into an AI coaching tool.</p></div>
+    <div><h2>Coaching with your own AI</h2><p class="er-muted">A brief of your measured numbers to paste into your own AI chat. It answers with a coaching plan, and you paste that back here: the dashboard checks it against your numbers and keeps it.</p></div>
   </div>
   <div class="er-card er-briefcard">
-    <p>Three lengths. Short, about 1,500 words for one player, has your training plan with its drills and ball machine settings, the findings, your last five sessions and what the terms mean: small enough for a small model to read in one go. Standard, about twice as long, adds the balls you miss most, serves and returns, matches won against lost and your form. Detailed, about four times as long, adds every item's ball machine settings, the kinds of serve, how you do at each difficulty and more history. In the page's language. Match data only, with no log lines, tokens or account details.</p>
+    <p>Each brief holds the coaching rules, the facts measured from your matches against the AI and the answer format. The facts are about the ball only (the game does not log your body or your bat), and your AI chooses what to work on from them. Three lengths: Short for a small model, Standard for most AI chats, Detailed for a large model. Match data only, with no log lines, tokens or account details, and nothing is sent anywhere: you copy and paste.</p>
     <div class="er-bmact" id="brief-act"></div>
-    <p class="er-muted" id="brief-noapp">In the elevendash app it is shown here: pick a length, then copy it in one click. Each brief is kept in the export/coaching folder, named after your newest match and the length: a new file only when there are new matches (elevendash coach --length on the command line).</p>
+    <p class="er-muted" id="brief-noapp">In the elevendash app it is done here: pick a length, copy the brief into your AI chat, then paste its answer back to have it checked and kept. Each brief is kept in the export/coaching folder (elevendash coach and elevendash plan on the command line).</p>
   </div>
 </section>
 
@@ -1532,8 +1562,8 @@ html.pdf .er-finder{display:none}
     <li>The training plan is built for the AI level you played most in your last five sessions. Now is your latest sessions at that level, taken together until they hold 1,000 points. The target is what your better matches among those same recent ones reach: each match's number, pulled toward your average over them by as much as chance explains (a match with few tries moves little), then the number a quarter of those matches reach or beat. Taking it from the matches you won would set it too high, as a match won is partly one where things went your way. An item gets a target once 10 of those matches have 5 tries or more of it. What an item is worth is the number of tries you get in a match, times the gap between now and the target, times what one more success has been worth in points over all your points at that level. That assumes the extra balls you land win as often as the ones you land today, and that the AI plays the same way, so read it as a ranking and not as a promise. An arrow marks a number that moved further from your earlier sessions than chance explains about nine times in ten. Speeds are the ball's speed just after the hit. The plan keeps no history, so to say when an item joined it, the same sums are done again as they would have stood after each earlier session at that level. Then is the item's number over the recent sessions as they stood when it first made the list; since is every session at that level played after that one. An item joins when its number is low, and a low number is partly bad luck, so a small rise afterwards would come even without practice.</li>
     <li>In Serves and returns, depth is where the serve first bounces on the receiver's half: short is within 50 cm of the net, half-long is 50 cm to 1 m from it, long is the last 37 cm. A serve has topspin or backspin when it carries more than 20 r/s of it, otherwise little spin. A point is won by the return when the AI does not reach it or misses its next shot; it is lost to the AI's next shot when you do not reach that shot or miss it. The same goes for your serve and third ball. Rows and serve types with fewer than 30 serves are left out, and the written notes use only groups of 50 or more.</li>
     <li>The point replay moves the ball in straight lines between the contacts the game logged, at the logged times, so a ball that curved with sidespin is drawn straight. The ball is drawn larger the higher it is; its height between contacts is worked out from the contact heights and gravity. When the log stops with the ball in the air, the last stretch carries on the way the ball was going for 0.4 seconds. The 3D view curves each flight instead: the log gives the ball's velocity just after every hit and as it arrives at every contact, and the curve is the smooth path that leaves and arrives with those. Where the two can be compared, on a shot from bat to table, this path and a simpler one sit about 2 cm apart at mid-flight. The log has nothing between contacts, no bats and no players, and the spin shown is the spin as the ball left the bat.</li>
-    <li>The landing call measures from where the log says the ball met the table to the nearest edge of that half. A ball that missed the table is measured where its drawn flight comes down to the height of the table, and the height over the net is read off the drawn flight where it crosses the net, so those two are estimates, good to a few centimetres.</li>
-    <li>The shot explorer lists every shot you hit, and every ball that landed on your half and you never touched. The ball that came at you is described by the shot before yours: its spin as it left the bat (topspin or backspin above 20 r/s, otherwise little spin), fast when it left the bat at 10 m/s or more, its side by where it bounced on your half (the middle is the 50 cm down the centre of the table; a ball that did not bounce is placed where you met it), and its depth as for serves. A miss is into the net when the ball never got over it, long when the line of the shot passes the end of the table between its sides, and wide otherwise. Where your misses pile up is worked out for the level of the training plan. Your strokes against these balls compares the strokes you chose against the balls the filters pick, leaving the Your stroke filter aside: how often each landed and how often you went on to win the point, each with the range the true share sits in nine times in ten, and an arrow when it differs from your other strokes together by more than chance explains about nine times in ten. It only means something for one kind of ball at a time, because you pick a stroke to suit the ball. Your misses against the ones you landed sets the shots the filters pick side by side by how they ended, and compares each group of misses with the shots that landed on eight measures: the speed, upward angle and topspin of the ball as it left your bat, the height and the distance from the net where you met it, the time from its bounce to your bat, and the speed and topspin it came with. The table is 76 cm high. A column is marked when a rank test (Mann-Whitney) puts the gap beyond what chance gives about one time in a hundred, with 20 shots or more on both sides.</li>
+    <li>The landing call measures from where the log says the ball met the table to the nearest edge of that half. A ball that missed the table is measured where its drawn flight comes down to the height of the table; one out past a corner is called long or wide by the bigger of its two gaps, with the other under it. Whether it crossed the net at all is told by the side it came down on. The height over the net is read off the drawn flight where it crosses the net, so those two are estimates, good to a few centimetres.</li>
+    <li>The shot explorer lists every shot you hit, and every ball that landed on your half and you never touched. The ball that came at you is described by the shot before yours: its spin as it left the bat (topspin or backspin above 20 r/s, otherwise little spin), fast when it left the bat at 10 m/s or more, its side by where it bounced on your half (the middle is the 50 cm down the centre of the table; a ball that did not bounce is placed where you met it), and its depth as for serves. A miss is named as the point replay's landing call names it: into the net when it touched the net and came down on your side, own side of the table when it bounced on your half, short of the net when it came down off the table on your side without touching the net (it dropped short, went off the side of your half, went backwards off the bat, or under the table), and long or wide when it crossed the net and missed the table. A serve that missed your own half is a serve fault. Where your misses pile up is worked out for the level of the training plan. Your strokes against these balls compares the strokes you chose against the balls the filters pick, leaving the Your stroke filter aside: how often each landed and how often you went on to win the point, each with the range the true share sits in nine times in ten, and an arrow when it differs from your other strokes together by more than chance explains about nine times in ten. It only means something for one kind of ball at a time, because you pick a stroke to suit the ball. Your misses against the ones you landed sets the shots the filters pick side by side by how they ended, and compares each group of misses with the shots that landed on eight measures: the speed, upward angle and topspin of the ball as it left your bat, the height and the distance from the net where you met it, the time from its bounce to your bat, and the speed and topspin it came with. The table is 76 cm high. A column is marked when a rank test (Mann-Whitney) puts the gap beyond what chance gives about one time in a hundred, with 20 shots or more on both sides.</li>
     <li>Rolling results take your matches at one AI level in the order you played them. The band is the range a share sits in 9 times in 10 (the Wilson interval), counting each match, or each point, as a separate try; points inside one match are not quite separate tries, so the band for points is a little too narrow. From the first match of a session to the last uses sessions with three or more matches at one level, and sets each match against the others of that session and level; a place in the session is called clearly better or worse when a gap that large would turn up by chance about one time in ten.</li>
     <li>The metrics use 11hero.com's definitions. They were checked against 11hero on a real online match, with both players read from the game's log: every hit came out the same (speed, spin, shot type, whether it landed and whether it won the point), and so did 37 of the 42 numbers on its page. The other five are the shares of points won by each kind of shot, which move a little because 11hero counts one more, empty point at the end of the match.</li>
     <li>Speed is the ball's speed just after the hit, in metres per second. Spin is in revolutions per second; topspin and backspin are the part of the spin that rolls the ball forward or back. Topspin and backspin averages count only hits with more than 20 r/s of it.</li>
@@ -1575,6 +1605,8 @@ html.pdf .er-finder{display:none}
   // Words the builder wrote come in both languages: a field and the same field with _zh (ER.tx).
   ER.I18N = {{I18N_SCRIPT}};
   ER.lang = () => (dash.params().lang === 'zh' ? 'zh' : 'en');
+  // whether the page offers Chinese at all: not while the host says no (site.py, page.py CHINESE)
+  ER.ZH = dash.zh !== false;
   // Two sides. The builder adds up your matches against the AI and your matches against people online apart. An
   // online dataset has the AI one's name with _h (summary_h) and the same shape, so every drawing serves both:
   // ER.rows(id) hands over the side shown (the vs parameter, 'ai' or 'people'), and of the match list, that side's
@@ -2511,7 +2543,10 @@ document.querySelectorAll('[data-step]').forEach((b) => {
       }
     });
     each('#pref-theme', (b) => b.setAttribute('aria-label', ER.tr(light ? 'Switch to the dark look' : 'Switch to the light look')));
-    each('#pref-lang', (b) => b.setAttribute('aria-label', ER.tr(zh ? 'Switch to English' : 'Switch to Chinese')));
+    each('#pref-lang', (b) => {
+      b.hidden = !ER.ZH;
+      b.setAttribute('aria-label', ER.tr(zh ? 'Switch to English' : 'Switch to Chinese'));
+    });
     each('[data-aria-zh]', (el) => el.setAttribute('aria-label', people && el.dataset.ariaPen ? (zh ? el.dataset.ariaPzh : el.dataset.ariaPen)
       : zh ? el.dataset.ariaZh : el.dataset.ariaEn));
     each('#side', (el) => {
@@ -3676,9 +3711,33 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   const machRows = (r) => (ER.rows('plan_machine') || []).filter((m) => m.item === r.key && m.level === r.level).sort((p, q) => p.order - q.order);
   const ballSig = (r) => JSON.stringify(machRows(r).map((m) => BALL.map((f) => m[f])));
   const trainable = () => (ranked() || []).filter((r) => machRows(r).length);
+  // The player's own AI keeps a coaching plan (page dataset ai_plan, one row for each item it works on, in its order).
+  // It is about matches against the AI: never on the online side. Its lists arrive as JSON text from the app.
+  const listOf = (v) => {
+    if (Array.isArray(v)) return v;
+    if (typeof v !== 'string' || !v) return [];
+    try {
+      const p = JSON.parse(v);
+      return Array.isArray(p) ? p : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const aiRows = () => (ER.people() ? [] : (ER.rows('ai_plan') || []).slice().sort((p, q) => (p.n || 0) - (q.n || 0)));
+  const aiFor = (r) => aiRows().find((a) => a.key === r.key) || null;
+  const aiPlanId = () => {
+    const a = aiRows();
+    return a.length && a[0].plan != null ? String(a[0].plan) : '';
+  };
+  // the AI's items that have ball machine settings, in the AI's order
+  const aiKeys = () => {
+    const can = new Set(trainable().map((r) => r.key));
+    return aiRows().map((a) => a.key).filter((k) => can.has(k));
+  };
   const picks = () => {
     const items = trainable();
-    const sig = items.map((r) => r.key + (isKeep(r) ? ':0' : ':1')).join(',') + '@' + (items.length ? items[0].level : '');
+    const ai = aiKeys();
+    const sig = items.map((r) => r.key + (isKeep(r) ? ':0' : ':1')).join(',') + '@' + (items.length ? items[0].level : '') + '|' + (aiPlanId() || '') + ':' + ai.join(',');
     if (bm.picks && bm.sig === sig) return bm.picks;
     let saved = null;
     try {
@@ -3689,7 +3748,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     const keys = items.map((r) => r.key);
     bm.sig = sig;
-    bm.picks = new Set(saved ? saved.filter((k) => keys.includes(k)) : items.filter((r) => !isKeep(r)).map((r) => r.key));
+    bm.picks = new Set(saved ? saved.filter((k) => keys.includes(k)) : ai.length ? ai : items.filter((r) => !isKeep(r)).map((r) => r.key));
     return bm.picks;
   };
   // The picked items in the plan's order, and how many presets they put in the game (two items about the same ball
@@ -3749,6 +3808,48 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return b;
   };
 
+  // The AI's items that are on the plan, in the AI's order: they lead the Training plan while its plan is in use.
+  const aiLead = (rows) => {
+    const out = [];
+    aiRows().forEach((a) => {
+      const r = rows.find((x) => x.key === a.key);
+      if (r && !out.includes(r)) out.push(r);
+    });
+    return out;
+  };
+  // The number the AI's own target puts on an item (a target on the item's own measure), or null
+  const aiTargetOf = (r, ai) => {
+    const t = listOf(ai.targets).find((x) => x && x.metric === r.key && typeof x.target_pct === 'number' && isFinite(x.target_pct));
+    return t ? t.target_pct : null;
+  };
+  // The item as the plan shows it: the AI's target leads on its items, the dashboard's own is kept as dashTarget.
+  const shown = (r) => {
+    const ai = aiFor(r), t = ai ? aiTargetOf(r, ai) : null;
+    return t == null ? r : Object.assign({}, r, {target: t, aiTarget: true, dashTarget: r.target});
+  };
+
+  // One line under the lead: the AI's plan is on the items below and picked for Train in game.
+  dash.draw('plan-ai', (el) => {
+    const ai = aiRows(), rows = ranked() || [];
+    el.replaceChildren();
+    el.hidden = !ai.length;
+    if (!ai.length) return;
+    const gone = [];
+    ai.forEach((a) => {
+      if (!rows.some((x) => x.key === a.key)) gone.push(a.item_title || a.title || a.key);
+    });
+    const n = aiLead(rows).length, plan = aiPlanId();
+    const parts = [];
+    if (n) {
+      parts.push(ER.tr(n === 1 ? "Your AI's plan {0} leads the Training plan: its item first, with its cues, drills and targets. Train in game picks it."
+        : "Your AI's plan {0} leads the Training plan: its {1} items first, with its cues, drills and targets. Train in game picks them.", plan, n));
+    } else parts.push(ER.tr("Your AI's plan {0}:", plan));
+    gone.forEach((t) => parts.push(ER.tr('{0} is no longer on the Training plan.', t)));
+    el.append(parts.join(' '));
+    const sum = ai.map((a) => a.summary).find((s) => s != null && String(s).trim() !== '');
+    if (sum) el.appendChild(ER.more(ER.tr('Why these'), ER.el('p', null, String(sum))));
+  });
+
   dash.draw('plan-lead', (el) => {
     const rows = ranked();
     if (!rows || !rows.length) return ER.wait(el, ['plan']);
@@ -3774,7 +3875,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.pointsPerMatch / 2)) : ER.tr('You are winning half the points or more.')),
       cell(ER.tr('The plan is worth'),
         num(ER.span('+' + ER.fmt1(r.totalGain), 'plan', 'totalGain', r.key), ER.el('small', null, ER.tr('points a match'))),
-        ER.tr('If you reach every target below. An estimate from your own points, not a promise.')));
+        aiRows().length ? ER.tr("If you reach the dashboard's own targets. An estimate from your own points, not a promise.")
+          : ER.tr('If you reach every target below. An estimate from your own points, not a promise.')));
   });
 
   const trend = (box, r, pts, g) => {
@@ -3841,7 +3943,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const line = ER.el('p', 'er-pline');
     const nb = ER.el('b'), tb = ER.el('b');
     nb.appendChild(ER.span(ER.F.pct(r.now), 'plan', 'now', r.key));
-    if (r.target != null) tb.appendChild(ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
+    if (r.target != null) tb.appendChild(r.aiTarget ? ER.span(ER.F.pct(r.target), 'ai_plan', 'targets', r.key) : ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
     const what = named ? [ER.span(ER.tx(r, 'metric'), 'plan', 'metric', r.key)] : [];
     const key = r.target != null ? (named ? ER.k('{0}: {1} now, target {2}') : ER.k('{0} now, target {1}'))
       : (named ? ER.k('{0}: {1} now') : ER.k('{0} now'));
@@ -3936,7 +4038,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (sec) sec.hidden = ER.people();
     const rows = ranked();
     if (!rows) return ER.wait(el, ['plan', 'plan_machine']);
-    if (ER.same(el, [ER.lang(), ER.rows('plan'), ER.rows('plan_machine')])) return showPicks();
+    if (ER.same(el, [ER.lang(), ER.rows('plan'), ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return showPicks();
     const items = trainable();
     if (!items.length) {
       el.replaceChildren(ER.el('p', 'er-muted', ER.tr("No item of the plan has ball machine settings yet. They come from the AI's balls in your recent sessions, so play a few more matches at this level.")));
@@ -3972,19 +4074,150 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       g.append(ER.el('span', 'er-label', label), ul);
       return g;
     };
-    const need = items.filter((r) => !isKeep(r)), keep = items.filter(isKeep);
-    el.replaceChildren(...(need.length ? [group(ER.tr('On the plan'), need)] : []), ...(keep.length ? [group(ER.tr('Already working'), keep)] : []));
+    const aik = aiKeys();
+    const mine = aik.map((k) => items.find((r) => r.key === k));
+    const need = items.filter((r) => !isKeep(r) && !aik.includes(r.key)), keep = items.filter((r) => isKeep(r) && !aik.includes(r.key));
+    el.replaceChildren(...(mine.length ? [group(ER.tr("In your AI's plan {0}", aiPlanId()), mine)] : []),
+      ...(need.length ? [group(ER.tr('On the plan'), need)] : []), ...(keep.length ? [group(ER.tr('Already working'), keep)] : []));
     showPicks();
   });
 
+  // What the player's AI wrote for one item, under both columns of the item: a title when it differs, what to change
+  // (cues), drills (with the ball machine preset that goes with a drill) and targets, each target with how the tries
+  // since the plan went. All of it is the AI's text: shown as text only.
+  const tidy = (v) => listOf(v).filter((x) => x != null && String(x).trim() !== '').map(String);
+  const cueSplit = (text) => {
+    const m = /^([\s\S]*?[.!?])\s+([\s\S]+)$/.exec(String(text).trim());
+    return m ? [m[1], m[2]] : [String(text).trim(), ''];
+  };
+  // a target's status as a pill: its words and tone
+  const targetStatus = (t) => {
+    const pct = ER.F.pct(t.after_pct);
+    switch (t.status) {
+      case 'not played yet': return [ER.tr('Not played yet'), ''];
+      case 'too few tries yet': return [ER.tr('{0} · {1} of {2} tries', pct, ER.F.int(t.after_tries), ER.F.int(t.min_tries)), ''];
+      case 'reached': return [ER.tr('Reached · {0}', pct), 'good'];
+      case 'better, target not reached': return [ER.tr('Better · {0}', pct), 'good'];
+      case 'worse': return [ER.tr('Worse · {0}', pct), 'bad'];
+      case 'no clear change': return [ER.tr('No clear change · {0}', pct), ''];
+      default: return null;
+    }
+  };
+  const aiSection = (label, ...nodes) => {
+    const s = ER.el('div', 'er-paisec');
+    s.append(ER.el('span', 'er-paihead', label), ...nodes);
+    return s;
+  };
+  const aiCoach = (r, ai) => {
+    const box = ER.el('div', 'er-paicoach');
+    if (ai.title && ai.title !== ER.tx(r, 'title')) box.appendChild(ER.el('p', 'er-paititle', ai.title));
+    if (ai.ok === false) box.appendChild(ER.el('p', 'er-muted', ER.tr('Kept although it did not pass the checks.')));
+    if (ai.level != null && ai.level !== r.level) box.appendChild(ER.el('p', 'er-muted', ER.tr('Made for level {0}.', ai.level)));
+    const cues = listOf(ai.cues).filter((c) => c && c.cue), drills = listOf(ai.drills).filter((d) => d && d.name);
+    const targets = listOf(ai.targets).filter((t) => t && t.status && t.status !== 'unknown metric');
+    const grid = ER.el('div', 'er-paigrid');
+    if (cues.length) {
+      const ol = ER.el('ol', 'er-paicues');
+      cues.forEach((c) => {
+        const li = ER.el('li'), [head, rest] = cueSplit(c.cue);
+        li.appendChild(ER.el('span', 'er-paicue', head));
+        if (rest) li.appendChild(ER.el('span', 'er-paiwhy', rest));
+        if (c.why) li.appendChild(ER.more(ER.tr('Why'), ER.el('p', null, String(c.why))));
+        ol.appendChild(li);
+      });
+      grid.appendChild(aiSection(ER.tr('What to change'), ol));
+    }
+    if (drills.length) {
+      const all = ER.rows('plan_machine') || [];
+      const sec = aiSection(ER.tr('Drills'));
+      drills.forEach((d) => {
+        const dv = ER.el('div', 'er-paid');
+        dv.appendChild(ER.el('b', null, d.name));
+        const chips = ER.el('div', 'er-paichips'), sets = d.sets == null ? '' : String(d.sets).trim();
+        if (sets && sets.length <= 40) chips.appendChild(ER.el('span', 'er-paichip', sets));
+        const m = d.preset_key && d.preset_kind
+          ? all.find((x) => x.item === d.preset_key && x.level === r.level && String(x.kind).replace(/ /g, '') === d.preset_kind) : null;
+        if (m && MACHINE_KIND[m.kind]) chips.appendChild(ER.el('span', 'er-paichip', ER.tr('{0} preset', ER.tr(MACHINE_KIND[m.kind]))));
+        if (chips.childNodes.length) dv.appendChild(chips);
+        if (sets.length > 40) dv.appendChild(ER.el('p', null, sets));
+        if (d.success) {
+          const p = ER.el('p', 'er-muted er-paidone');
+          p.append(ER.el('span', 'er-label', ER.tr('Done when')), String(d.success));
+          dv.appendChild(p);
+        }
+        const steps = tidy(d.progression), body = ER.el('div', 'er-pfull');
+        if (d.setup) body.appendChild(ER.el('p', null, String(d.setup)));
+        if (steps.length) {
+          const ol = ER.el('ol', 'er-pailist');
+          steps.forEach((x) => ol.appendChild(ER.el('li', null, x)));
+          body.appendChild(ol);
+        }
+        if (body.childNodes.length) dv.appendChild(ER.more(ER.tr('Set-up and steps'), body));
+        sec.appendChild(dv);
+      });
+      grid.appendChild(sec);
+    }
+    if (targets.length) {
+      const ul = ER.el('ul', 'er-paitg'), by = [];
+      targets.forEach((t) => {
+        const li = ER.el('li');
+        li.appendChild(ER.el('span', null, t.label || t.metric));
+        li.appendChild(ER.el('span', 'er-paiat', t.target_pct != null ? ER.F.pct(t.then_pct) + ' → ' + ER.F.pct(t.target_pct) : ER.F.pct(t.then_pct)));
+        const st = targetStatus(t);
+        if (st) li.appendChild(ER.el('span', 'er-paistat' + (st[1] ? ' ' + st[1] : ''), st[0]));
+        ul.appendChild(li);
+        if (t.by && !by.includes(t.by)) by.push(String(t.by));
+      });
+      grid.appendChild(aiSection(ER.tr('Targets'), ul, ...by.map((x) => ER.el('p', 'er-muted', x))));
+    }
+    if (grid.childNodes.length) box.appendChild(grid);
+    return box.childNodes.length ? box : null;
+  };
+
+  // The AI's tag on its item, and under it what the dashboard alone would say about the same item (exact numbers).
+  const aiTag = (r, ai, rows) => {
+    const tag = ER.el('span', 'er-ptag ai', ER.tr("Your AI's focus · {0}", ai.plan));
+    const view = ER.el('p', 'er-paiview');
+    const dt = r.aiTarget ? r.dashTarget : r.target;
+    const now = ER.span(ER.F.pct(r.now), 'plan', 'now', r.key);
+    if (r.status === 'none' || (!isKeep(r) && r.gain == null)) view.textContent = ER.tr('On its own, the dashboard has no target for this yet.');
+    else if (isKeep(r)) {
+      const tg = ER.span(ER.F.pct(dt), 'plan', 'target', r.key);
+      view.append(...ER.trn(r.status === 'reached' ? 'On its own, the dashboard would count this as already working: as good as your better matches ({0} vs {1}).'
+        : 'On its own, the dashboard would count this as already working: close to your better matches ({0} vs {1}).', now, tg));
+    } else {
+      view.append(...ER.trn(r.gain >= 0.95 && r.gain < 1.05 ? 'On its own, the dashboard ranks this {0} of {1}, worth about {2} point a match.'
+        : 'On its own, the dashboard ranks this {0} of {1}, worth about {2} points a match.',
+      ER.span(String(r.rank), 'plan', 'rank', r.key), String(rows.length), ER.span('+' + ER.fmt1(r.gain), 'plan', 'gain', r.key)));
+    }
+    return [tag, view];
+  };
+  // What the AI saw in the data: the first two sentences, the rest folded
+  const aiSeen = (ai) => {
+    const lines = tidy(ai.seen);
+    if (!lines.length) return null;
+    const box = ER.el('div', 'er-paiseen');
+    const ul = (xs) => {
+      const l = ER.el('ul', 'er-pailist');
+      xs.forEach((x) => l.appendChild(ER.el('li', null, x)));
+      return l;
+    };
+    box.append(ER.el('span', 'er-paihead', ER.tr('What the data shows')), ul(lines.slice(0, 2)));
+    if (lines.length > 2) box.appendChild(ER.more(ER.tr('{0} more', lines.length - 2), ul(lines.slice(2))));
+    return box;
+  };
+
   // A plan item. One still to close shows its drill, its number and its chart. One already working is a single line,
-  // its evidence, number and chart folded under In full (the chart is drawn when the fold first opens).
-  const item = (r, keep, g) => {
+  // its evidence, number and chart folded under In full (the chart is drawn when the fold first opens). One of the AI's
+  // (`ai`) leads with the AI's tag, what the data shows and the machine settings, its coaching in full width under both
+  // columns; `pos` is its place in the list when the AI leads it.
+  const item = (r, keep, g, pos, rows) => {
+    const ai = aiFor(r);
     const li = ER.el('li', 'er-pitem' + (keep ? ' er-pshort' : ''));
     li.id = 'plan-' + r.key;
     const a = ER.el('div'), b = ER.el('div');
     const head = ER.el('div', 'er-phead');
-    if (!keep) head.appendChild(ER.span(String(r.rank), 'plan', 'rank', r.key, 'er-prank'));
+    if (!keep) head.appendChild(pos ? ER.el('span', 'er-prank', String(pos)) : ER.span(String(r.rank), 'plan', 'rank', r.key, 'er-prank'));
     const h = ER.el('h3');
     h.appendChild(ER.span(ER.tx(r, 'title'), 'plan', 'title', r.key));
     head.appendChild(h);
@@ -4010,7 +4243,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (r.target != null) {
       const t = ER.el('span');
       const tb = ER.el('b');
-      tb.appendChild(ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
+      tb.appendChild(r.aiTarget ? ER.span(ER.F.pct(r.target), 'ai_plan', 'targets', r.key) : ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
       t.append(...ER.trn('Target {0}', tb));
       now.appendChild(t);
     }
@@ -4025,24 +4258,30 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     const box = ER.el('div', 'er-ptrend');
     const prog = since(g);
-    a.append(head, tag);
     if (keep) {
       const body = ER.el('div', 'er-pfull');
       body.append(why, metric, now, box);
       if (prog) body.appendChild(prog);
       const fold = ER.more(ER.tr('In full'), body);
       const kbm = ER.machine(r);
-      a.append(ER.planLine(r), fold, ...(kbm ? [kbm] : []));
+      a.append(head, tag, ER.planLine(r), fold, ...(kbm ? [kbm] : []));
       li.appendChild(a);
       return [li, box, fold];
     }
     const drill = ER.el('div', 'er-pdrill');
     drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
     const bm = ER.machine(r);
-    a.append(drill, ...(bm ? [bm] : []), ER.more(ER.tr('Why'), why));
+    if (ai) {
+      li.classList.add('er-pai');
+      const seen = aiSeen(ai), own = ER.el('div', 'er-pfull');
+      own.append(drill, why);
+      a.append(head, ...aiTag(r, ai, rows), ...(seen ? [seen] : []), ...(bm ? [bm] : []), ER.more(ER.tr("The dashboard's own drill and why"), own));
+    } else a.append(head, tag, drill, ...(bm ? [bm] : []), ER.more(ER.tr('Why'), why));
     b.append(metric, now, box);
     if (prog) b.appendChild(prog);
     li.append(a, b);
+    const coach = ai ? aiCoach(r, ai) : null;
+    if (coach) li.appendChild(coach);
     return [li, box, null];
   };
 
@@ -4050,19 +4289,22 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const rows = ranked();
     if (!rows) return ER.wait(el, ['plan']);
     const prog = ER.rows('plan_progress') || [];
-    if (ER.same(el, [ER.lang(), el.clientWidth, ER.rows('plan'), ER.rows('plan_trend'), ER.rows('plan_progress'), ER.rows('plan_machine')])) return;
-    const mine = rows.filter((r) => isKeep(r) === keep);
+    if (ER.same(el, [ER.lang(), el.clientWidth, ER.rows('plan'), ER.rows('plan_trend'), ER.rows('plan_progress'), ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return;
+    // the AI's items lead the plan while its plan is in use, in its order; they are never in Already working
+    const lead = aiLead(rows), leadKeys = new Set(lead.map((r) => r.key));
+    const mine = keep ? rows.filter((r) => isKeep(r) && !leadKeys.has(r.key)) : lead.concat(rows.filter((r) => !isKeep(r) && !leadKeys.has(r.key)));
     if (!mine.length) {
       el.replaceChildren(ER.el('li', 'er-muted', ER.tr(keep ? 'Nothing here yet: every item above still has a gap to close.' : 'Every item is as good as your better matches. Keep playing: the targets move up with you.')));
       return;
     }
     const joinedOf = (r) => prog.find((g) => g.key === r.key && g.level === r.level);
-    const built = mine.map((r) => item(r, keep, joinedOf(r)));
+    const view = mine.map(shown);
+    const built = view.map((r, i) => item(r, keep, joinedOf(r), lead.length && !keep ? i + 1 : 0, rows));
     el.replaceChildren(...built.map(([li]) => li));
     const tr = ER.rows('plan_trend');
     if (!tr) return;
     built.forEach(([, box, fold], i) => {
-      const go = () => trend(box, mine[i], tr.filter((p) => p.item === mine[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(mine[i]));
+      const go = () => trend(box, view[i], tr.filter((p) => p.item === view[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(view[i]));
       if (!fold || fold.open) return go();
       const once = () => {
         if (!fold.open) return;
@@ -4075,11 +4317,13 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   dash.draw('plan-items', list(false));
   dash.draw('plan-keep', list(true));
 
-  // Overview: the item at the top of the plan, in short. The plan itself is in Coaching.
+  // Overview: the item at the top of the plan, in short. The plan itself is in Coaching. With an AI plan in use the
+  // top is the AI's first item that is on the plan.
   dash.draw('ov-plan', (el) => {
     const rows = ranked();
     if (!rows) return ER.wait(el, ['plan']);
-    const r = rows.find((x) => !isKeep(x));
+    const first = aiLead(rows)[0], ai = first ? aiFor(first) : null;
+    const r = first ? shown(first) : rows.find((x) => !isKeep(x));
     if (!r) {
       el.replaceChildren(ER.el('p', 'er-muted', ER.tr('Every item is as good as your better matches. Keep playing: the targets move up with you.')));
       return;
@@ -4090,6 +4334,16 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const line = ER.planLine(r, true);
     line.classList.add('er-muted');
     const drill = ER.el('div', 'er-pdrill');
+    if (ai) {
+      const d = listOf(ai.drills).find((x) => x && x.name);
+      const sets = d && d.sets != null ? String(d.sets).trim() : '';
+      const pill = ER.el('span', 'er-ptag ai', ER.tr("Your AI's focus · {0}", ai.plan));
+      pill.style.justifySelf = 'start';
+      drill.appendChild(ER.el('span', 'er-label', ER.tr('Drill')));
+      if (d) drill.appendChild(ER.span(sets && sets.length <= 40 ? d.name + ' · ' + sets : d.name, 'ai_plan', 'drills', r.key));
+      else drill.appendChild(ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
+      return el.replaceChildren(h, pill, line, drill);
+    }
     drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
     if (r.gain == null) return el.replaceChildren(h, line, drill);
     const num = ER.el('div', 'er-pnum');
@@ -5363,17 +5617,23 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     return true;
   };
-  // Where a shot came down: the first time the ball meets the table or anything else but the net. A serve bounces
-  // on the server's own half first: that is not it (you are at z below 0, so your shots land at z above 0).
+  // Where a shot came down: the first time the ball meets the table or anything else but the net. A serve's first
+  // bounce, when it is on the server's own half, is not it (you are at z below 0, so your shots land at z above 0).
   const landing = (h, ev) => {
-    const after = (ev || st.ev).filter((e) => e.t > h.t), over = (e) => (e.z > 0) === h.you;
-    return after.find((e) => e.k === 'o' || (e.k === 'b' && (h.shot !== 'S' || over(e)))) || after[after.length - 1] || h;
+    const after = (ev || st.ev).filter((e) => e.t > h.t);
+    let skip = h.shot === 'S' ? after.findIndex((e) => e.k === 'b' || e.k === 'o') : -1;
+    if (skip >= 0 && !(after[skip].k === 'b' && (after[skip].z > 0) !== h.you)) skip = -1;
+    return after.find((e, i) => i !== skip && (e.k === 'o' || e.k === 'b')) || after[after.length - 1] || h;
   };
   // The landing call for the last shot of the point, as a line-call replay gives it. kind: in (met the far half of
-  // the table), out (crossed the net and missed the table), net or short (never crossed), own (a rally shot that met
-  // the hitter's own half). cm: how far inside the nearest edge, or how far off the table where the drawn flight
-  // comes down to table height. net: how far the ball cleared the net by, read off the drawn flight. a, b: the two
-  // ends of the measured gap, lying on the table. null when the log stops before the ball comes down.
+  // the table), out (crossed the net and missed the table: how long or wide), net (touched the net and came down on
+  // the hitter's side), own (met the hitter's own half), short (came down off the table on the hitter's side without
+  // touching the net, or went under the table), fault (a serve whose first bounce was on the far half). Whether the
+  // ball crossed is told by the side it came down on, not by the drawn flight. cm: how far inside the nearest edge, or
+  // how far off the table where the drawn flight comes down to table height; out at a corner it is long or wide by
+  // the bigger gap (cmL, cmW: the two gaps). net: how far the ball cleared the net by, read off the drawn flight. a, b:
+  // the two ends of the measured gap, lying on the table. null when the log stops before the ball comes down.
+  // Shot analysis calls every miss of yours the same way (builddata.landing_call, from the same numbers): change both.
   const verdict = () => {
     const h = st.hits[st.hits.length - 1];
     if (!h) return null;
@@ -5390,34 +5650,36 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const y = TY + 0.003;
     if (land.k === 'b') {
       if ((land.z > 0) !== h.you) return Object.assign(out, {kind: out.clip ? 'net' : 'own', net: null});      // off the net, or straight down
+      if (h.shot === 'S' && !st.ev.slice(i0 + 1, i1).some((e) => e.k === 'b')) return Object.assign(out, {kind: 'fault', net: null});
       const dx = TW - Math.abs(land.x), dz = TL - Math.abs(land.z);
       return Object.assign(out, {kind: 'in', cm: Math.max(0, Math.round(Math.min(dx, dz) * 100)), a: [land.x, y, land.z],
         b: dz < dx ? [land.x, y, far * TL] : [(land.x < 0 ? -1 : 1) * TW, y, land.z]});
     }
-    if (k < 0) return Object.assign(out, {kind: out.clip ? 'net' : 'short', net: null});
+    if (land.z * far <= 0) return Object.assign(out, {kind: out.clip ? 'net' : 'short', net: null});
     const off = (q) => [Math.max(0, Math.abs(q[0]) - TW), Math.max(0, q[2] * far - TL)];
-    let d = pts.slice(k).find((q) => q[1] <= TY + BR) || [land.x, land.y, land.z], [dx, dz] = off(d);
+    let d = pts.slice(Math.max(k, 0)).find((q) => q[1] <= TY + BR) || [land.x, land.y, land.z], [dx, dz] = off(d);
     if (!dx && !dz) {
       d = [land.x, land.y, land.z];
       [dx, dz] = off(d);
     }
-    out.kind = 'out';
-    if (dx || dz) {
-      Object.assign(out, {cm: Math.round(Math.hypot(dx, dz) * 100), how: dx && dz ? '' : dz ? 'long' : 'wide',
-        a: [Math.max(-TW, Math.min(TW, d[0])), y, far * Math.max(0, Math.min(TL, d[2] * far))], b: [d[0], y, d[2]]});
-    }
-    return out;
+    if (!dx && !dz) return Object.assign(out, {kind: 'short', net: null});      // past the net inside the table's outline: under it
+    return Object.assign(out, {kind: 'out', cm: Math.round(Math.hypot(dx, dz) * 100), how: dz >= dx ? 'long' : 'wide',
+      corner: !!(dx && dz), cmL: Math.round(dz * 100), cmW: Math.round(dx * 100),
+      a: [Math.max(-TW, Math.min(TW, d[0])), y, far * Math.max(0, Math.min(TL, d[2] * far))], b: [d[0], y, d[2]]});
   };
-  const CALL = {in: ER.k('In by {0} cm'), long: ER.k('Long by {0} cm'), wide: ER.k('Wide by {0} cm'), out: ER.k('Out by {0} cm'),
-    net: ER.k('Into the net'), short: ER.k('Short of the net'), own: ER.k('Own side of the table')};
-  // The two lines of the call: the verdict, and what the ball did at the net.
+  const CALL = {in: ER.k('In by {0} cm'), long: ER.k('Long by {0} cm'), wide: ER.k('Wide by {0} cm'),
+    net: ER.k('Into the net'), short: ER.k('Short of the net'), own: ER.k('Own side of the table'),
+    fault: ER.k('Serve fault: no bounce on its own side')};
+  // The lines of the call: the verdict, the other gap when it went out at a corner, and what the ball did at the net.
   const callText = (c) => {
     const n = (v) => (v < 1 ? '<1' : String(v));
-    const key = CALL[c.kind === 'out' ? c.how || 'out' : c.kind];
-    const main = c.kind === 'out' && c.cm == null ? ER.tr('Out') : ER.tr(key, n(c.cm || 0));
-    const sub = c.kind === 'net' || c.kind === 'short' ? '' : c.clip ? ER.tr('Touched the net')
+    const atNet = c.kind !== 'in' && c.kind !== 'out' ? '' : c.clip ? ER.tr('Touched the net')
       : c.net != null && c.net >= 0 ? ER.tr('Over the net by about {0} cm', n(c.net)) : '';
-    return [main, sub];
+    if (c.kind === 'out' && c.corner) {
+      const [a, b] = c.how === 'long' ? [c.cmL, c.cmW] : [c.cmW, c.cmL];
+      return [ER.tr(CALL[c.how], n(a)), ER.tr(c.how === 'long' ? 'and {0} cm wide' : 'and {0} cm long', n(b)), atNet].filter(Boolean);
+    }
+    return [ER.tr(CALL[c.kind === 'out' ? c.how : c.kind], n(c.cm || 0)), atNet].filter(Boolean);
   };
   // The tracking camera of the deciding shot, the way a line-call replay is filmed: it moves in behind the ball as
   // the bat meets it, rides along with the ball from one steady angle, and comes to rest on the spot where the ball
@@ -5688,18 +5950,16 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       }
     });
     g.ball = svg.append('circle').style('fill', '#fff').style('stroke', 'var(--er-court)').style('stroke-width', 1.5).node();
-    // the landing call, top right: the verdict, and under it what the ball did at the net
+    // the landing call, top right: the verdict, and under it the other gap of a corner and what the ball did at the net
     const box = svg.append('g').style('display', 'none');
     if (st.call) {
-      const [main, sub] = callText(st.call), bw = Math.min(W - 84, 208), bx = W - bw - 10, bh = sub ? 46 : 30;
+      const [main, ...subs] = callText(st.call), bw = Math.min(W - 84, 208), bx = W - bw - 10, bh = 30 + 15 * subs.length + (subs.length ? 1 : 0);
       box.append('rect').attr('x', bx).attr('y', 10).attr('width', bw).attr('height', bh).attr('rx', 8).style('fill', '#0b111c')
         .style('fill-opacity', 0.86).style('stroke', '#fff').style('stroke-opacity', 0.3);
       box.append('text').attr('x', bx + bw / 2).attr('y', 30).attr('text-anchor', 'middle').style('fill', '#fff').style('font-size', '15px')
         .style('font-weight', 600).text(main);
-      if (sub) {
-        box.append('text').attr('x', bx + bw / 2).attr('y', 47).attr('text-anchor', 'middle').style('fill', '#fff').style('fill-opacity', 0.8)
-          .style('font-size', '11px').text(sub);
-      }
+      subs.forEach((sub, i) => box.append('text').attr('x', bx + bw / 2).attr('y', 47 + 15 * i).attr('text-anchor', 'middle').style('fill', '#fff')
+        .style('fill-opacity', 0.8).style('font-size', '11px').text(sub));
     }
     g.callBox = box.node();
     const R = 22, cx = R + 14, cy = R + 12, sg = svg.append('g');
@@ -5839,7 +6099,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       });
     }
   };
-  const PAIR_MISS = {n: ER.k('Into the net'), l: ER.k('Long'), w: ER.k('Wide')};
+  const PAIR_MISS = {n: ER.k('Into the net'), h: ER.k('Own side of the table'), s: ER.k('Short of the net'), l: ER.k('Long'), w: ER.k('Wide'),
+    o: ER.k('Serve fault')};
   const pr = {on: true, sig: '', index: 0, pairs: null, sides: [], tau: 0, lo: 0, hi: 0, rate: 0.25, playing: false, raf: 0, last: 0};
   const side = (rec) => {
     const tr = track(rec.pt.key);
@@ -6281,7 +6542,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     role: [['', ER.k('Any kind')], ['S', ER.k('Serves')], ['R', ER.k('Returns of serve')], ['A', ER.k('Rally shots')]],
     shot: [['', ER.k('Any stroke')], ['D', ER.k('Drive')], ['L', ER.k('Slow loop')], ['F', ER.k('Fast loop')], ['P', ER.k('Push')], ['C', ER.k('Chop')]],
     out: [['', ER.k('Any result')], ['ok', ER.k('Landed')], ['fail', ER.k('Missed or not reached')], ['n', ER.k('Into the net')],
-      ['l', ER.k('Long')], ['w', ER.k('Wide')], ['x', ER.k('Not reached')]],
+      ['h', ER.k('Own side of the table')], ['s', ER.k('Short of the net')], ['l', ER.k('Long')], ['w', ER.k('Wide')], ['x', ER.k('Not reached')]],
     spin: [['', ER.k('Any spin')], ['t', ER.k('Topspin')], ['n', ER.k('Little spin')], ['b', ER.k('Backspin')]],
     side: [['', ER.k('Any side')], ['B', ER.k('Backhand side')], ['M', ER.k('Middle')], ['F', ER.k('Forehand side')]],
     depth: [['', ER.k('Any depth')], ['s', ER.k('Short')], ['h', ER.k('Half-long')], ['l', ER.k('Long ball')]],
@@ -6289,9 +6550,12 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     moment: [['', ER.k('Any score')], ['tight', ER.k('Game point or deuce')]],
     rally: [['', ER.k('Any length')], ['long', ER.k('5 shots or more')]],
   };
-  const KINDS = [['ok', ER.k('Landed')], ['n', ER.k('Into the net')], ['l', ER.k('Long')], ['w', ER.k('Wide')], ['x', ER.k('Not reached')],
-    ['o', ER.k('Other misses')]];
-  const RESULT = {n: ER.k('Into the net'), l: ER.k('Long'), w: ER.k('Wide'), x: ER.k('Not reached')};
+  // How a miss ended: the replay's landing call for the same shot (builddata.landing_call). o: a serve whose first
+  // bounce was on the far half; u: the log stops before the ball comes down.
+  const KINDS = [['ok', ER.k('Landed')], ['n', ER.k('Into the net')], ['h', ER.k('Own side of the table')], ['s', ER.k('Short of the net')],
+    ['l', ER.k('Long')], ['w', ER.k('Wide')], ['x', ER.k('Not reached')], ['o', ER.k('Other misses')]];
+  const RESULT = {n: ER.k('Into the net'), h: ER.k('Own side of the table'), s: ER.k('Short of the net'), l: ER.k('Long'), w: ER.k('Wide'),
+    x: ER.k('Not reached'), o: ER.k('Serve fault')};
 
   // Every record, newest first, joined to its match and its point.
   let memo = null;
@@ -6434,7 +6698,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   draws['sx-bars'] = (el) => {
     const s = chosen();
     if (!s || !s.base.length) return el.replaceChildren();
-    const n = s.base.length, c = {ok: 0, n: 0, l: 0, w: 0, x: 0, o: 0};
+    const n = s.base.length, c = {ok: 0, n: 0, h: 0, s: 0, l: 0, w: 0, x: 0, o: 0};
     s.base.forEach((r) => {
       c[r.ok ? 'ok' : r.miss in c ? r.miss : 'o'] += 1;
     });
@@ -6601,7 +6865,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
 
   // Your misses against the ones you landed: the shots the filters pick (Result left aside), by how they ended, on
   // eight measures. A column of misses is marked when it runs clearly higher or lower than the landed shots.
-  const VS_COLS = ['ok', 'n', 'l', 'w', 'x'];
+  const VS_COLS = ['ok', 'n', 'h', 's', 'l', 'w', 'x'];      // the order of the table's columns
   const f2 = d3.format('.2f');
   const whole = (v) => ER.F.int(Math.round(v) || 0);          // never a zero with a minus sign
   const MEASURES = [
@@ -6637,7 +6901,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   };
   const versus = (s) => {
     if (s.versus) return s.versus;
-    const cols = {ok: [], n: [], l: [], w: [], x: []};
+    const cols = Object.fromEntries(VS_COLS.map((k) => [k, []]));
     s.base.forEach((r) => {
       const c = cols[r.ok ? 'ok' : r.miss];
       if (c) c.push(r);
@@ -6658,8 +6922,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       return Object.assign({cells}, m);
     }).filter((m) => !m.get || m.cells.some(Boolean)).filter((m, i, all) => m.get || (all[i + 1] && all[i + 1].get));     // no empty row, no heading over nothing
     const n = VS_COLS.map((k) => cols[k].length);
-    const missed = n[1] + n[2] + n[3] + n[4];
-    s.versus = {n, missed, rows, show: n[0] >= MIN_SHOWN && Math.max(n[1], n[2], n[3], n[4]) >= MIN_SHOWN};
+    const missed = n.slice(1).reduce((a, b) => a + b, 0);
+    s.versus = {n, missed, rows, show: n[0] >= MIN_SHOWN && Math.max(...n.slice(1)) >= MIN_SHOWN};
     return s.versus;
   };
   draws['sx-versus-note'] = (el) => {
@@ -6821,7 +7085,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     el.replaceChildren(...gs.map((g) => {
       const li = ER.el('li'), body = ER.el('div'), btns = ER.el('div');
-      const kinds = [[g.net, ER.k('{0} into the net')], [g.long, ER.k('{0} long')], [g.wide, ER.k('{0} wide')], [g.unreached, ER.k('{0} not reached')]]
+      const kinds = [[g.net, ER.k('{0} into the net')], [g.own, ER.k('{0} on your own side')], [g.short, ER.k('{0} short of the net')],
+        [g.long, ER.k('{0} long')], [g.wide, ER.k('{0} wide')], [g.unreached, ER.k('{0} not reached')]]
         .filter(([v]) => v > 0).map(([v, label]) => ER.tr(label, ER.F.int(v))).join(' · ');
       body.append(ER.span(ER.tx(g, 'label'), 'shot_groups', 'label', g.key, 'er-strong'), ER.el('p', 'er-muted', kinds));
       // the share missed as a bar, with a tick at your usual; the sentence it replaces is what the bar says aloud

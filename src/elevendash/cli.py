@@ -14,9 +14,9 @@
   elevendash backup [--out FILE]         one file with your logs, notes and settings, to move to another computer
   elevendash restore FILE [DIR]          unpack a backup into a new workspace and build it
   elevendash export [--format csv|json]  matches, points and shots as tables for other tools (match data only)
-  elevendash coach [--length short|standard|detailed] [--lang en|zh] [--out FILE|-]
-                                         a coaching brief (Markdown) for a coach or an AI coaching tool, kept in
-                                         export/coaching: a new file only when there are new matches
+  elevendash coach [--length short|standard|detailed] [--out FILE|-]
+                                         a coaching brief to paste into your own AI chat, kept in export/coaching
+  elevendash plan [FILE|-] [--keep]      check your AI's answer to a brief (its plan) and keep it if it passes
   elevendash share --last N | --from DATE [--to DATE] | --match KEY
                                          a dashboard file of some matches only, to send to a coach
   elevendash machine [--put | --undo | --out FILE] [--item KEY ...]
@@ -46,7 +46,7 @@ import sys
 import tempfile
 
 from . import __version__, fetch, logstore, report, workspace
-from .page import LANGS, THEMES
+from .page import LANGS, THEMES, shown_lang
 from .site import build_site
 
 
@@ -139,6 +139,11 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
         drop_online()
     if only is not None:
         return {}
+    from . import plans
+    try:        # the plan from the player's own AI that steers the Training plan, with how it went since
+        plans.to_build(ws.root, build)
+    except Exception as e:
+        say(f'  Your AI plan could not be added to the dashboard ({type(e).__name__}: {e}). Everything else is unaffected.')
     say(f'  Data in {ws.build}')
     stopped = made.get('STOPPED') or []
     if stopped:
@@ -206,8 +211,9 @@ def need_data(ws):
 def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     """The training plan's ball machine presets: list them; --put puts them on the Quest; --undo puts the newest copy
     kept back; --out writes the Quest's file with them added to a file here (reads only). items: the plan item keys to
-    put (--item); none given is every item still to work on."""
-    from . import app, machine
+    put (--item); none given is the items of your AI's plan in use (build/ai_plan.json), else every item still to work
+    on, as Train in game picks them on the page."""
+    from . import app, machine, plans
     need_data(ws)
     a = app.App(ws, open_browser=False)
     if undo:
@@ -220,12 +226,23 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     if not every:
         say('No item of the training plan has ball machine settings yet.')
         return 1
+    try:
+        with open(os.path.join(ws.build, plans.PAGE + '.json'), encoding='utf-8') as f:
+            ai = sorted(json.load(f)['rows'], key=lambda r: r['n'])
+    except (OSError, ValueError, KeyError, TypeError):
+        ai = []
+    known = {r['key'] for r, _, _ in every}
+    ai_keys = [r['key'] for r in ai if r.get('key') in known]
+    if items is None and ai_keys:
+        items = ai_keys
     if not put and not out:
         for r, ms, need in every:
-            say(f'{"[x]" if need else "[ ]"} {r["key"]:<7} {r.get("title", r["key"])}: {len(ms)} preset(s) '
-                f'({", ".join(m["kind"] for m in ms)}){"" if need else ", already working"}')
-        say('[x]: still to work on, put by default. elevendash machine --put puts them on the Quest (--item KEY for '
-            'others); --out FILE writes the file here instead.')
+            on = r['key'] in ai_keys if ai_keys else need
+            say(f'{"[x]" if on else "[ ]"} {r["key"]:<7} {r.get("title", r["key"])}: {len(ms)} preset(s) '
+                f'({", ".join(m["kind"] for m in ms)}){"" if need else ", already working"}'
+                f'{", in your AI plan " + ai[0]["plan"] if r["key"] in ai_keys else ""}')
+        say(f'[x]: {"in your AI plan " + ai[0]["plan"] if ai_keys else "still to work on"}, put by default. elevendash '
+            'machine --put puts them on the Quest (--item KEY for others); --out FILE writes the file here instead.')
         return 0
     machine.plan_items(plan, rows, items)
     if out:
@@ -348,7 +365,7 @@ def do_redact(src, dst, say=print, full=False, keep=None):
 
 def do_export_logs(ws, keep='game', names=None, out=None, say=print, lang=None):
     from .redact import export_logs
-    lang = lang or (ws.config().get('lang') if ws.config().get('lang') in LANGS else 'en')
+    lang = shown_lang(lang or ws.config().get('lang'))
     say(f'Exporting {"all your" if names is None else len(names)} logs ({keep}) ...')
     path, n = export_logs(ws.logs, out or os.path.join(ws.root, 'export', 'logs'), keep, names, say=say, lang=lang)
     say(f"Logs exported: {path} ({n['logs']} logs, {n['lines']:,} lines, {n['bytes'] / 1048576:.1f} MB). Account, "
@@ -393,13 +410,14 @@ def main(argv=None):
     p = sub.add_parser('export', help='write matches, points and shots as CSV or JSON')
     p.add_argument('--format', choices=('csv', 'json'), default='csv')
     p.add_argument('--out', help='the folder to write into (default: export/ in the workspace)')
-    p = sub.add_parser('coach', help='write a coaching brief (Markdown) for a coach or an AI coaching tool')
+    p = sub.add_parser('plan', help="check your AI's answer to a brief and keep the plan if it passes")
+    p.add_argument('file', nargs='?', help='the answer as a file (default, or -: read it from the input)')
+    p.add_argument('--keep', action='store_true', help='keep the plan even if it does not pass the checks')
+    p = sub.add_parser('coach', help='write a coaching brief to paste into your own AI chat')
     p.add_argument('--length', choices=('short', 'standard', 'detailed'), default='standard',
-                   help='short (about 1,500 words for one player), standard (about twice that, the default) or '
-                        'detailed (about four times)')
-    p.add_argument('--lang', choices=('en', 'zh'), help='English or Traditional Chinese (default: the lang setting)')
-    p.add_argument('--out', help='the file to write (default: a new file in export/coaching named after your newest '
-                                 'match, or the one there already when no match is new; - prints it)')
+                   help='short (for a small model), standard (the default) or detailed (for a large model)')
+    p.add_argument('--out', help='the file to write (default: export/coaching, named after your newest match and the '
+                                 'length, kept so that elevendash plan can check the answer; - prints it)')
     p = sub.add_parser('share', help='write a dashboard of some matches only, to send to a coach')
     p.add_argument('--last', type=int, metavar='N', help='the last N sessions')
     p.add_argument('--from', dest='since', metavar='DATE', help='matches from this day on (YYYY-MM-DD)')
@@ -516,22 +534,52 @@ def main(argv=None):
             return 0
         if a.cmd == 'coach':
             from . import coach
-            lang = a.lang or ws.config().get('lang') or 'en'
-            lang = lang if lang in coach.LANGS else 'en'
             if a.out == '-':
-                print(coach.brief(ws.build, lang, a.length))
+                print(coach.brief(ws.build, a.length, ws.root))
                 return 0
             if a.out:
-                got = coach.write(ws.build, a.out, lang, a.length)
-                print(f'Coaching brief, {a.length}: {got["file"]} ({got["kb"]} KB). '
-                      'Match data only: no log lines, tokens or account details.')
+                text = coach.brief(ws.build, a.length, ws.root)
+                with open(a.out, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(text)
+                print(f'Coaching brief, {a.length}: {os.path.abspath(a.out)} ({len(text.split()):,} words). It is not kept: '
+                      'elevendash plan checks answers against kept briefs only. Match data only: no log lines, tokens or '
+                      'account details.')
                 return 0
-            got = coach.latest(ws.root, ws.build, lang, keep=True, length=a.length)
-            if got['new']:
-                print(f'Coaching brief, {a.length}, up to the match that ended {got["stamp"]}: {got["file"]} '
-                      f'({got["kb"]} KB). Match data only: no log lines, tokens or account details.')
-            else:
-                print(f'No new matches since this {a.length} brief, up to the match that ended {got["stamp"]}: {got["file"]}')
+            got = coach.latest(ws.root, ws.build, keep=True, length=a.length)
+            print(f'Coaching brief, {a.length}, up to the match that ended {got["stamp"]}: {got["file"]} ({got["words"]:,} words).')
+            print('Paste all of it into your own AI chat, then give its answer to elevendash plan (or paste it into the app,')
+            print('under Coaching). Match data only: no log lines, tokens or account details.')
+            return 0
+        if a.cmd == 'plan':
+            from . import coach, plans
+            text = sys.stdin.read() if a.file in (None, '-') else open(a.file, encoding='utf-8').read()
+            try:
+                named = plans.read(text).get('brief')
+            except ValueError:
+                named = None
+            b = (coach.kept(ws.root, named) if isinstance(named, str) else None) or coach.kept(ws.root)
+            if b is None:
+                print('No brief is kept yet: make one with elevendash coach, give it to your AI, then check its answer.')
+                return 1
+            got = plans.check(text, b)
+            print(f'Checked against {b["brief"]}: ' + ('it passes.' if got['ok'] else f'{len(got["errors"])} problem(s).'))
+            for w in got['warnings']:
+                print('  warning: ' + w)
+            if got['plan'] is not None and (got['ok'] or a.keep):
+                rec = plans.keep(ws.root, got['plan'], b, got)
+                print(f'Kept as {rec["id"]} in {plans.FILE}.')
+                try:
+                    shown = plans.to_build(ws.root, ws.build)
+                except Exception as e:      # the plan is kept; the next build tries the page again
+                    shown = None
+                    print(f'It could not be added to the dashboard now ({type(e).__name__}); the next build tries again.')
+                if shown:
+                    print('The Training plan shows it, and Train in game picks its items, once the dashboard is drawn '
+                          'again (elevendash site).')
+            if not got['ok']:
+                print('\nPaste this back to your AI:\n')
+                print(got['fix'])
+                return 1
             return 0
         if a.cmd == 'share':
             if not (a.last or a.since or a.until or a.match):

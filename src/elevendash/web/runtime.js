@@ -82,8 +82,12 @@
   // what the address leaves out: the file's defaults, as the query changed them
   const START = Object.assign({}, CONF.params, fromQuery());
   const params = Object.assign({}, START, fromHash());
+  // English only while Chinese is not shown (page.py CHINESE): an address or a link asking for Chinese opens in English
+  const ZH = CONF.zh !== false;
+  if (!ZH) START.lang = 'en';
   // the file's own frame (around the page) follows the page's theme and language too
   const frame = () => {
+    if (!ZH) params.lang = 'en';
     root.dataset.theme = params.theme === 'light' ? 'light' : 'dark';
     root.lang = params.lang === 'zh' ? 'zh-Hant' : 'en';
   };
@@ -185,10 +189,17 @@
   window.dash = {
     colors: Array.from({length: CONF.colors}, (_, i) => 'var(--chart-' + i + ')'),
     params: () => Object.assign({}, params),
+    zh: ZH,
     flush: () => flush(),
     setParams(p) {
       Object.assign(params, p);
       toHash();
+      later();
+    },
+    // the app hands the page a dataset that changed while it is open (the plan from the player's AI, app.js)
+    setData(id, rows) {
+      packed.delete(id);
+      DATA[id] = asHost(rows);
       later();
     },
     data(id) {

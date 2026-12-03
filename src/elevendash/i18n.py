@@ -426,6 +426,7 @@ def _fields(s, sect):
 
 
 def check(out=sys.stdout):
+    from .page import CHINESE      # page.py reads this module first
     cat = catalog()
     found = {'page': page_keys(), 'script': script_keys(), 'data': data_keys()}
     bad = 0
@@ -434,7 +435,9 @@ def check(out=sys.stdout):
         missing = sorted(want - set(have))
         unused = sorted(set(have) - want)
         wrong = sorted(k for k in want & set(have) if _fields(k, sect) != _fields(have[k], sect))
-        bad += len(missing) + len(wrong)
+        # English with no Chinese yet is listed, not counted, while the dashboard shows English only (page.CHINESE):
+        # new text is written in English only. Chinese that no longer fits its English is still an error.
+        bad += len(wrong) + (len(missing) if CHINESE else 0)
         print(f'{sect}: {len(want)} in use, {len(missing)} without Chinese, {len(unused)} unused, {len(wrong)} with other values',
               file=out)
         for k in missing:
