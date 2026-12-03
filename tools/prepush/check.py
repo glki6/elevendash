@@ -124,8 +124,9 @@ def private():
         except (OSError, ValueError):
             continue
         if isinstance(c, dict):
-            if isinstance(c.get('phone_key'), str) and len(c['phone_key']) >= 8:
-                config.add(c['phone_key'])
+            for k in ('phone_key', 'speech_key'):          # the phone link's key; a speech server's key
+                if isinstance(c.get(k), str) and len(c[k]) >= 8:
+                    config.add(c[k])
             q = c.get('quest')
             if isinstance(q, str) and q:
                 host = q.split('://')[-1].split('/')[0].rsplit(':', 1)[0]

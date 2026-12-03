@@ -6,11 +6,13 @@ browser. A bar above the dashboard imports new logs: from the Quest over Wi-Fi (
 The new logs are compressed after that, in the background at the lowest priority (pack_soon), so an import never
 waits for it; anything that reads the logs stops it first (logs_held).
 Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
-press Train in game or Put back, the game's ball machine file written back there (see machine_put).
+press Train in game or Put back, the game's ball machine file written back there (see machine_put); and, if you set
+a speech server for the trainer, the tips' text sent to it to be read out (speech.py).
 
 The server answers only this computer, only pages it served itself (a per-run key in the page; requests from other
 websites are refused), and stops on its own a while after the last dashboard tab is closed. Starting it again while it
-runs just opens the browser on the running one. Match notes are kept in the workspace (notes.json), not in the browser.
+runs just opens the browser on the running one; Restart the app (Settings) stops it and starts a new one on the same port,
+and the open page reloads. Match notes are kept in the workspace (notes.json), not in the browser.
 
 With the phone link on (Settings › Open on my phone), a second server listens on this computer's Tailscale address and asks for
 the phone key on every request; see "the phone, over Tailscale" below.
@@ -34,7 +36,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import __version__, backup, cli, coach, export, fetch, health, logstore, machine, qr, report, trainer, workspace
+from . import __version__, backup, cli, coach, export, fetch, health, logstore, machine, qr, report, speech, trainer, workspace
 from .page import LANGS, THEMES
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -177,6 +179,7 @@ class App:
         self.phone_lock = threading.Lock()
         self.phone_trying = False
         self.stopping = False
+        self.restart = False         # Restart the app: run() starts a new one once this one has let go of its port
         self.machine_lock = threading.Lock()
         # compressing the logs in the background (pack_soon); held by whatever reads the logs meanwhile (logs_held)
         self.pack_lock = threading.Lock()
@@ -593,7 +596,7 @@ class App:
         v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), 'logs': cli.log_count(self.ws),
                   'built': self.built(), 'matches': self.match_count(), 'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
                   'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
-                  'trainer': self.trainer.on, 'packing': self.packing})
+                  'trainer': self.trainer.on, 'packing': self.packing, 'speech': speech.view(c, remote)})
         if not remote:            # where things are on the computer is the computer's business
             v.update({'home': self.ws.root, 'shortcut': os.name == 'nt'})
             return v
@@ -624,6 +627,7 @@ class App:
                 if body[k] not in choices:
                     raise ValueError(f'{k} must be one of {", ".join(choices)}')
                 new[k] = body[k]
+        new.update(speech.clean(body))
         before = self.ws.config()
         self.ws.set(**new)
         if 'trainer_every' in new:
@@ -967,8 +971,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path.startswith('/api/'):
                 return self._send(403, {'error': 'phone key'})
             return self._send(403, OLD_LINK, 'text/html; charset=utf-8')
-        if path == '/api/hello' and not self.remote:      # no key: lets a second start find this one
-            return self._send(200, {'app': 'elevendash', 'root': self.app.ws.root})
+        if path == '/api/hello' and not self.remote:      # no key: lets a second start find this one, and a restarted page its new app
+            return self._send(200, {'app': 'elevendash', 'root': self.app.ws.root, 'pid': os.getpid()})
         if path.startswith('/api/'):
             if not self._api_ok():
                 return self._send(403, {'error': 'key'})
@@ -999,7 +1003,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, {'ok': True})
             if path == '/api/settings' and m == 'POST':
                 body = self._body(4096)
-                if self.remote and 'quest' in body:      # the phone never points the computer at another address
+                if self.remote and any(k in body for k in ('quest', 'speech_forget', *speech.FIELDS)):      # the phone never points the computer at another address
                     return self._send(403, {'error': 'only on the computer itself'})
                 job = app.save_settings(body)
                 return self._send(200, dict(app.status(self.remote), started=job))
@@ -1012,7 +1016,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/notes' and m == 'PUT':
                 app.write_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
-            if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
+            if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/restart', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
                         '/api/share', '/api/machine', '/api/logs') and self.remote:
                 return self._send(403, {'error': 'only on the computer itself'})
             if path == '/api/quit' and m == 'POST':
@@ -1021,6 +1025,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._send(200, {'ok': True})
                 threading.Thread(target=app.server.shutdown, daemon=True).start()
                 return None
+            if path == '/api/restart' and m == 'POST':     # stop, then run() starts a new app on the same port
+                if app.job.busy:
+                    raise ValueError('an import is running; restart when it is done')
+                app.restart = True
+                self._send(200, {'ok': True, 'pid': os.getpid()})
+                threading.Thread(target=app.server.shutdown, daemon=True).start()
+                return None
+            if path == '/api/speak' and m == 'POST':       # a tip read out by the speech server set in Settings › Trainer
+                body = self._body(8192)
+                try:
+                    sound, ctype = speech.speak(app.ws.config(), body.get('text'), 'zh' if body.get('lang') == 'zh' else 'en')
+                except speech.SpeechError as e:
+                    return self._send(502, {'error': str(e)})
+                return self._send(200, sound, ctype)
             if path == '/api/shortcut' and m == 'POST':
                 return self._send(200, {'made': make_shortcuts(app.ws.root)})
             if path == '/api/folder' and m == 'POST':
@@ -1171,6 +1189,21 @@ def launch_command(root, extra=()):
     return exe, ['-m', 'elevendash', '--dir', root, 'app', *extra]
 
 
+def start_again(root, port):
+    """Restart the app: a new one on the same workspace and port, without a browser tab (the open page reloads
+    itself), detached from this one, which is about to end. Called once this one has let go of the port."""
+    exe, args = launch_command(root, ('--no-browser', '--port', str(port)))
+    kw = {'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL, 'close_fds': True,
+          'cwd': root}
+    if getattr(sys, 'frozen', False):          # the packaged app: the new copy sets itself up afresh, not from this one's
+        kw['env'] = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')
+    if os.name == 'nt':
+        kw['creationflags'] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kw['start_new_session'] = True
+    subprocess.Popen([exe, *args], **kw)
+
+
 def _startup_link():
     if os.name != 'nt':
         return None
@@ -1257,4 +1290,6 @@ def run(explicit_dir=None, port=PORT, open_browser=True, shortcut=False, say=pri
         app.serve()
     except KeyboardInterrupt:
         pass
+    if app.restart:
+        start_again(ws.root, app.port)
     return 0
