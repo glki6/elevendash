@@ -13,8 +13,7 @@ Coordinates are "your view": your half of the table is z < 0, the AI's half z > 
 """
 import glob, json, math, os, sys
 from collections import Counter, defaultdict
-from . import health, i18n, logstore
-from .extract import extract_log
+from . import health, i18n, logstore, parsed
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
 from .machine import preset as machine_preset
@@ -38,7 +37,7 @@ SHOT_ORDER = ['Drive', 'SlowLoop', 'FastLoop', 'Push', 'Chop']
 ENDS = {0: 'your winner', 1: 'AI error', 2: 'your error', 3: 'AI winner', 4: 'other'}
 
 # only files named as the game names its logs: a renamed copy ("ALL-... - Copy.log") would count its matches twice;
-# each log once, kept compressed (ALL-….log.gz) or plain
+# each log once, kept compressed (ALL-….log.xz, or .gz from 1.2) or plain
 logs = list(logstore.files(logs_dir).values())
 input_meta = {'label': 'Input', 'value': f'{len(logs)} Eleven Table Tennis game logs (ALL-*.log) copied from the Quest'}
 
@@ -89,17 +88,19 @@ STOPPED = []
 played_out = lambda m: bool(m.get('end')) and health._finished(m['games'][-1])
 
 
+READ = (0, 0)   # (logs read, logs taken unchanged from the last build's parsed.sqlite)
 if 'PARSED' in globals():       # the second pass is handed what the first one read (cli.do_build)
     M, PROBLEMS, STOPPED = PARSED        # noqa: F821
 else:
+    # cli.do_build hands the first pass the workspace's parsed.sqlite: logs unchanged since the last build come from it
+    cache = parsed.Cache(CACHE) if globals().get('CACHE') else None        # noqa: F821
     for path in logs:
         try:
-            found = extract_log(path)
+            found, bad = parsed.read(path, cache)
         except Exception as e:      # a line the reader did not expect: leave this log out and say so, keep the others
             PROBLEMS[logstore.name_of(path)] = [health.note(f'could not be read ({type(e).__name__}) and was left out',
                                                             f'無法讀取（{type(e).__name__}），已略過')]
             continue
-        bad = health.check_log(path, found)
         if bad:
             PROBLEMS[logstore.name_of(path)] = bad
         for m in found:
@@ -109,6 +110,10 @@ else:
             pts = [p for g in m['games'] for p in g['points']]
             you = m['you']
             M.append((m, you, 'B' if you == 'A' else 'A', pts))
+    if cache is not None:
+        cache.keep_only(logstore.name_of(p) for p in logs)
+        READ = (cache.read_n, cache.kept_n)
+        cache.close()
     # the same match twice (a log copied in twice under another name, two logs that overlap): the fuller one counts
     best = {}
     for t in M:

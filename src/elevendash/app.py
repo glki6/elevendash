@@ -3,6 +3,8 @@
 `elevendash app` starts a small web server on this computer only (127.0.0.1) and opens the dashboard in your default
 browser. A bar above the dashboard imports new logs: from the Quest over Wi-Fi (the same two read-only requests as
 `elevendash fetch`), or from log files you pick. Then it rebuilds the data and the page reloads with your new session.
+The new logs are compressed after that, in the background at the lowest priority (pack_soon), so an import never
+waits for it; anything that reads the logs stops it first (logs_held).
 Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
 press Train in game or Put back, the game's ball machine file written back there (see machine_put).
 
@@ -13,6 +15,7 @@ runs just opens the browser on the running one. Match notes are kept in the work
 With the phone link on (Settings › Open on my phone), a second server listens on this computer's Tailscale address and asks for
 the phone key on every request; see "the phone, over Tailscale" below.
 """
+import contextlib
 import datetime
 import http.server
 import ipaddress
@@ -31,7 +34,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import __version__, backup, cli, coach, export, fetch, health, machine, qr, report, trainer, workspace
+from . import __version__, backup, cli, coach, export, fetch, health, logstore, machine, qr, report, trainer, workspace
 from .page import LANGS, THEMES
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -44,7 +47,7 @@ STATE = '.app.json'            # in the workspace: the port of the running app, 
 NOTES = 'notes.json'
 RESTORE = '.restore.zip'       # an uploaded backup waits here until the restore job unpacks it
 MAX_BACKUP = 16 << 30
-FOLDERS = ('backups', 'export', 'export/coaching', 'share', 'diagnose')  # what Open folder may open besides the workspace
+FOLDERS = ('backups', 'export', 'export/coaching', 'export/logs', 'share', 'diagnose')  # what Open folder may open besides the workspace
 MACHINE_BACKUPS = os.path.join('backups', 'ball-machine')    # the Quest's ball machine file as it was before each put
 MACHINE_USED = 'put-back'                                     # under it: backups an Undo has put back, and what they replaced
 REPORT = '.import.json'        # in the workspace: the logs the last build could not read as usual, and why
@@ -111,7 +114,10 @@ FAILED = {
     'site': 'The dashboard could not be redrawn. Your logs are safe. The details are below.',
     'restore': 'The backup could not be restored. The details are below.',
     'share': 'A dashboard of those matches could not be built. Try picking a few more matches.',
+    'logs': 'The logs could not be exported. Your logs are safe. The details are below.',
 }
+LOG_TIME = re.compile(r'^ALL-(\d{2})\.(\d{2})\.(\d{4})\.(\d{1,2})\.(\d{2})\.(\d{2})\.(AM|PM)\.log$')
+LOG_JOBS = ('quest', 'files', 'rebuild', 'restore', 'logs')     # jobs that read or write the logs folder
 
 
 def _sentence(text):
@@ -172,6 +178,10 @@ class App:
         self.phone_trying = False
         self.stopping = False
         self.machine_lock = threading.Lock()
+        # compressing the logs in the background (pack_soon); held by whatever reads the logs meanwhile (logs_held)
+        self.pack_lock = threading.Lock()
+        self.pack_stop = threading.Event()
+        self.packing = False
         # the trainer (trainer.py): off until a page turns it on; reads the Quest's log while on
         self.trainer = trainer.Trainer(ws, lambda: ws.config().get('quest'), lambda: ws.config().get('hand'),
                                        every_of=lambda: ws.config().get('trainer_every', trainer.EVERY[0]))
@@ -189,6 +199,7 @@ class App:
         lower_build_thread()
         say = self.job.say
         result = {'ok': True, 'code': 'done', 'changed': False, 'headline': [], 'message': ''}
+        held = kind in LOG_JOBS and self._hold_logs()
         try:
             if kind == 'quest':
                 result.update(self._import_quest(say))
@@ -206,6 +217,9 @@ class App:
             elif kind == 'site':
                 cli.do_site(self.ws, say=say)
                 result['changed'] = True
+            elif kind == 'logs':
+                path, n = cli.do_export_logs(self.ws, kw['keep'], kw['names'], say=say, lang=kw.get('lang'))
+                result.update(code='logs', file=path, n=n, keep=kw['keep'])
         except fetch.QuestUnreachable as e:
             result.update(ok=False, code='unreachable', message=str(e))
         except ValueError as e:                         # a file that is not a backup, and the like: already plain words
@@ -216,6 +230,11 @@ class App:
         except Exception as e:
             say(f'{type(e).__name__}: {e}')             # kept in the details, for a bug report
             result.update(ok=False, code='error', message=FAILED.get(kind, FAILED['']))
+        finally:
+            if held:
+                self.pack_lock.release()
+        if kind in LOG_JOBS:
+            self.pack_soon()            # the dashboard is built: now the logs just copied in are compressed
         if result['ok'] and result['changed'] and kind in ('quest', 'files', 'restore') and not self.match_count():
             # logs that hold no finished match yet: no dashboard to show, so the welcome screen stays and says why
             result.update(changed=False, code='no_matches')
@@ -227,6 +246,45 @@ class App:
             self.job.busy = False
             self.job.result = result
             self.job.seq += 1
+
+    # ---- compressing the logs, after the dashboard is up ------------------------------------------------------------
+    def pack_soon(self):
+        """Compress the logs left plain by an import (and any kept as .gz by 1.2) in a background thread at the
+        lowest priority. One at a time; a stopped one goes on at the next call, from the log it was on."""
+        if self.stopping or not logstore.to_pack(self.ws.logs):
+            return
+        if not self.pack_lock.acquire(blocking=False):  # packing already, or something is reading the logs
+            return
+        self.packing = True             # set here, so the status never shows a gap between a job and its packing
+        threading.Thread(target=self._pack, daemon=True, name='elevendash-pack').start()
+
+    def _pack(self):
+        """Runs holding pack_lock, which pack_soon took for it."""
+        try:
+            lower_build_thread()
+            logstore.compress_all(self.ws.logs, stop=self.pack_stop.is_set)
+        except Exception:
+            pass                # a log that could not be compressed stays plain, and is read just the same
+        finally:
+            self.packing = False
+            self.pack_lock.release()
+
+    def _hold_logs(self):
+        """Stop the packing (it leaves the log it is on as it was, within a chunk) and keep it stopped until pack_lock
+        is released. Returns True."""
+        self.pack_stop.set()
+        self.pack_lock.acquire()
+        self.pack_stop.clear()
+        return True
+
+    @contextlib.contextmanager
+    def logs_held(self):
+        """For anything outside a job that reads the logs folder (a backup, a bug report): no packing meanwhile."""
+        self._hold_logs()
+        try:
+            yield
+        finally:
+            self.pack_lock.release()
 
     def _rebuild(self, say):
         problems = cli.do_build(self.ws, say=say)
@@ -256,7 +314,7 @@ class App:
         return {'changed': False, 'new': 0, 'code': 'nothing'}
 
     def _import_quest(self, say):
-        got = cli.do_fetch(self.ws, None, say)
+        got = cli.do_fetch(self.ws, None, say, pack=False)      # read first; pack_soon compresses them after
         if got is None:
             return {'ok': False, 'code': 'need_quest', 'message': 'No Quest address yet.'}
         return self._after_copy(got, say)
@@ -264,7 +322,7 @@ class App:
     def _import_files(self, say):
         inbox = os.path.join(self.ws.root, INCOMING)
         try:
-            got = fetch.from_files([inbox], self.ws.logs, say) if os.path.isdir(inbox) else []
+            got = fetch.from_files([inbox], self.ws.logs, say, pack=False) if os.path.isdir(inbox) else []
         finally:
             shutil.rmtree(inbox, ignore_errors=True)
         return self._after_copy(got, say)
@@ -273,15 +331,46 @@ class App:
     def make_backup(self):
         if self.job.busy:
             raise ValueError('an import is running; back up when it is done')
-        path, n = backup.make(self.ws)
+        with self.logs_held():
+            path, n = backup.make(self.ws)
+        self.pack_soon()
         return dict(n, file=path)
 
     def make_diagnose(self):
         if self.job.busy:
             raise ValueError('an import is running; make the report when it is done')
         from . import diagnose
-        path, text = diagnose.write(self.ws)
+        with self.logs_held():
+            path, text = diagnose.write(self.ws)
+        self.pack_soon()
         return {'file': path, 'text': text}
+
+    def logs_view(self):
+        """The logs an export can hold, newest first: name, when it was started (from its name) and its size."""
+        rows = []
+        for name, path in logstore.files(self.ws.logs).items():
+            m = LOG_TIME.match(name)
+            if not m:
+                continue
+            mo, d, y, h, mi, s, ap = m.groups()
+            hour = int(h) % 12 + (12 if ap == 'PM' else 0)
+            try:
+                when = datetime.datetime(int(y), int(mo), int(d), hour, int(mi), int(s)).isoformat()
+                size = logstore.size(path)
+            except (ValueError, OSError):
+                continue
+            rows.append({'name': name, 'when': when, 'bytes': size})
+        rows.sort(key=lambda r: r['when'], reverse=True)
+        return {'logs': rows}
+
+    def export_logs(self, body):
+        keep, names, lang = body.get('keep', 'game'), body.get('logs'), body.get('lang')
+        if keep not in ('game', 'dashboard', 'full'):
+            raise ValueError('keep must be game, dashboard or full')
+        if names is not None and (not isinstance(names, list) or not names or len(names) > 10000
+                                  or not all(isinstance(n, str) and fetch.LOG_NAME.match(n) for n in names)):
+            raise ValueError('pick some logs first')
+        return self.start_job('logs', keep=keep, names=names, lang=lang if lang in LANGS else None)
 
     def make_export(self, fmt, lang=None):
         if not self.built():
@@ -461,7 +550,7 @@ class App:
     def _restore(self, say):
         src = os.path.join(self.ws.root, RESTORE)
         try:
-            got = backup.restore(src, self.ws.root, say)
+            got = backup.restore(src, self.ws.root, say, pack=False)       # built first; pack_soon compresses them
         finally:
             if os.path.exists(src):
                 os.remove(src)
@@ -504,7 +593,7 @@ class App:
         v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), 'logs': cli.log_count(self.ws),
                   'built': self.built(), 'matches': self.match_count(), 'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
                   'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
-                  'trainer': self.trainer.on})
+                  'trainer': self.trainer.on, 'packing': self.packing})
         if not remote:            # where things are on the computer is the computer's business
             v.update({'home': self.ws.root, 'shortcut': os.name == 'nt'})
             return v
@@ -629,6 +718,7 @@ class App:
         with open(state, 'w', encoding='utf-8') as f:
             json.dump({'port': self.port, 'pid': os.getpid()}, f)
         threading.Thread(target=self._watch_idle, daemon=True).start()
+        self.pack_soon()                # logs an earlier run left plain (closed while packing), or kept as .gz by 1.2
         self.start_phone()
         if self.open_browser:
             threading.Timer(0.3, lambda: webbrowser.open(self.url())).start()
@@ -636,6 +726,9 @@ class App:
             self.server.serve_forever(poll_interval=0.5)
         finally:
             self.stopping = True
+            self.pack_stop.set()        # packing stops within a chunk, leaving the log it was on as it was
+            if self.pack_lock.acquire(timeout=5):
+                self.pack_lock.release()
             self.stop_phone()
             self.server.server_close()
             try:
@@ -650,7 +743,8 @@ class App:
         while True:
             time.sleep(15)
             # with the phone link on, the app stays up: the phone may ask at any time
-            if self.idle_exit and not self.job.busy and not self.phone_server and time.monotonic() - self.seen > self.idle_exit:
+            if (self.idle_exit and not self.job.busy and not self.packing and not self.phone_server
+                    and time.monotonic() - self.seen > self.idle_exit):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
 
@@ -919,7 +1013,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 app.write_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
             if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
-                        '/api/share', '/api/machine') and self.remote:
+                        '/api/share', '/api/machine', '/api/logs') and self.remote:
                 return self._send(403, {'error': 'only on the computer itself'})
             if path == '/api/quit' and m == 'POST':
                 if app.job.busy:
@@ -941,6 +1035,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/export' and m == 'POST':
                 body = self._body(4096)
                 return self._send(200, app.make_export(body.get('format', 'csv'), body.get('lang')))
+            if path == '/api/logs' and m == 'GET':
+                return self._send(200, app.logs_view())
+            if path == '/api/logs' and m == 'POST':      # a zip of the logs, redacted as picked (a job: it takes a while)
+                started = app.export_logs(self._body(1 << 20))
+                return self._send(202 if started else 409, app.status(self.remote))
             if path == '/api/coach' and m == 'GET':     # one length in both languages, and every length's size; writes nothing
                 length = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('length', [None])[0]
                 return self._send(200, app.coach_view(length, remote=self.remote))

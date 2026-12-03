@@ -127,9 +127,10 @@ def _keep(logs_dir, name, say):
         say(f'  {name}: kept uncompressed ({e})')
 
 
-def from_quest(host, logs_dir, say=print):
-    """Copy logs that are new, or have grown, from the Quest into logs_dir, each kept compressed. Returns the names
-    copied. Logs kept plain from before are compressed too."""
+def from_quest(host, logs_dir, say=print, pack=True):
+    """Copy logs that are new, or have grown, from the Quest into logs_dir. Returns the names copied. pack: each is
+    compressed as it comes, and logs kept plain or as .gz from before are too; without it they are left plain, to be
+    read first and compressed after (logstore.compress_all), as the app and `elevendash update` do."""
     base = f'http://{normalize_host(host)}'
     try:
         listing = _listing(f'{base}/getListing?path=logs')
@@ -189,8 +190,10 @@ def from_quest(host, logs_dir, say=print):
         os.replace(part, dest)
         got.append(name)
         say(f'  {"updated" if have >= 0 else "new"}: {name} ({n:,} bytes)')
-        _keep(logs_dir, name, say)
-    logstore.compress_all(logs_dir, say)
+        if pack:
+            _keep(logs_dir, name, say)
+    if pack:
+        logstore.compress_all(logs_dir, say)
     return got
 
 
@@ -240,9 +243,9 @@ def machine_put(host, data, timeout=30):
     return len(data)
 
 
-def from_files(paths, logs_dir, say=print):
-    """Copy ALL-*.log files, or the ones in the given folders, into logs_dir: new ones and ones that have grown, each
-    kept compressed. Logs kept plain from before are compressed too."""
+def from_files(paths, logs_dir, say=print, pack=True):
+    """Copy ALL-*.log files, or the ones in the given folders, into logs_dir: new ones and ones that have grown.
+    pack: as from_quest."""
     files = []
     for p in paths:
         if os.path.isdir(p):
@@ -266,8 +269,10 @@ def from_files(paths, logs_dir, say=print):
         os.replace(dest + '.part', dest)
         got.append(name)
         say(f'  {"updated" if have >= 0 else "new"}: {name} ({size:,} bytes)')
-        _keep(logs_dir, name, say)
+        if pack:
+            _keep(logs_dir, name, say)
     if skipped:
         say(f'  {skipped} file(s) skipped: not named like a game log (ALL-MM.DD.YYYY.h.mm.ss.AM.log)')
-    logstore.compress_all(logs_dir, say)
+    if pack:
+        logstore.compress_all(logs_dir, say)
     return got

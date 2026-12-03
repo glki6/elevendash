@@ -78,8 +78,10 @@
     if (!s.logs) return say(bar.msg, 'No logs yet.', '還沒有記錄。', '', false);
     if (gs && s.built && !s.matches) return say(bar.msg, NO_MATCHES[0], NO_MATCHES[1]);
     const t = s.last_import ? when(s.last_import) : '';
-    if (t) say(bar.msg, `${plural(s.logs, 'log', 'logs')} · last import ${t}`, `${s.logs} 個記錄 · 上次匯入 ${t}`, '', false);
-    else say(bar.msg, plural(s.logs, 'log', 'logs'), `${s.logs} 個記錄`, '', false);
+    // after an import the new logs are compressed in the background: the dashboard is ready, this just says so
+    const p = s.packing ? [' · compressing logs in the background', ' · 正在背景壓縮記錄'] : ['', ''];
+    if (t) say(bar.msg, `${plural(s.logs, 'log', 'logs')} · last import ${t}${p[0]}`, `${s.logs} 個記錄 · 上次匯入 ${t}${p[1]}`, '', false);
+    else say(bar.msg, plural(s.logs, 'log', 'logs') + p[0], `${s.logs} 個記錄${p[1]}`, '', false);
   };
 
   const showLog = (lines, open) => {
@@ -93,7 +95,9 @@
     const step = (s.lines || []).filter((l) => l.trim()).slice(-1)[0] || '';
     const what = s.kind === 'site' ? ['Redrawing the dashboard…', '正在重繪儀表板…'] : s.kind === 'rebuild'
       ? ['Rebuilding from the logs…', '正在從記錄重新建立…'] : s.kind === 'restore' ? ['Restoring the backup…', '正在還原備份…']
-        : s.kind === 'share' ? ['Writing the dashboard to share…', '正在寫入要分享的儀表板…'] : ['Importing…', '正在匯入…'];
+        : s.kind === 'share' ? ['Writing the dashboard to share…', '正在寫入要分享的儀表板…']
+          : s.kind === 'logs' ? ['Exporting the logs…', '正在匯出記錄…'] : ['Importing…', '正在匯入…'];
+    if (logs.go) logs.go.disabled = true;
     // A screen reader hears the stage once, not the log's latest line on every poll: the line sits beside it, unread.
     let line = bar.msg.querySelector('.ed-step');
     if (bar.msg.dataset.stage !== what[0] || !line) {
@@ -125,7 +129,17 @@
       return true;
     }
     bar.help.hidden = r.code !== 'unreachable' || !!gs;      // on the welcome page the guide says it, beside its buttons
-    if (r.code === 'shared') {
+    if (r.code === 'logs') {
+      const what = {game: ['game lines', '比賽的行'], dashboard: ['dashboard data only', '只有儀表板資料'], full: ['every line', '每一行']}[r.keep] || ['', ''];
+      const en = `Logs exported: ${r.file} (${plural(r.n.logs, 'log', 'logs')}, ${what[0]}, ${mb(r.n.bytes)} MB). Your tokens and other people's details are taken out.`;
+      const zhText = `已匯出記錄：${r.file}（${r.n.logs} 個記錄，${what[1]}，${mb(r.n.bytes)} MB）。你的權杖和其他人的資料都已拿掉。`;
+      say(bar.msg, en, zhText, 'ok');
+      if (logs.msg) say(logs.msg, en, zhText, 'ok');
+      if (mine) openSub('export/logs');
+    } else if (!r.ok && s.kind === 'logs') {
+      say(bar.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
+      if (logs.msg) say(logs.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
+    } else if (r.code === 'shared') {
       const en = `Dashboard to share written: ${r.file} (${plural(r.n, 'match', 'matches')}). It holds those matches only, as match data.`;
       const zh = `已寫入要分享的儀表板：${r.file}（${r.n} 場比賽）。裡面只有這些比賽的比賽資料。`;
       say(bar.msg, en, zh, 'ok');
@@ -332,6 +346,80 @@
   }
   data.csv.addEventListener('click', exportAs('csv'));
   data.json.addEventListener('click', exportAs('json'));
+
+  // Export logs (Your data, on the computer only): a zip of the logs with tokens and other people's details taken
+  // out, keeping game lines (the default), the dashboard's data only, or every line; of all the logs, or those picked
+  const logs = {btn: $('ed-logs-btn'), box: $('ed-logs'), list: $('ed-logs-list'), go: $('ed-logs-go'), cancel: $('ed-logs-cancel'),
+    msg: $('ed-logs-msg'), all: $('ed-logs-all')};
+  let logRows = [];
+  const logsKeep = () => (logs.box.querySelector('input[name=ed-logs-keep]:checked') || {}).value || 'game';
+  const logsPicking = () => (logs.box.querySelector('input[name=ed-logs-which]:checked') || {}).value === 'pick';
+  const logsPicked = () => [...logs.list.querySelectorAll('input:checked')].map((i) => i.value);
+  const logsLabel = () => {
+    if (!logs.go) return;
+    const pick = logsPicking(), n = pick ? logsPicked().length : logRows.length;
+    logs.go.replaceChildren(...(pick && !n ? two('Tick the logs to export', '請勾選要匯出的記錄')
+      : two(pick ? `Export ${plural(n, 'log', 'logs')}` : `Export all ${plural(n, 'log', 'logs')}`,
+        pick ? `匯出 ${n} 個記錄` : `匯出全部 ${n} 個記錄`)));
+    logs.go.disabled = !n || !!(last && last.busy);
+    logs.list.hidden = !pick;
+  };
+  const logsShow = (open) => {
+    logs.box.hidden = !open;
+    logs.btn.setAttribute('aria-expanded', String(open));
+  };
+  if (logs.btn) {
+    logs.btn.addEventListener('click', async () => {
+      const open = logs.box.hidden;
+      logsShow(open);
+      if (!open) return;
+      logs.msg.textContent = '';
+      logs.go.disabled = true;
+      try {
+        logRows = (await A.api('GET', '/api/logs')).logs;
+      } catch (err) {
+        return say(logs.msg, err.message, err.message, 'bad');
+      }
+      logs.all.replaceChildren(...two(`All ${plural(logRows.length, 'log', 'logs')}`, `全部 ${logRows.length} 個記錄`));
+      const was = new Set(logsPicked());
+      logs.list.replaceChildren(...logRows.map((r) => {
+        const row = document.createElement('label'), box = document.createElement('input'), text = document.createElement('span');
+        row.className = 'ed-app-check';
+        box.type = 'checkbox';
+        box.value = r.name;
+        box.checked = was.has(r.name);
+        text.append(...two(`${when(r.when, false)} · ${mb(r.bytes)} MB`, `${when(r.when, true)} · ${mb(r.bytes)} MB`));
+        row.append(box, ' ', text);
+        return row;
+      }));
+      logsLabel();
+    });
+    logs.box.addEventListener('change', logsLabel);
+    logs.cancel.addEventListener('click', () => {
+      logsShow(false);
+      logs.btn.focus();
+    });
+    logs.go.addEventListener('click', async () => {
+      const body = {keep: logsKeep(), lang: zh() ? 'zh' : 'en'};
+      if (logsPicking()) body.logs = logsPicked();
+      logs.go.disabled = true;
+      say(logs.msg, 'Exporting… It takes about a second for each log.', '正在匯出…每個記錄大約需要一秒。');
+      mine = true;
+      try {
+        const st = await A.api('POST', '/api/logs', body);
+        if (st.httpStatus === 409) {
+          mine = false;
+          say(logs.msg, 'Something else is running. Try again when it is done.', '有其他工作正在執行，完成後再試。', 'bad');
+        }
+        render(st);
+      } catch (err) {
+        mine = false;
+        say(logs.msg, 'Not exported: ' + err.message, '未能匯出：' + err.message, 'bad');
+        logsLabel();
+      }
+      poll();
+    });
+  }
   if (data.restore) {
     data.restore.addEventListener('click', () => data.restoreInput.click());
     data.restoreInput.addEventListener('change', async () => {
@@ -950,6 +1038,7 @@
       bar.lang.value = s.settings.lang;
     }
     if (s.busy) return busy(s);
+    if (logs.btn && !logs.box.hidden) logsLabel();
     if (seq !== null && s.seq !== seq && mine) {
       seq = s.seq;
       const done = finished(s);
@@ -971,7 +1060,7 @@
       const s = await A.api('GET', '/api/status');
       stopped = false;
       render(s);
-      timer = setTimeout(poll, s.busy ? 800 : 30000);
+      timer = setTimeout(poll, s.busy ? 800 : s.packing ? 4000 : 30000);
     } catch (e) {
       if (!stopped) {
         stopped = true;

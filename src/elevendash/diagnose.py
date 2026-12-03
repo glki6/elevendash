@@ -69,7 +69,7 @@ def make(ws, read=True):
     other = [p for p in files if not logstore.is_stored(os.path.basename(p)) and not p.endswith('.part')]
     sizes = [logstore.size(p) for p in logs]
     disk = sum(os.path.getsize(p) for p in logs)
-    packed = sum(p.endswith(logstore.GZ) for p in logs)
+    packed = sum(bool(logstore.packing(p)) for p in logs)
     out.append(f'Game logs: {len(logs)}' + (f', {_mb(sum(sizes))} in all, the largest {_mb(max(sizes))}' if sizes else '')
                + (f'; {packed} kept compressed, {_mb(disk)} on disk' if packed else ''))
     if other:

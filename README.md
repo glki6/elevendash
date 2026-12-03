@@ -282,9 +282,17 @@ elevendash redact logs/ALL-01.05.2026.6.30.00.PM.log redacted.log
 
 The copy keeps only the lines elevendash reads (match starts and ends, scores, ball contacts, the paddle hand, and
 each online match's ratings with the players' ids replaced by stand-ins), so it shows how a log reads and nothing else.
-`--full` keeps every line and removes what it recognises as private instead (tokens, ids, names, e-mail and network
-addresses, and every other mention of those values). It is for a problem the short copy cannot show, and needs a
-closer read before you share it.
+`--game` also keeps every line about play: the game logic, ball physics, the AI, tracking, the serve and the score,
+and the ball machine; account, network, download and voice lines are left out. `--full` keeps every line. Both remove
+what they recognise as private from the lines they keep (tokens, ids, names, e-mail and network addresses, and every
+other mention of those values). `--full` is for a problem the short copy cannot show, and needs a closer read before
+you share it.
+
+For several logs at once, use **Settings › Your data › Export logs…** in the app, or `elevendash export-logs`. It
+writes one zip of redacted copies to `export/logs`, with a `README.txt` that says what was kept. Pick what each copy
+keeps: game lines (the default), the dashboard's data only (enough for someone to read your matches in their own
+Eleven Dashboard with **From files…**), or every line; and all your logs (the default) or the ones you tick. If a
+copy still holds something that should have been taken out, nothing is written.
 
 The only network requests elevendash makes go to your own Quest on your own network. Importing is two read-only calls
 (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it is on. It never
@@ -325,8 +333,16 @@ To get the logs over Wi-Fi: in Eleven open **Settings > Network Settings > File 
 address such as `192.168.1.20:8090`. The computer must be on the same network. The headset keeps only its most recent
 launches, so fetch after each session; elevendash keeps a copy of every log it has seen.
 
-Logs are kept compressed (`.log.gz`, about 7 times smaller, nothing lost): each copy is read back and checked
-against the log before the plain one is removed. Backups and redacted copies are plain logs, as the game wrote them.
+Logs are kept compressed (`.log.xz`, about 10 times smaller, nothing lost): each copy is read back and checked
+against the log before the plain one is removed. New logs are read first and compressed after the dashboard is
+written, so an import never waits for it: the app does it in the background (Settings says so while it runs) and
+stops it whenever something else needs the logs; `elevendash update` does it last. Logs kept as `.log.gz` by 1.2 are
+repacked as `.xz` the same way. Backups and redacted copies are plain logs, as the game wrote them.
+
+A build reads only the logs that are new or have grown since the last build. What each log reads as is kept in
+`build/parsed.sqlite`, so later builds take about half the time. It holds your match data (no log lines or account
+details), so keep it private like the rest of the workspace. It is safe to delete at any time: the next build reads
+every log again. Any SQLite tool can open it: one row per log, one per match.
 
 No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB cable, a file manager) and run
 `elevendash import <folder>`.
@@ -350,7 +366,8 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |
-| `elevendash redact [--full] LOG OUT` | A copy of a log with only the lines elevendash reads: no account, people or location data |
+| `elevendash redact [--game \| --full] LOG OUT` | A copy of a log with only the lines elevendash reads (`--game`: and every line about play; `--full`: every line): no account, people or location data |
+| `elevendash export-logs [--keep game\|dashboard\|full] [--log NAME ...] [--out DIR]` | Redacted copies of your logs in one zip (`export/logs`): game lines unless you pick another level, every log unless you name some |
 | `elevendash diagnose [--quick]` | A report for a bug report (`diagnose/`): versions, counts and log problems, nothing private |
 
 Add `--nice` to any command to run it at the lowest CPU priority. Commands use the workspace in the current folder,
@@ -385,6 +402,7 @@ address, or `elevendash config theme=light lang=zh`, changes what it opens with.
 | `src/elevendash/voice.py` | The wording for matches against people: every sentence that names the AI or an AI level, reworded by rule |
 | `src/elevendash/site.py`, `pdf.py` | The single-file dashboard and its PDF |
 | `src/elevendash/fetch.py`, `logstore.py`, `cli.py`, `workspace.py` | Getting logs, keeping them compressed, the command line, where your data lives |
+| `src/elevendash/parsed.py` | What each log reads as, kept in `build/parsed.sqlite` so a build reads only new or grown logs |
 | `src/elevendash/app.py`, `web/app.*`, `web/welcome.html` | The app: a local server, Import and Settings behind the dashboard's gear button, notes kept in the workspace |
 | `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
 | `src/elevendash/sample.py`, `redact.py` | Generated logs for the demo and tests; redacted copies of real logs |

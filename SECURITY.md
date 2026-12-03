@@ -25,7 +25,8 @@ files are.
 Please report privately anything that could expose someone's data, for example:
 
 - the dashboard file, the PDF or the build data containing something from a log beyond match data
-- `elevendash redact` leaving an account, people or location value in its output
+- `elevendash redact` or **Export logs…** (`elevendash export-logs`) leaving an account, people or location value
+  in its output
 - `elevendash diagnose` (the app's **Report for a bug…**) writing anything from a log beyond counts and problems
 - elevendash sending anything anywhere other than your own Quest
 - elevendash writing anything on the Quest other than the ball machine file, or writing that without being asked
@@ -40,7 +41,8 @@ public issue for these.
 Not to an issue, a pull request, a discussion or a message. Start with the diagnostic report (**Settings › Your data ›
 Report for a bug…**, or `elevendash diagnose`): it holds versions, counts and log problems, and nothing private. If a
 log is needed to show a problem, make a redacted copy and read it before you share it. It keeps only the lines
-elevendash reads; `--full` keeps every line with private values removed, and needs a closer read:
+elevendash reads; `--game` also keeps every line about play, and `--full` keeps every line, both with private values
+removed (`--full` needs a closer read):
 
 ```
 elevendash redact logs/ALL-01.05.2026.6.30.00.PM.log redacted.log

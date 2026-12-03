@@ -20,6 +20,7 @@ class Workspace:
         self.config_path = os.path.join(self.root, CONFIG)
         self.logs = os.path.join(self.root, 'logs')
         self.build = os.path.join(self.root, 'build')
+        self.parsed = os.path.join(self.build, 'parsed.sqlite')    # what each log reads as (parsed.py); safe to delete
         self.site = os.path.join(self.root, 'site')
         self.videos = os.path.join(self.root, 'videos.json')
 

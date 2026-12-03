@@ -24,7 +24,12 @@
                                          (a copy of its file is kept first), put that copy back, or write the file;
                                          --item picks the plan items (default: every item still to work on)
   elevendash demo [DIR]                  try it without a Quest: a workspace of made-up matches and its dashboard
-  elevendash redact [--full] LOG OUT     a copy of a log with only what elevendash reads (no account, people or place)
+  elevendash redact [--game | --full] LOG OUT
+                                         a copy of a log without account, people or place: only what elevendash
+                                         reads, every line about play (--game), or every line (--full)
+  elevendash export-logs [--keep game|dashboard|full] [--log NAME ...] [--out DIR]
+                                         a zip of your logs redacted that way (default: all of them, game lines),
+                                         for analysis in other tools or someone's dashboard, in export/logs
   elevendash diagnose                    a report for a bug report: versions, counts and log problems, nothing private
 
 Every command works on the workspace in the current folder, or the one named by --dir or ELEVENDASH_HOME.
@@ -65,7 +70,8 @@ def log_count(ws):
     return len(logstore.names(ws.logs))
 
 
-def do_fetch(ws, quest=None, say=print):
+def do_fetch(ws, quest=None, say=print, pack=True):
+    """Copy new logs from the Quest. pack=False leaves them plain, to be read first and compressed after (do_pack)."""
     host = quest or ws.config().get('quest')
     if not host:
         say('No Quest address yet. Start File Sharing in Eleven (Settings > Network Settings > File Sharing) and run '
@@ -75,9 +81,16 @@ def do_fetch(ws, quest=None, say=print):
     if quest:
         ws.set(quest=host)
     say(f'Checking the Quest at {host} ...')
-    got = fetch.from_quest(host, ws.logs, say)
+    got = fetch.from_quest(host, ws.logs, say, pack=pack)
     say(f'  {len(got)} log file(s) copied.' if got else '  No new logs on the Quest.')
     return got
+
+
+def do_pack(ws, say=print):
+    """Compress the logs left plain by an import that read them first (and any kept as .gz by 1.2)."""
+    if logstore.to_pack(ws.logs):
+        say('Compressing the logs ...')
+        logstore.compress_all(ws.logs, say)
 
 
 def do_build(ws, verbose=False, say=print, only=None, out=None):
@@ -110,7 +123,11 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
             if name.endswith('_h.json'):
                 os.remove(os.path.join(build, name))
 
-    made = run('ai', **({} if only is None else {'ONLY': set(only)}))
+    # what each log reads as is kept in build/parsed.sqlite, so only new or grown logs are read (parsed.py)
+    made = run('ai', CACHE=ws.parsed, **({} if only is None else {'ONLY': set(only)}))
+    fresh, kept = made.get('READ') or (0, 0)
+    if kept:
+        say(f'  {fresh} log file(s) read, {kept} unchanged since the last build.')
     if any(not m['ai'] for m, *_ in made['M']):
         try:        # the online side is built from the same matches; if it fails, the rest of the dashboard stands
             run('people', PARSED=(made['M'], made['PROBLEMS'], made['STOPPED']))
@@ -303,18 +320,23 @@ def do_demo(path, say=print):
     return 0
 
 
-def do_redact(src, dst, say=print, full=False):
+def do_redact(src, dst, say=print, full=False, keep=None):
     from .redact import redact_file
+    keep = keep or ('full' if full else 'dashboard')
     try:
-        n = redact_file(src, dst, full=full)
+        n = redact_file(src, dst, keep=keep)
     except (OSError, ValueError) as e:
         say(f'elevendash redact: {e}')
         return 1
     say(f'Redacted copy: {dst}')
-    if full:
+    if keep == 'full':
         say(f"  Every line kept: {n['fields']} fields cleared, {n['mentions']} more mentions of their values and tokens, "
             f"{n['addresses']} network addresses, {n['dropped']} lines of UserCommunication dropped. Read it before you "
             "share it: a game update can add fields this does not know.")
+    elif keep == 'game':
+        say(f"  Every line about play: {n['kept']:,} lines kept (what elevendash reads, and the game logic, ball "
+            f"physics, the AI, tracking, the serve and the score), {n['dropped']:,} left out (account, network, voice, "
+            f"other players); {n['fields'] + n['mentions']} private values cleared in the lines kept.")
     else:
         say(f"  Only what elevendash reads: {n['kept']:,} lines kept (ball contacts, scores, match starts and ends, the AI "
             f"level, your paddle hand, ratings with stand-in player ids), {n['dropped']:,} left out.")
@@ -322,6 +344,16 @@ def do_redact(src, dst, say=print, full=False):
         say(f"  {n['left']} cleared value(s) still appear in the text: do not share this copy; please report it.")
         return 1
     return 0
+
+
+def do_export_logs(ws, keep='game', names=None, out=None, say=print, lang=None):
+    from .redact import export_logs
+    lang = lang or (ws.config().get('lang') if ws.config().get('lang') in LANGS else 'en')
+    say(f'Exporting {"all your" if names is None else len(names)} logs ({keep}) ...')
+    path, n = export_logs(ws.logs, out or os.path.join(ws.root, 'export', 'logs'), keep, names, say=say, lang=lang)
+    say(f"Logs exported: {path} ({n['logs']} logs, {n['lines']:,} lines, {n['bytes'] / 1048576:.1f} MB). Account, "
+        "people and place details are taken out; README.txt in it says what it keeps.")
+    return path, n
 
 
 def main(argv=None):
@@ -396,7 +428,15 @@ def main(argv=None):
     p = sub.add_parser('redact', help='write a copy of a log without account, people or location data')
     p.add_argument('log', help='the game log (ALL-*.log)')
     p.add_argument('out', help='where to write the redacted copy (a new file)')
-    p.add_argument('--full', action='store_true', help='keep every line, not only the ones elevendash reads (read it before you share it)')
+    g = p.add_mutually_exclusive_group()
+    g.add_argument('--game', action='store_true', help='keep every line about play too (for analysis in other tools)')
+    g.add_argument('--full', action='store_true', help='keep every line, not only the ones elevendash reads (read it before you share it)')
+    p = sub.add_parser('export-logs', help='write a zip of your logs without account, people or location data')
+    p.add_argument('--keep', choices=('game', 'dashboard', 'full'), default='game',
+                   help="game: every line about play (default); dashboard: only what elevendash reads, for someone's "
+                        "dashboard; full: every line (read it before you share it)")
+    p.add_argument('--log', action='append', metavar='NAME', help='one log, by its name (ALL-….log); again for more. Default: all')
+    p.add_argument('--out', help='the folder to write the zip into (default: export/logs in the workspace)')
     p = sub.add_parser('diagnose', help='write a report to paste into a bug report (versions, counts, log problems; nothing private)')
     p.add_argument('--quick', action='store_true', help='do not read the logs again (counts and sizes only)')
     a = ap.parse_args(argv)
@@ -419,14 +459,15 @@ def main(argv=None):
             print(f'elevendash app: {e}', file=sys.stderr)
             return 1
     if a.cmd == 'redact':
-        return do_redact(a.log, a.out, full=a.full)
+        return do_redact(a.log, a.out, keep='full' if a.full else 'game' if a.game else 'dashboard')
     if a.cmd == 'restore':
         from . import backup
         try:
-            backup.restore(a.file, a.path or a.dir or os.environ.get('ELEVENDASH_HOME') or os.getcwd())
+            backup.restore(a.file, a.path or a.dir or os.environ.get('ELEVENDASH_HOME') or os.getcwd(), pack=False)
             ws = workspace.find(a.path or a.dir)
             do_build(ws)
             do_site(ws)
+            do_pack(ws)
         except (OSError, ValueError) as e:
             print(f'elevendash restore: {e}', file=sys.stderr)
             return 1
@@ -500,6 +541,9 @@ def main(argv=None):
             return 0
         if a.cmd == 'machine':
             return do_machine(ws, a.put, a.undo, a.out, a.item)
+        if a.cmd == 'export-logs':
+            do_export_logs(ws, a.keep, a.log, a.out)
+            return 0
         if a.cmd == 'pdf':
             from .pdf import make_pdf
             need_data(ws)
@@ -513,7 +557,7 @@ def main(argv=None):
                 print('Offline: using the logs already in the workspace.')
             else:
                 try:
-                    do_fetch(ws, a.quest)
+                    do_fetch(ws, a.quest, pack=False)       # read first: compressed after the dashboard is written
                 except fetch.QuestUnreachable as e:
                     print(e)
                     print('Going on with the logs already in the workspace.')
@@ -522,6 +566,7 @@ def main(argv=None):
             do_report(ws)
             print()
             do_site(ws, None, not a.no_videos)
+            do_pack(ws)
             return 0
     except fetch.QuestUnreachable as e:
         print(e, file=sys.stderr)
