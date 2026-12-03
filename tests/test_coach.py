@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -527,11 +528,17 @@ class Plans(Base):
                 plans.history([bad], rows)
                 plans.page_rows(bad, rows)
                 plans.markdown(bad)
+            plans.track([bad], rows)
         for odd in (None, 7, 'text', [], {'focus': 3}):
             bad = dict(rec, plan=odd)
             self.assertEqual((plans.follow_up(bad, rows), plans.page_rows(bad, rows)), ([], []))
+            self.assertEqual(plans.track([bad], rows)[0]['targets'], [])
             plans.history([bad], rows)
             plans.markdown(bad)
+        # and the record's own fields, edited by hand
+        for k in ('created', 'level', 'metrics_then', 'withdrawn', 'saved_at', 'id'):
+            for odd in (None, 7, 'text', [], {}):
+                plans.track([dict(rec, **{k: odd}), rec], rows)
 
     def test_min_tries_written_as_text_in_a_kept_plan(self):
         """A kept plan's min_tries is read as a whole number where it is one, else the default 100."""
@@ -665,11 +672,14 @@ class Plans(Base):
         rec = self.kept_plan()
         records = plans.load(self.root)
         got = plans.history(records, self.rows())
-        self.assertEqual([h['id'] for h in got], ['H1', 'H2'])
+        self.assertEqual([h['id'] for h in got], ['H1', 'H2', 'H3'])
         self.assertTrue(got[0]['text'].startswith(f"{rec['id']} (data until {rec['created']}) worked on P1 Keep the ball on the table"))
         self.assertIn('Cues: Brush the ball forward and finish high', got[0]['text'])
         self.assertIn('Drills: Ball machine block', got[0]['text'])
-        self.assertIn('not played yet', got[1]['text'])
+        # what it asked and what the logs show was done, apart from how its target went
+        self.assertTrue(got[1]['text'].startswith(f"{rec['id']} P1 practice asked: "), got[1]['text'])
+        self.assertTrue(got[1]['text'].endswith('Practice: not read from the logs yet.'), got[1]['text'])
+        self.assertTrue(got[2]['text'].endswith(': not played yet.'), got[2]['text'])
         plans.withdraw(self.root, rec['id'])
         self.assertEqual(plans.history(plans.load(self.root), self.rows()), [])
 
@@ -682,6 +692,101 @@ class Plans(Base):
         self.assertIn('R5 ', text)
         self.assertIn('R3 ', text)
         self.assertNotIn('R2 ', text)
+
+    def test_period_runs_to_the_next_plan_still_used_or_a_stop(self):
+        recs = [{'id': 'R1', 'created': '2026-01-01 10:00:00', 'saved_at': '2026-01-01T11:00:00'},
+                {'id': 'R2', 'created': '2026-01-02 10:00:00', 'saved_at': '2026-01-02T11:00:00', 'withdrawn': '2026-01-02T12:00:00'},
+                {'id': 'R3', 'created': '2026-01-03 10:00:00', 'saved_at': '2026-01-03T11:00:00'}]
+        self.assertEqual(plans.period(recs, recs[0]), ('2026-01-02 10:00:00', 'R2'))     # R2 took over, though stopped since
+        self.assertEqual(plans.period(recs, recs[1]), ('2026-01-02 12:00:00', 'stopped'))
+        self.assertEqual(plans.period(recs, recs[2]), (None, None))                     # the plan in use runs on
+        # stopped after the next plan was kept: its time ends at the next plan's data, and that plan is why
+        recs[1]['withdrawn'] = '2026-01-05T09:00:00'
+        self.assertEqual(plans.period(recs, recs[1]), ('2026-01-03 10:00:00', 'R3'))
+        # stopped before the next one was kept: stopped, though the next plan's data ends its time first
+        recs[0]['withdrawn'] = '2026-01-02T10:30:00'
+        self.assertEqual(plans.period(recs, recs[0]), ('2026-01-02 10:00:00', 'stopped'))
+        # the newest plan stopped: the one before it is in use again and runs on from its own data
+        recs[2]['withdrawn'] = '2026-01-06T09:00:00'
+        recs[1].pop('withdrawn')
+        self.assertEqual(plans.period(recs, recs[1]), (None, None))
+        self.assertEqual(plans.period(recs, recs[2]), ('2026-01-06 09:00:00', 'stopped'))
+
+    def test_track_judges_each_plan_in_its_own_time(self):
+        """Two plans split the matches at the moment the second one's data ends: the first is judged up to it, the
+        second after it; each target's number after each match ends at what judge measures, and no match is counted
+        twice."""
+        brief = self.brief_kept()
+        got = plans.check(fenced(self.plan()), brief)
+        plans.keep(self.root, self.titled('First'), brief, got)
+        plans.keep(self.root, self.titled('Second'), brief, got)
+        recs = plans.load(self.root)
+        rows = self.rows()
+        level = recs[0]['level']
+        keys = sorted({r['match'] for r in rows if r['level'] == level})
+        self.assertGreater(len(keys), 3)
+        cut = keys[len(keys) // 2]
+        recs[0]['created'], recs[1]['created'] = '2000-01-01 00:00:00', cut
+        first, second = plans.track(recs, rows)[::-1]
+        self.assertEqual((second['id'], second['newest'], second['used'], second['upto'], second['ended_by']), ('R2', True, True, None, None))
+        self.assertEqual((first['id'], first['newest'], first['used'], first['upto'], first['ended_by']), ('R1', False, True, cut, 'R2'))
+        self.assertEqual(first['matches'] + second['matches'], len(keys))
+        self.assertEqual(first['matches'], len([k for k in keys if k <= cut]))
+        others = {r['match'] for r in rows if r['level'] != level}
+        self.assertEqual(first['other_matches'] + second['other_matches'], len(others))
+        for h, after, upto in ((first, '2000-01-01 00:00:00', cut), (second, cut, None)):
+            (t,) = h['targets']
+            self.assertEqual((t['focus'], t['metric']), ('P1', 'steady'))
+            pct, n = facts.measure(rows, 'steady', level=level, after=after, upto=upto)
+            self.assertEqual((t['after_pct'], t['after_tries']), (pct, n))
+            got = t['runs']
+            self.assertEqual((got[-1]['pct'], got[-1]['tries']), (pct, n))
+            self.assertEqual([p['match'] for p in got], sorted({p['match'] for p in got}))
+            self.assertTrue(all(a['tries'] < b['tries'] for a, b in zip(got, got[1:])))
+            # each point counts every try up to its match, exactly
+            mid = got[len(got) // 2]
+            self.assertEqual((mid['pct'], mid['tries']), facts.measure(rows, 'steady', level=level, after=after, upto=mid['match']))
+            self.assertEqual((h['first'], h['last']), (got[0]['date'], got[-1]['date']))
+            self.assertEqual(t['by'], 'after the next 4 sessions')
+        # the brief's H facts still judge a plan on every match since it
+        since = plans.follow_up(recs[0], rows)[0]
+        self.assertEqual(since['after_tries'], facts.measure(rows, 'steady', level=level, after='2000-01-01 00:00:00')[1])
+
+    def test_track_lists_stopped_plans_and_the_newest_one_used(self):
+        brief = self.brief_kept()
+        got = plans.check(fenced(self.plan()), brief)
+        plans.keep(self.root, self.titled('First'), brief, got)
+        plans.keep(self.root, self.titled('Second'), brief, got)
+        plans.withdraw(self.root, 'R2')
+        got = plans.track(plans.load(self.root), self.rows())
+        self.assertEqual([(h['id'], h['used'], h['newest'], h['ended_by']) for h in got],
+                         [('R2', False, False, 'stopped'), ('R1', True, True, None)])
+        self.assertEqual(plans.track([], self.rows()), [])
+
+    def test_plan_history_on_the_command_line(self):
+        from elevendash import cli
+        ws = types.SimpleNamespace(root=self.root, build=self.ws.build)
+        out = []
+        self.assertEqual(cli.do_plan_history(ws, say=out.append), 0)
+        self.assertTrue(out[0].startswith('No plan kept yet'))
+        brief = self.brief_kept()
+        got = plans.check(fenced(self.plan()), brief)
+        plans.keep(self.root, self.titled('First'), brief, got)
+        plans.keep(self.root, self.titled('Second'), brief, got)
+        plans.withdraw(self.root, 'R1')
+        out = []
+        cli.do_plan_history(ws, say=out.append)
+        label = self.pack['metrics']['steady']['label']
+        self.assertEqual(len(out), 10)
+        self.assertRegex(out[0], r'^R2, kept \d{4}-\d\d-\d\d \d\d:\d\d, in use: P1 Second\.$')
+        self.assertTrue(out[1].startswith('  Since it (matches after '))
+        self.assertIn(': 0 match(es) at level ', out[1])
+        self.assertTrue(out[2].startswith('  P1 asked: '))
+        self.assertTrue(out[3].startswith('  P1 done: '))
+        self.assertTrue(out[4].startswith(f'  {label}: before '))
+        self.assertTrue(out[4].endswith('(judged after 150 tries): not played yet.'))
+        self.assertRegex(out[5], r'^R1, kept .*, stopped \d{4}-\d\d-\d\d \d\d:\d\d: P1 First\.$')
+        self.assertTrue(out[6].startswith('  In its time (matches after '))
 
     def test_markdown_holds_the_plans_parts(self):
         rec = self.kept_plan()
@@ -845,7 +950,7 @@ class Coaching(Base):
         after = coach.make(self.ws.build, 'standard', self.root)
         self.assertIn('EARLIER PLANS AND WHAT HAPPENED SINCE:\n[H1] R1 (data until', after['text'])
         self.assertEqual(after['name'], before['name'])
-        self.assertEqual([h['id'] for h in after['pack']['history']], ['H1', 'H2'])
+        self.assertEqual([h['id'] for h in after['pack']['history']], ['H1', 'H2', 'H3'])
         # the H facts are citable in the next plan
         ids, _ = checks._ids(after['pack'])
         self.assertIn('H1', ids)

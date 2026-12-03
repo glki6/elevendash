@@ -104,6 +104,9 @@ def _match(r, f):
         elif k == 'after':      # matches that started after a moment ('YYYY-MM-DD HH:MM:SS'; a match's key is its start)
             if r['match'] <= want:
                 return False
+        elif k == 'upto':       # matches that started at or before a moment
+            if r['match'] > want:
+                return False
         elif k == 'in_speed_min':
             if r.get('inSpeed') is None or r['inSpeed'] < want:
                 return False
@@ -291,18 +294,26 @@ VALUES = {
 }
 
 
-def measure(rows, key_or_spec, since=None, until=None, level=None, after=None):
-    """A metric over the rows (optionally a date window, matches after a moment, and AI level): (percent, tries).
-    A spec may be a METRICS key or {'filter': {...}, 'value': one of VALUES or 'point_won'}."""
+def tally(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None):
+    """A metric over the rows (optionally a date window, matches after a moment and up to one, and AI level) as
+    counts: (hits, tries). A spec may be a METRICS key or {'filter': {...}, 'value': one of VALUES or 'point_won'}."""
     spec = METRICS[key_or_spec] if isinstance(key_or_spec, str) else key_or_spec
-    f = dict(spec['filter'], since=since, until=until, level=level, after=after)
+    f = dict(spec['filter'], since=since, until=until, level=level, after=after, upto=upto)
     rs = select(rows, f)
     if spec['value'] == 'point_won':
         rs = [r for r in rs if r.get('pointWon') is not None]
-        return _rate(rs, lambda r: r['pointWon'] == 1)
-    if spec['value'] not in VALUES:
+        num = lambda r: r['pointWon'] == 1      # noqa: E731
+    elif spec['value'] in VALUES:
+        num = VALUES[spec['value']]
+    else:
         raise ValueError(f"value must be one of {', '.join(VALUES)} or point_won")
-    return _rate(rs, VALUES[spec['value']])
+    return sum(1 for r in rs if num(r)), len(rs)
+
+
+def measure(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None):
+    """A metric over the rows, as tally counts it: (percent to one decimal, tries); (None, 0) without a try."""
+    hits, n = tally(rows, key_or_spec, since, until, level, after, upto)
+    return (round(100 * hits / n, 1), n) if n else (None, 0)
 
 
 # ---------------------------------------------------------------- investigations --------------------------------------

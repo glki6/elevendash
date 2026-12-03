@@ -172,6 +172,37 @@ html[lang="zh-Hant"] .ed-share pre[data-l=zh]{display:block}
 .ed-plan-whole{display:grid;gap:10px;justify-items:start;min-width:0;margin-top:8px}
 .ed-plan-works{max-width:72ch}
 .ed-plan-old{display:grid;gap:4px;justify-items:start;padding-bottom:8px;border-bottom:1px solid var(--color-border-line)}
+/* the follow-up: how the plan in use is going, and the plans before it */
+.ed-follow{display:grid;gap:8px;justify-self:stretch;justify-items:stretch;min-width:0;max-width:110ch}
+.ed-plan .ed-follow-when{color:var(--color-fg-muted)}
+.ed-plan .ed-follow-past{color:var(--color-fg)}
+.ed-follow-t{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 20px;align-items:start;min-width:0;padding:10px 12px;border:1px solid var(--color-border-line);border-radius:10px}
+.ed-follow-text{display:grid;gap:4px;justify-items:start;min-width:0}
+.ed-follow-text>b{color:var(--color-fg);font-weight:600;overflow-wrap:anywhere}
+.ed-follow-item{color:var(--color-fg-muted);font-size:12px}
+.ed-follow-stat{font-size:12px;padding:1px 9px;border-radius:999px;background:var(--er-track,var(--color-border-line));color:var(--color-fg-muted)}
+.ed-follow-stat.good{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
+.ed-follow-stat.bad{background:color-mix(in oklab,var(--color-bad) 15%,var(--color-panel));color:var(--color-bad)}
+.ed-plan p.ed-follow-nums{font-size:13px;font-variant-numeric:tabular-nums}
+.ed-follow p,.ed-plan-old p,.ed-follow-work dd{text-wrap:pretty}
+.ed-follow-pills{display:flex;flex-wrap:wrap;gap:4px 6px}
+.ed-plan p.ed-follow-reading{font-size:13px;color:var(--color-fg);padding-left:8px;border-left:2px solid var(--color-border-line)}
+.ed-follow-focus{display:grid;gap:8px;justify-self:stretch;justify-items:stretch;min-width:0}
+.ed-follow-focus+.ed-follow-focus{margin-top:6px}
+.ed-follow-fh{margin:0;font-size:13px;font-weight:600;color:var(--color-fg)}
+.ed-follow-work{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:0;max-width:80ch;font-size:13px}
+.ed-follow-work dt{color:var(--color-fg-muted);font-weight:600}
+.ed-follow-work dd{margin:0;color:var(--color-fg);overflow-wrap:anywhere}
+.ed-follow-side{display:grid;gap:2px;min-width:0}
+.ed-follow-chart{position:relative;min-height:118px;min-width:0}
+.ed-follow-key{font-size:12px;color:var(--color-fg-muted)}
+.ed-follow-chart svg{display:block;overflow:visible}
+.ed-follow-tablewrap{overflow:auto;max-width:100%;max-height:22em;margin-top:6px}
+.ed-follow-table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ed-follow-table th,.ed-follow-table td{padding:4px 10px 4px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--color-border-line)}
+.ed-follow-table thead th{color:var(--color-fg);font-weight:600;max-width:24ch}
+.ed-follow-table tbody th{color:var(--color-fg);font-weight:500;white-space:nowrap}
+.ed-follow-table td{white-space:nowrap}
 .ed-app-phone{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-start;border-top:1px solid var(--color-border-line);padding-top:10px}
 .ed-app-phone-text{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--color-fg-muted)}
 .ed-app-phone-text small{font-size:12px;max-width:72ch}

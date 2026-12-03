@@ -758,6 +758,7 @@
       const r = await A.api('POST', '/api/plan/withdraw', {id});
       toPage(r.page);
       brief.plans = arr(r.plans);
+      brief.history = arr(r.history);
       planShow();
     } catch (err) {
       sayEn(brief.planMsg, err.message, 'bad');
@@ -841,6 +842,236 @@
     return sec;
   };
   const planStop = (rec, again, label) => twoClick(label, again, () => stopPlan(rec.id));
+
+  // The follow-up (plans.track): how the plan in use is going and how every plan kept went in its own time (from the
+  // data its brief had up to the next plan kept, or its stop). Four things kept apart: what each item asked (its
+  // drills), what the logs show was done (ball machine practice), whether there are enough tries to judge, and what
+  // changed (better or worse only beyond chance). Only the reading line says what a change can tell about the plan,
+  // and it never credits the plan without practice in the logs. Numbers exactly as measured.
+  const STATUS = {
+    'reached': ['Reached the target', 'good'],
+    'at target, not clearly better': ['At the target, not clearly better than before', ''],
+    'better, target not reached': ['Better than before, not at the target yet', 'good'],
+    'worse': ['Worse than before', 'bad'],
+    'no clear change': ['No clear change from before', ''],
+    'too few tries yet': ['Too early to judge', ''],
+    'not played yet': ['Not played yet', ''],
+    'unknown metric': ['Not a measure the dashboard knows', ''],
+  };
+  const PRACTICE = {'done': ['Practised', 'good'], 'too little': ['Too little to count', ''], 'not found': ['Not in your logs', ''],
+    'not visible': ['Not visible in your logs', ''], 'not read': ['Not read yet', '']};
+  const many = (n) => (typeof n === 'number' ? n.toLocaleString() : txt(n));
+  const pctOf = (p) => (txt(p) ? txt(p) + '%' : 'no figure');
+  const dayName = (d) => {
+    const x = new Date(txt(d) + 'T00:00:00Z');
+    return isNaN(x) ? txt(d) : x.toLocaleDateString(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
+  };
+  const statusOf = (t) => {
+    const s = STATUS[txt(t.status)] || [txt(t.status), ''];
+    return t.status === 'too few tries yet' ? [`${s[0]}: ${many(t.after_tries)} of ${many(t.min_tries)} tries`, ''] : s;
+  };
+  // a target's pills: one while there is no verdict (not played, too few tries), else the change and the target apart
+  const verdictOf = (t) => {
+    const ev = txt(t.evidence);
+    if (!ev || t.status === 'unknown metric') return [statusOf(t)];          // an app started before the split
+    if (ev !== 'enough') return [statusOf(t)];
+    const change = {'better': ['Better than before', 'good'], 'worse': ['Worse than before', 'bad']}[txt(t.change)]
+      || ['No clear change from before', ''];
+    if (typeof t.target_pct !== 'number') return [change];
+    return [change, t.at_target ? ['At the target', t.change === 'better' ? 'good' : ''] : ['Not at the target yet', '']];
+  };
+  const pill = ([words, tone]) => el('span', 'ed-follow-stat' + (tone ? ' ' + tone : ''), words);
+  const labelOf = (h, t) => txt(t.label) || txt(obj(h.labels)[metricKey(t.metric)]) || txt(t.metric);
+  const numsOf = (h, t) => {
+    const parts = [`Before: ${pctOf(t.then_pct)}${txt(t.then_tries) ? ' of ' + many(t.then_tries) + ' tries' : ''}`];
+    if (t.status !== 'unknown metric') {
+      parts.push(`${h.newest ? 'since' : 'in its time'}: ${t.after_tries ? pctOf(t.after_pct) + ' of ' + many(t.after_tries) + ' tries' : 'no tries'}`);
+    }
+    if (txt(t.target_pct)) parts.push(`target: ${pctOf(t.target_pct)}${txt(t.by) ? ' ' + txt(t.by) : ''}, judged after ${many(t.min_tries)} tries`);
+    return parts.join(' · ') + '.';
+  };
+  const workedOn = (h) => arr(obj(h.plan).focus).map(obj)
+    .map((f) => txt(obj(obj(h.items)[txt(f.plan_item)]).title) || txt(f.title) || txt(f.plan_item)).filter(Boolean);
+  const periodOf = (h) => {
+    const lvl = txt(h.level), span = !h.first ? '' : h.first === h.last ? ` on ${dayName(h.first)}`
+      : `, ${dayName(h.first)} to ${dayName(h.last)}`;
+    const head = h.newest ? `Since ${txt(h.id)} (your matches after ${ended(h.created)})`
+      : `In its time (your matches after ${ended(h.created)}${h.upto ? ' up to ' + ended(h.upto) : ''})`;
+    const played = h.matches ? `${plural(h.matches, 'match', 'matches')} at level ${lvl}${span}` : `no matches at level ${lvl}${h.newest ? ' yet' : ''}`;
+    const other = h.other_matches ? `, and ${plural(h.other_matches, 'match', 'matches')} at other levels, which its targets do not count` : '';
+    return `${head}: ${played}${other}.`;
+  };
+  // A target's number since the plan as it stood after each match (plans.runs), drawn as the Training plan draws its
+  // own (index.template.html trend): a line, what it was before (dotted) and the target (dashed); its last point is
+  // the number judged. Drawn with the page's d3 and helpers.
+  const drawRuns = (box, width, h, t) => {
+    const d3 = window.d3, ER = window.ER, pts = arr(t.runs).map(obj).filter((p) => typeof p.pct === 'number' && txt(p.match));
+    if (!d3 || !ER || typeof ER.svg !== 'function' || !pts.length) return;
+    const W = Math.max(220, width), H = 118, label = labelOf(h, t), id = txt(h.id);
+    const svg = ER.svg(box, W, H, `${label}: the number since ${id} after each match at level ${txt(h.level)}`);
+    const then = typeof t.then_pct === 'number' ? t.then_pct : null, aim = typeof t.target_pct === 'number' ? t.target_pct : null;
+    const vals = pts.map((p) => p.pct).concat([then, aim].filter((v) => v !== null));
+    const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.15 || 2;
+    const y = d3.scaleLinear().domain([Math.max(0, lo - pad), Math.min(100, hi + pad)]).nice(3);
+    const ticks = y.ticks(3), tf = (v) => v + '%', last = pts[pts.length - 1];
+    const tw = (s, cls) => (typeof ER.textW === 'function' ? ER.textW(svg, s, cls) : s.length * 7);
+    const ml = Math.ceil(d3.max(ticks, (v) => tw(tf(v)))) + 8;
+    const mr = Math.ceil(Math.max(tw(tf(last.pct), 'er-strong'), aim === null ? 0 : tw('target'), then === null ? 0 : tw('before'))) + 13;
+    const m = {t: 8, r: mr, b: 20, l: ml};
+    y.range([H - m.b, m.t]);
+    const x = d3.scalePoint().domain(pts.map((p) => p.match)).range([m.l + 4, W - m.r]);
+    const px = (p) => (pts.length === 1 ? (m.l + W - m.r) / 2 : x(p.match)), py = (p) => y(p.pct);
+    ticks.forEach((v) => {
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(v)).attr('y2', y(v)).style('stroke', 'var(--cds-chart-grid)');
+      svg.append('text').attr('x', m.l - 6).attr('y', y(v)).attr('text-anchor', 'end').attr('dominant-baseline', 'middle').attr('class', 'er-num').text(tf(v));
+    });
+    svg.append('text').attr('x', m.l).attr('y', H - 4).attr('text-anchor', 'start').text(dayName(pts[0].date));
+    if (pts.length > 1 && last.date !== pts[0].date) svg.append('text').attr('x', W - m.r).attr('y', H - 4).attr('text-anchor', 'end').text(dayName(last.date));
+    const said = [py(last)];        // the number now is labelled first; a reference line's word only where it fits
+    const ref = (v, word, dash, color, w) => {
+      if (v === null) return;
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(v)).attr('y2', y(v))
+        .style('stroke', color).style('stroke-width', w).style('stroke-dasharray', dash).style('stroke-linecap', 'round');
+      if (said.every((s) => Math.abs(s - y(v)) >= 13)) {
+        svg.append('text').attr('x', W - m.r + 9).attr('y', y(v)).attr('dominant-baseline', 'middle').text(word);
+        said.push(y(v));
+      }
+    };
+    ref(aim, 'target', '5 4', 'var(--color-fg)', 1.5);
+    ref(then, 'before', '1 4', 'var(--color-fg-muted)', 2);
+    svg.append('path').datum(pts).attr('d', d3.line().x(px).y(py))
+      .style('fill', 'none').style('stroke', ER.YOU || 'var(--chart-0)').style('stroke-width', 2).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+    (pts.length <= 40 ? pts : [last]).forEach((p) => {        // a long run is a line, its last match marked
+      svg.append('circle').attr('cx', px(p)).attr('cy', py(p)).attr('r', 4)
+        .style('fill', 'var(--color-panel)').style('stroke', ER.YOU || 'var(--chart-0)').style('stroke-width', 2);
+    });
+    svg.append('text').attr('x', px(last) + 9).attr('y', py(last)).attr('dominant-baseline', 'middle').attr('class', 'er-strong er-num').text(tf(last.pct));
+    if (typeof ER.tip !== 'function') return;
+    const tip = ER.tip(box);
+    const ring = svg.append('circle').attr('r', 6.5).style('fill', 'none').style('stroke', 'var(--color-fg)').style('stroke-width', 1.5).style('display', 'none');
+    svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', Math.max(0, W - m.l - m.r + 8)).attr('height', H - m.b).style('fill', 'transparent')
+      .on('pointermove pointerdown', (evt) => {
+        const [qx] = d3.pointer(evt);
+        const p = d3.least(pts, (q) => Math.abs(px(q) - qx));
+        ring.attr('cx', px(p)).attr('cy', py(p)).style('display', null);
+        tip.show(evt, [`Up to your match of ${ended(p.match)}`, `${tf(p.pct)} of ${many(p.tries)} tries since ${id}`]);
+      })
+      .on('pointerleave', () => {
+        tip.hide();
+        ring.style('display', 'none');
+      });
+  };
+  // drawn once the box has a width (its area or fold may be shut), and again when the width changes
+  const drawSeen = (box, draw) => {
+    let w = 0;
+    const go = () => {
+      const now = box.clientWidth;
+      if (!now || now === w) return;
+      w = now;
+      box.replaceChildren();
+      draw(box, now);
+    };
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(go);
+      ro.observe(box);
+      brief.watch.push(ro);
+    }
+    requestAnimationFrame(go);
+  };
+  const targetCard = (h, t, grouped) => {
+    const card = el('div', 'ed-follow-t'), text = el('div', 'ed-follow-text'), item = txt(t.focus);
+    const known = obj(obj(h.items)[item]), pills = el('div', 'ed-follow-pills');
+    text.append(el('b', '', labelOf(h, t)));
+    if (item && !grouped) text.append(el('small', 'ed-follow-item', item + (txt(known.title) ? ' · ' + txt(known.title) : '')));
+    pills.append(...verdictOf(t).map(pill));
+    text.append(pills, el('p', 'ed-follow-nums', numsOf(h, t)));
+    if (txt(t.reading)) text.append(el('p', 'ed-follow-reading', txt(t.reading)));
+    card.append(text);
+    if (arr(t.runs).length) {
+      const side = el('div', 'ed-follow-side'), chart = el('div', 'ed-follow-chart');
+      const key = [`The number since ${txt(h.id)} after each match`];
+      if (typeof t.target_pct === 'number') key.push('dashed: the target');
+      if (typeof t.then_pct === 'number') key.push('dotted: before');
+      side.append(chart, el('small', 'ed-follow-key', key.join(' · ')));
+      card.append(side);
+      drawSeen(chart, (box, w) => drawRuns(box, w, h, t));
+    }
+    return card;
+  };
+  // the charts as a table: one row a match, one column a target, each the number since the plan up to that match
+  const runTable = (h) => {
+    const ts = arr(h.targets).map(obj).filter((t) => arr(t.runs).length);
+    const keys = [...new Set(ts.flatMap((t) => arr(t.runs).map((p) => txt(obj(p).match))))].filter(Boolean).sort();
+    if (!keys.length) return null;
+    const wrap = el('div', 'ed-follow-tablewrap'), table = el('table', 'ed-follow-table'), head = el('tr');
+    head.append(el('th', '', 'Up to your match of'), ...ts.map((t) => el('th', '', labelOf(h, t))));
+    const thead = el('thead'), tbody = el('tbody');
+    thead.append(head);
+    for (const k of keys) {
+      const tr = el('tr');
+      tr.append(el('th', '', ended(k)));
+      for (const t of ts) {
+        const p = arr(t.runs).map(obj).find((q) => q.match === k);
+        tr.append(el('td', '', p ? `${pctOf(p.pct)} of ${many(p.tries)}` : '–'));
+      }
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    return detailsOf('Match by match, as a table', wrap);
+  };
+  // what an item of the plan asked, and what the logs show was done: the practice behind its targets
+  const workOf = (w) => {
+    const dl = el('dl', 'ed-follow-work'), done = el('dd');
+    done.append(pill(PRACTICE[txt(w.state)] || [txt(w.state), '']), ' ' + txt(w.done_text));
+    dl.append(el('dt', '', 'Asked'), el('dd', '', txt(w.asked_text)), el('dt', '', 'Done'), done);
+    return dl;
+  };
+  // the targets of each item under what it asked and what was done; targets of no item listed (or an app started
+  // before the split) at the end
+  const byItem = (h, draw) => {
+    const out = [], ts = arr(h.targets).map(obj), work = arr(h.work).map(obj), seen = new Set();
+    for (const w of work) {
+      const box = el('div', 'ed-follow-focus'), mine = ts.filter((t) => txt(t.focus) === txt(w.item));
+      mine.forEach((t) => seen.add(t));
+      box.append(el('h6', 'ed-follow-fh', [txt(w.item), txt(w.title)].filter(Boolean).join(' · ')), workOf(w), ...draw(mine, true));
+      out.push(box);
+    }
+    const rest = ts.filter((t) => !seen.has(t));
+    if (rest.length) out.push(...draw(rest, false));
+    return out;
+  };
+  const followNow = (h) => {
+    const box = el('div', 'ed-follow');
+    box.id = 'ed-follow';
+    box.append(el('h5', 'ed-plan-h', 'How it is going'), el('p', 'ed-follow-when', periodOf(h)));
+    if (!arr(h.targets).length) box.append(el('p', '', 'This plan set no targets to measure.'));
+    box.append(...byItem(h, (ts, grouped) => ts.map((t) => targetCard(h, t, grouped))));
+    const table = runTable(h);
+    if (table) box.append(table);
+    return box;
+  };
+  const pastPlan = (h) => {
+    const one = el('div', 'ed-plan-old'), id = txt(h.id), names = workedOn(h);
+    one.append(el('p', 'ed-follow-past', `${id}, kept ${when(h.saved_at, false)}${names.length ? ': it worked on ' + names.join(' and ') : ''}.`));
+    const state = [], next = h.ended_by && h.ended_by !== 'stopped' ? txt(h.ended_by) : '';
+    if (next) state.push(`It was your newest plan until ${next} was kept${h.used ? '.' : `; you stopped it ${when(h.withdrawn, false)}.`}`);
+    else if (!h.used) state.push(`Stopped ${when(h.withdrawn, false)}.`);
+    if (h.used) state.push('Still used: the next brief tells your AI how it went since.');
+    one.append(el('p', 'ed-follow-when', state.join(' ') + ' ' + periodOf(h)));
+    if (h.ok === false) one.append(el('p', 'ed-plan-warn', 'Kept although it did not pass the checks.'));
+    const words = (t) => verdictOf(t).map((v, i) => (i ? v[0].charAt(0).toLowerCase() + v[0].slice(1) : v[0])).join(', ');
+    const line = (t) => [`${labelOf(h, t)}: ${words(t)}.`, numsOf(h, t)]
+      .concat(txt(t.reading) ? [txt(t.reading)] : []);
+    one.append(...byItem(h, (ts) => (ts.length ? [listOf(ts.map(line))] : [])));
+    const whole = el('div', 'ed-plan-whole'), plan = obj(h.plan);
+    if (txt(plan.summary)) whole.append(el('p', 'ed-plan-summary', txt(plan.summary)));
+    arr(plan.focus).map(obj).forEach((f) => whole.append(planFocus(noSince(h), f)));
+    if (whole.childNodes.length) one.append(detailsOf('The whole plan, as your AI wrote it', whole));
+    if (h.used) one.append(planStop(h, 'Click again to stop using ' + id, 'Stop using it'));
+    return one;
+  };
+  const noSince = (h) => Object.assign({}, h, {progress: []});      // in the whole plan, no "since" line: the lines above say it
   const planHead = (rec) => {
     const out = el('div', 'ed-plan-top');
     out.append(el('p', 'ed-plan-line', `${txt(rec.id)}, from your AI on ${txt(rec.brief)} (your matches up to ${ended(rec.created)}), ` +
@@ -854,10 +1085,35 @@
     return out;
   };
   const planShow = () => {
-    const host = brief.plansBox, plans = brief.plans;
+    const host = brief.plansBox, plans = brief.plans, hist = arr(brief.history).map(obj);
+    brief.watch.forEach((ro) => ro.disconnect());
+    brief.watch = [];
     host.replaceChildren();
+    const now = hist.find((h) => h.newest), past = hist.filter((h) => !h.newest);
+    const pastFold = () => {
+      const box = el('div', 'ed-plan-older');
+      if (past.length) {
+        box.id = 'ed-plan-history';
+        past.forEach((h) => box.append(pastPlan(h)));
+        return detailsOf(`Your earlier plans and how they went (${past.length})`, box);
+      }
+      if (hist.length || plans.length < 2) return null;
+      // an app started before the follow-up gives no history: the plans still used, as it lists them
+      for (const o of plans.slice(1).map(obj)) {
+        const one = el('div', 'ed-plan-old'), id = txt(o.id), sum = txt(obj(o.plan).summary);
+        one.append(el('p', '', `${id}, kept ${when(o.saved_at, false)}${sum ? ': ' + sum : ''}`));
+        const lines = arr(o.progress).map(obj).map((p) => `${txt(p.label) || txt(p.metric)}: ${sinceLine(p)}`);
+        if (lines.length) one.append(listOf(lines));
+        one.append(planStop(o, 'Click again to stop using ' + id, 'Stop using it'));
+        box.append(one);
+      }
+      return detailsOf(`Earlier plans (${plans.length - 1})`, box);
+    };
     if (!plans.length) {
-      host.append(el('p', 'ed-brief-none', 'No plan kept yet. Copy a brief, give it to your AI, and paste its answer above.'));
+      host.append(el('p', 'ed-brief-none', past.length ? 'No plan in use: copy a brief, give it to your AI, and paste its answer above.'
+        : 'No plan kept yet. Copy a brief, give it to your AI, and paste its answer above.'));
+      const fold = pastFold();
+      if (fold) host.append(fold);
       return;
     }
     // In short here: the Training plan carries its cues, drills and targets. The whole plan, as the AI wrote it (the
@@ -869,9 +1125,11 @@
       host.append(el('p', 'ed-plan-works', `It works on ${names.join(' and ')}, and leads the Training plan: its items come ` +
         'first there, with its cues, drills and targets, and Train in game picks them.'));
     }
+    if (now && txt(now.id) === rid) host.append(followNow(now));
     const whole = el('div', 'ed-plan-whole');
     if (txt(plan.summary)) whole.append(el('p', 'ed-plan-summary', txt(plan.summary)));
-    focus.forEach((f) => whole.append(planFocus(rec, f)));
+    // with the follow-up above, the whole plan has no "since" lines of its own
+    focus.forEach((f) => whole.append(planFocus(now && txt(now.id) === rid ? noSince(rec) : rec, f)));
     if (txt(plan.not_measurable)) {
       whole.append(el('h6', 'ed-plan-h2', 'What the data cannot show'), el('p', '', txt(plan.not_measurable)));
     }
@@ -889,19 +1147,8 @@
     });
     row.append(go, planStop(rec, 'Click again to stop using ' + rid, 'Stop using this plan'));
     host.append(row);
-    if (plans.length > 1) {
-      const older = el('div', 'ed-plan-older');
-      for (const o of plans.slice(1).map(obj)) {
-        const one = el('div', 'ed-plan-old'), id = txt(o.id), sum = txt(obj(o.plan).summary);
-        one.append(el('p', '', `${id}, kept ${when(o.saved_at, false)}${sum ? ': ' + sum : ''}`));
-        if (o.ok === false) one.append(el('p', 'ed-plan-warn', 'Kept although it did not pass the checks.'));
-        const lines = arr(o.progress).map(obj).map((p) => `${txt(p.label) || txt(p.metric)}: ${sinceLine(p)}`);
-        if (lines.length) one.append(listOf(lines));
-        one.append(planStop(o, 'Click again to stop using ' + id, 'Stop using it'));
-        older.append(one);
-      }
-      host.append(detailsOf(`Earlier plans (${plans.length - 1})`, older));
-    }
+    const fold = pastFold();
+    if (fold) host.append(fold);
   };
   const briefShow = () => {
     const v = brief.v;
@@ -927,10 +1174,11 @@
     brief.text.textContent = b.text || '';
     if (brief.folder) brief.folder.hidden = !b.saved;
     brief.copy.disabled = brief.busy || brief.loading;
-    const now = JSON.stringify(v.plans || []);
+    const now = JSON.stringify([v.plans || [], v.history || []]);
     if (now !== brief.plansSeen) {
       brief.plansSeen = now;
       brief.plans = arr(v.plans);
+      brief.history = arr(v.history);
       planShow();
     }
   };
@@ -1051,7 +1299,7 @@
     box.append(step1, step2, step3);
     host.append(box);
     brief = {box, sizes, state, books: shelf, remote: !!s.remote, copy, copyLabel, folder, msg, read, text, length, v: null, busy: false, loading: false,
-      asked: 0, plans: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false};
+      asked: 0, plans: [], history: [], watch: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false};
     planShow();
 
     const checkState = () => {

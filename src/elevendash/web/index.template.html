@@ -4097,6 +4097,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       case 'not played yet': return [ER.tr('Not played yet'), ''];
       case 'too few tries yet': return [ER.tr('{0} · {1} of {2} tries', pct, ER.F.int(t.after_tries), ER.F.int(t.min_tries)), ''];
       case 'reached': return [ER.tr('Reached · {0}', pct), 'good'];
+      case 'at target, not clearly better': return [ER.tr('At target, within chance · {0}', pct), ''];
       case 'better, target not reached': return [ER.tr('Better · {0}', pct), 'good'];
       case 'worse': return [ER.tr('Worse · {0}', pct), 'bad'];
       case 'no clear change': return [ER.tr('No clear change · {0}', pct), ''];

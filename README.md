@@ -207,8 +207,14 @@ named after your newest match and the length (`brief-2026-02-04-2150-standard.md
 fact it cites, targets must start from your measured numbers, ball machine presets must exist, known technique mistakes
 such as an open bat against topspin are caught). If something is wrong you get one message to paste back to your AI,
 which sends the plan again. A plan that passes is kept (in `plans.json` in your workspace, which backups include) and
-shown under **Your plan**: what the data shows, the likely causes, what to change, drills and targets, and how each
-target has gone in the matches since. The newest plan you keep also leads the Training plan: its items come first,
+shown under **Your plan**: what the data shows, the likely causes, what to change, drills and targets. **How it is
+going**, under it, keeps four things apart for each item of the plan: what it asked (its drills), what your logs show
+you did (ball machine practice with its presets: the only practice the game logs), whether there are enough tries to
+judge yet, and what changed in your matches (better or worse only when it is beyond chance, and whether you are at
+the target), with the number after each match as a chart and a table. A better number is never put down to the plan
+unless its practice shows in your logs. **Your earlier plans and how they went** does the same for every plan you
+kept, stopped ones too, each on the matches of its own time (`elevendash plan --history` prints it). The newest plan
+you keep also leads the Training plan: its items come first,
 never under Already working, with its targets (on the number and the chart), what it saw in your data, its cues and
 its drills, and one line saying how the dashboard on its own would rank the item (its own drill and why fold away).
 Ball machine training ticks those items, and the Overview shows the first of them, until you stop using the plan. The next brief tells your AI what the earlier plans asked for and how they went.
@@ -398,6 +404,7 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
 | `elevendash coach [--length short\|standard\|detailed] [--out FILE\|-]` | A coaching brief to paste into your own AI chat (standard unless you pick another length), kept in `export/coaching` with the facts it gave, named after your newest match and the length (`--out` writes where you say, not kept; `-` prints it). Match data only, and passages from your own books if you added some |
 | `elevendash plan [FILE\|-] [--keep]` | Checks your AI's answer to a kept brief (from a file, or pasted into the input) and keeps the plan if it passes (`--keep`: even if not), for the Training plan and `machine` to follow; if not, prints the message to paste back to your AI |
+| `elevendash plan --history` | Every plan you kept, stopped ones too: what it asked, the ball machine practice of it your logs show, and how each target went in the plan's own time |
 | `elevendash books [add FILE\|remove ID\|edit ID\|mode passages\|own\|search QUERY]` | Your own coaching books for the brief: list them, add one (EPUB, PDF, Markdown or text; `--title`, `--author`, `--lang`), correct or remove one, search them, or `mode own` when your AI has them already. Kept in `books/` on your computer, never in backups, exports or shared dashboards |
 | `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |

@@ -24,7 +24,7 @@ import os
 import re
 from datetime import datetime, timedelta
 
-from . import __version__, books, facts, plans
+from . import __version__, books, facts, plans, practice
 
 LENGTHS = tuple(facts.LENGTHS)
 LENGTH = 'standard'     # the one picked unless the player picks another
@@ -72,7 +72,8 @@ def _check(length):
 def _signature(build, root):
     """What a brief is made from: the built data and the plans kept, by their files' times and sizes, and the books."""
     out = []
-    for p in (os.path.join(build, 'plan.json'), os.path.join(build, 'matches.json'), os.path.join(root, plans.FILE) if root else ''):
+    for p in (os.path.join(build, 'plan.json'), os.path.join(build, 'matches.json'), os.path.join(build, practice.FILE),
+              os.path.join(root, plans.FILE) if root else ''):
         try:
             st = os.stat(p)
             out.append((st.st_mtime_ns, st.st_size))
@@ -102,7 +103,7 @@ def make(build, length=LENGTH, root=None):
     history = []
     if plans.active(records):
         rows = [r for r in facts.shots(build) if r.get('vs') == 'AI']
-        history = plans.history(records, rows)
+        history = plans.history(records, rows, prows=practice.rows(build))
     pack, _ = facts.pack(build, history, length)
     evidence = facts.text(pack)
     shelf = books.section(root, pack, length) if root else dict(NO_BOOKS)

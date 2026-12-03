@@ -139,7 +139,11 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
         drop_online()
     if only is not None:
         return {}
-    from . import plans
+    from . import plans, practice
+    try:        # ball machine practice, the evidence that a plan's drills were done (only new or grown logs are read)
+        practice.update(ws.logs, build)
+    except Exception as e:
+        say(f'  Ball machine practice could not be read ({type(e).__name__}: {e}). Everything else is unaffected.')
     try:        # the plan from the player's own AI that steers the Training plan, with how it went since
         plans.to_build(ws.root, build)
     except Exception as e:
@@ -373,6 +377,41 @@ def do_export_logs(ws, keep='game', names=None, out=None, say=print, lang=None):
     return path, n
 
 
+def do_plan_history(ws, say=print):
+    """elevendash plan --history: every plan kept, newest first: what it asked, the practice of it the logs show, and
+    how its targets went in its own time (the follow-up the app shows under Coaching with your own AI)."""
+    from . import facts, plans, practice
+    recs = plans.load(ws.root)
+    if not recs:
+        say('No plan kept yet: elevendash coach writes a brief for your AI, and elevendash plan checks and keeps its answer.')
+        return 0
+    rows = [r for r in facts.shots(ws.build) if r.get('vs') == 'AI']
+    for h in plans.track(recs, rows, practice.rows(ws.build)):
+        names = ', '.join(f"{plans.item_id(f.get('plan_item'))} {plans._s(f.get('title'), 120)}".strip()
+                          for f in plans.focus(h.get('plan')))
+        state = 'in use' if h['newest'] else 'still used' if h['used'] else f"stopped {str(h.get('withdrawn'))[:16].replace('T', ' ')}"
+        say(f"{h.get('id')}, kept {str(h.get('saved_at') or '')[:16].replace('T', ' ')}, {state}" + (f': {names}.' if names else '.'))
+        when = (f"since it (matches after {h.get('created')})" if h['newest'] else
+                f"in its time (matches after {h.get('created')}" + (f" up to {h['upto']}" if h['upto'] else '') + ')')
+        span = '' if not h['first'] else f", {h['first']}" + (f" to {h['last']}" if h['last'] != h['first'] else '')
+        other = f", and {h['other_matches']} at other levels, not counted" if h['other_matches'] else ''
+        say(f"  {when[0].upper() + when[1:]}: {h['matches']} match(es) at level {h.get('level')}{span}{other}.")
+        for w in h['work']:
+            say(f"  {w['item']} asked: {w['asked_text']}")
+            say(f"  {w['item']} done: {w['done_text']}")
+        for t in h['targets']:
+            if t.get('status') == 'unknown metric':
+                say(f"  {t.get('metric')}: not a measure the dashboard knows.")
+                continue
+            then = f"{t['then_pct']}% of {t['then_tries']:,} tries" if t.get('then_pct') is not None else 'no figure'
+            since = f"{t['after_pct']}% of {t['after_tries']:,} tries" if t['after_tries'] else 'no tries'
+            say(f"  {t['label']}: before {then}, {'since' if h['newest'] else 'in its time'} {since}, target "
+                f"{t.get('target_pct')}% (judged after {t['min_tries']:,} tries): {t['status']}.")
+            if t.get('reading'):
+                say(f"    {t['reading']}")
+    return 0
+
+
 def do_books(ws, a):
     """elevendash books [list | add FILE | remove ID | edit ID | mode passages|own | search QUERY]."""
     from . import books
@@ -455,6 +494,8 @@ def main(argv=None):
     p = sub.add_parser('plan', help="check your AI's answer to a brief and keep the plan if it passes")
     p.add_argument('file', nargs='?', help='the answer as a file (default, or -: read it from the input)')
     p.add_argument('--keep', action='store_true', help='keep the plan even if it does not pass the checks')
+    p.add_argument('--history', action='store_true',
+                   help='instead: every plan kept and how its targets went, each in its own time')
     p = sub.add_parser('coach', help='write a coaching brief to paste into your own AI chat')
     p.add_argument('--length', choices=('short', 'standard', 'detailed'), default='standard',
                    help='short (for a small model), standard (the default) or detailed (for a large model)')
@@ -619,6 +660,8 @@ def main(argv=None):
             print('under Coaching). Match data only: no log lines, tokens or account details.')
             return 0
         if a.cmd == 'plan':
+            if a.history:
+                return do_plan_history(ws)
             from . import coach, plans
             text = sys.stdin.read() if a.file in (None, '-') else open(a.file, encoding='utf-8').read()
             try:

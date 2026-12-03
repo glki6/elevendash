@@ -36,8 +36,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, plans, qr, report,
-               speech, trainer, workspace)
+from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, plans,
+               practice, qr, report, speech, trainer, workspace)
 from .page import CHINESE, LANGS, THEMES, shown_lang
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -411,11 +411,16 @@ class App:
                 'brief': self.coach_brief(remote=remote, length=length), **self.plans_view()}
 
     def plans_view(self):
-        """The plans kept and still used, newest first, each with how its targets went on the matches since."""
+        """The plans kept and still used, newest first, each with how its targets went on the matches since; and the
+        follow-up (history): every plan kept, stopped ones too, newest first, with what it asked, the practice of it
+        the logs show and how its targets went in its own time, match by match (plans.track)."""
         with self.plan_lock:
-            recs = plans.active(plans.load(self.ws.root))
-        rows = [r for r in facts.shots(self.ws.build) if r.get('vs') == 'AI'] if recs and self.built() else []
-        return {'plans': [dict(r, progress=plans.follow_up(r, rows)) for r in reversed(recs)]}
+            every = plans.load(self.ws.root)
+        recs = plans.active(every)
+        ready = bool(every) and self.built()
+        rows = [r for r in facts.shots(self.ws.build) if r.get('vs') == 'AI'] if ready else []
+        return {'plans': [dict(r, progress=plans.follow_up(r, rows)) for r in reversed(recs)],
+                'history': plans.track(every, rows, practice.rows(self.ws.build) if ready else None)}
 
     def check_plan(self, body):
         """An AI's answer pasted back: read, checked against the kept brief it names (else the newest kept brief),
