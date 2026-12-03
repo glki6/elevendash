@@ -69,6 +69,16 @@ html[lang="zh-Hant"] .ed-app div[data-l=zh],html[lang="zh-Hant"] .ed-welcome [da
 .ed-logs-list{display:grid;gap:4px;max-height:15em;overflow:auto;padding:6px 10px;border:1px solid var(--color-border-line);border-radius:8px}
 .ed-logs-list .ed-app-check{font-weight:500;font-variant-numeric:tabular-nums}
 .ed-logs-go{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.ed-books p.ed-books-none{max-width:88ch}
+.ed-books-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-width:100ch}
+.ed-books-list[hidden],.ed-book-edit[hidden]{display:none}
+.ed-book{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:8px 12px;border:1px solid var(--color-border-line);border-radius:8px}
+.ed-book-name{flex:1 1 26ch;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.ed-book-name b{color:var(--color-fg);font-weight:600}
+.ed-book-meta{font-size:12px;font-variant-numeric:tabular-nums}
+.ed-book-btns{display:flex;flex-wrap:wrap;gap:4px 14px}
+.ed-book-edit{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;padding-top:6px}
+.ed-books-mode{margin-top:6px}
 .ed-share{display:grid;gap:6px;justify-items:start;margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-line);font-size:13px;color:var(--color-fg-muted)}
 .ed-share small{font-size:12px;max-width:80ch}
 .ed-share .ed-app-msg{overflow-wrap:anywhere}
@@ -121,6 +131,7 @@ html[lang="zh-Hant"] .ed-share span[data-l=zh]{display:inline}
 .ed-brief-size{color:var(--color-fg);font-variant-numeric:tabular-nums;min-height:1.3em}
 .ed-brief-opt-text small{font-size:12px}
 .ed-brief-state{margin:0;max-width:80ch;color:var(--color-fg);overflow-wrap:anywhere}
+.ed-brief-state.ed-brief-books{color:var(--color-fg-muted);font-size:13px}
 .ed-brief-read{justify-self:stretch;min-width:0}
 .ed-brief-read>summary{width:max-content;max-width:100%;cursor:pointer;color:var(--chart-0);font-weight:600}
 .ed-brief-text{box-sizing:border-box;max-width:100ch;margin:8px 0 0;padding:12px 14px;max-height:26em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;

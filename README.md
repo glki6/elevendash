@@ -41,7 +41,8 @@ pipx install git+https://github.com/glki6/elevendash
 elevendash app
 ```
 
-(`elevendash app --shortcut` adds Eleven Dashboard to the Start menu and the desktop on Windows.)
+(`elevendash app --shortcut` adds Eleven Dashboard to the Start menu and the desktop on Windows. To add coaching books
+as PDF, install with `pipx install "elevendash[books] @ git+https://github.com/glki6/elevendash"`, which adds pypdf.)
 
 Then:
 
@@ -211,8 +212,20 @@ target has gone in the matches since. The newest plan you keep also leads the Tr
 never under Already working, with its targets (on the number and the chart), what it saw in your data, its cues and
 its drills, and one line saying how the dashboard on its own would rank the item (its own drill and why fold away).
 Ball machine training ticks those items, and the Overview shows the first of them, until you stop using the plan. The next brief tells your AI what the earlier plans asked for and how they went.
-Match data only, with no log lines, tokens or account details, and nothing is sent anywhere by the dashboard. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
+The brief holds match data only (and, with your own books added, passages from them), with no log lines, tokens or account details, and nothing is sent anywhere by the dashboard. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
 came back.
+
+**Your own coaching books.** In Settings › Your coaching books, add coaching books you own (EPUB, PDF, Markdown or
+text). The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your
+workspace: never in a backup, an export or a dashboard you share. For each measure worth practising, the brief brings
+in the passages that fit it best, found on your computer by keyword search (no AI is involved), numbered B1, B2 …
+Your AI cites them by number, the check accepts only the numbers that brief gave, and Your plan and the Training plan
+show where each cited passage is in its book (chapter and page). If your AI has your books already (uploaded to a
+project or chat), pick **My AI already has my books**: the brief then holds no passages and asks your AI to cite the
+book, chapter and page itself. Pasting a brief into an AI chat sends what it holds to the company that runs that AI:
+the facts from your matches and, with books added, the passages chosen for it. Reading a PDF needs pypdf, which the
+Windows app has (from source: `pip install elevendash[books]`); a scanned PDF holds pictures of its pages, not text,
+so it cannot be read.
 
 ### What works for you
 
@@ -331,7 +344,7 @@ git clone https://github.com/glki6/elevendash.git
 cd elevendash
 python -m venv .venv
 .venv\Scripts\activate            (Windows)     or     source .venv/bin/activate     (macOS, Linux)
-pip install -e .
+pip install -e .[books]          (or pip install -e . without pypdf, which only PDF books need)
 ```
 
 `packaging/windows/build.ps1` builds the Windows app with PyInstaller (`.github/workflows/release.yml` does it for
@@ -383,8 +396,9 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash backup [--out FILE]` | One file with your logs, notes and settings, to move to another computer. It holds your account tokens: keep it on your own drives |
 | `elevendash restore FILE [DIR]` | Unpack a backup into a new or empty folder and build its dashboard |
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
-| `elevendash coach [--length short\|standard\|detailed] [--out FILE\|-]` | A coaching brief to paste into your own AI chat (standard unless you pick another length), kept in `export/coaching` with the facts it gave, named after your newest match and the length (`--out` writes where you say, not kept; `-` prints it). Match data only |
+| `elevendash coach [--length short\|standard\|detailed] [--out FILE\|-]` | A coaching brief to paste into your own AI chat (standard unless you pick another length), kept in `export/coaching` with the facts it gave, named after your newest match and the length (`--out` writes where you say, not kept; `-` prints it). Match data only, and passages from your own books if you added some |
 | `elevendash plan [FILE\|-] [--keep]` | Checks your AI's answer to a kept brief (from a file, or pasted into the input) and keeps the plan if it passes (`--keep`: even if not), for the Training plan and `machine` to follow; if not, prints the message to paste back to your AI |
+| `elevendash books [add FILE\|remove ID\|edit ID\|mode passages\|own\|search QUERY]` | Your own coaching books for the brief: list them, add one (EPUB, PDF, Markdown or text; `--title`, `--author`, `--lang`), correct or remove one, search them, or `mode own` when your AI has them already. Kept in `books/` on your computer, never in backups, exports or shared dashboards |
 | `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |

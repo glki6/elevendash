@@ -47,6 +47,10 @@ dist/
 *.wav
 *.pdf
 
+# Your own coaching books and the passages cut from them (elevendash books): they stay on your computer
+books/
+*.epub
+
 # The app (elevendash app): your match notes, the running app's port, logs on their way in
 notes.json
 plans.json

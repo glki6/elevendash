@@ -23,7 +23,7 @@ import math
 import os
 import re
 
-from . import checks, facts
+from . import books, checks, facts
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
@@ -56,7 +56,8 @@ are written 0-100 (72.5, not 0.725). Copy now_pct exactly from that list; set ta
 reachable in a few sessions (the MEASURES show what the player's better recent matches reached); give min_tries (how \
 many tries before judging) and by (when to judge).
 6. sources: cite passage ids (e.g. "B3") only where a passage actually supports the point. Do not invent what a book \
-says. If no passages are given, cite none and coach from your own knowledge.
+says. If no passages are given, cite none and coach from your own knowledge, unless the Books part \
+below says you have the player's books yourself: then cite them as it says.
 7. If EARLIER PLANS are listed, say whether to keep, progress, or change each, from what happened.
 8. Write to the player as "you", plainly and briefly. No generic advice that would fit any player.
 9. In the INVESTIGATIONS, each landed-vs-missed median carries a word for how different the two groups really are. \
@@ -87,7 +88,7 @@ ANSWER = """Answer with one JSON object only, in a ```json block, of this shape:
  "not_measurable": "what the coach would want to see that the data cannot show"}
 Keep "brief" exactly as it is: it tells the dashboard which facts your answer is about."""
 
-NO_BOOKS = 'No coaching book passages are given: coach from your own knowledge and cite no sources.'
+NO_BOOKS = books.NONE
 
 
 # ---------------------------------------------------------------- reading an answer ----------------------------------
@@ -152,7 +153,9 @@ def check(text, brief):
     shape = checks.shape_errors(rx)
     notes = [] if shape else normalise(rx, brief['pack'])
     try:
-        v = checks.check(rx, brief['pack'], brief['facts'], source_ids=brief.get('sources') or (), strict_technique=True)
+        own = brief.get('books') == 'own'       # the AI cited books it has itself: titles and pages, not ids
+        v = checks.check(rx, brief['pack'], brief['facts'], source_ids=None if own else brief.get('sources') or (),
+                         strict_technique=True)
     except (TypeError, AttributeError, KeyError, IndexError, ValueError) as e:     # a shape shape_errors does not know
         v = {'ok': False, 'warnings': [], 'errors': [
             f'the plan could not be checked ({type(e).__name__}): send it in exactly the shape the brief asks for']}
@@ -192,11 +195,14 @@ def keep(root, rx, brief, result):
         return used[-1]
     pack = brief['pack']
     n = max([int(r['id'][1:]) for r in recs if re.fullmatch(r'R\d+', str(r.get('id')))] + [0]) + 1
+    refs = {p.get('id'): p.get('ref') for p in _objs(brief.get('passages')) if isinstance(p.get('ref'), str)}
     rec = {'id': f'R{n}', 'created': pack['data_until'], 'saved_at': datetime.datetime.now().isoformat(timespec='seconds'),
            'brief': brief['brief'], 'length': pack.get('length'), 'level': pack['player']['level'],
            'items': {e['id']: {'key': e['key'], 'title': e['title']} for e in pack['plan']},
            'labels': {k: m['label'] for k, m in pack['metrics'].items()},
            'metrics_then': {k: [m['now_pct'], m['tries']] for k, m in pack['metrics'].items()},
+           'books': brief.get('books') or 'passages',
+           'sources': {s: refs[s] for f in focus(rx) for s in cites(f) if s in refs},     # where each passage cited is from
            'ok': result['ok'], 'errors': result['errors'], 'warnings': result['warnings'], 'plan': rx}
     _write(root, recs + [rec])
     return rec
@@ -235,6 +241,28 @@ def focus(rx):
 def item_id(v, most=8):
     """An id as the brief wrote it: the P<n> a focus names ("[P1]" and " P1 " are P1), or a preset's (most=80)."""
     return v.strip().strip('[]').strip()[:most] if isinstance(v, str) else ''
+
+
+def cites(f):
+    """What a focus item cites, in order, once each: passage ids as the brief gave them ("B3"), or, when the AI had
+    the books itself, its own titles and pages."""
+    out = []
+    for part in ('likely_causes', 'technique', 'drills'):
+        for x in _objs(f.get(part)):
+            for s in _texts(x.get('sources')):
+                s = _s(s, 200)
+                if s and s not in out:
+                    out.append(s)
+    return out
+
+
+def sources(rec, f):
+    """Where a kept plan's focus item's citations are from: ['B3: Author, Title, chapter > section, p. 12', ...], or
+    the AI's own citations when it had the books itself. Ids the brief did not give are left out."""
+    if rec.get('books') == 'own':
+        return cites(f)
+    refs = rec.get('sources') if isinstance(rec.get('sources'), dict) else {}
+    return [f'{s}: {_s(refs[s], 300)}' for s in cites(f) if isinstance(refs.get(s), str)]
 
 
 def tries(v, default=100):
@@ -353,7 +381,7 @@ def page_rows(rec, rows):
                     'ok': bool(rec.get('ok')), 'n': len(out) + 1, 'item': pid, 'key': (items.get(pid) or {}).get('key'),
                     'item_title': (items.get(pid) or {}).get('title'), 'title': _s(f.get('title'), 200),
                     'summary': _s(rx.get('summary'), 1000), 'seen': [t for t in seen if t][:8], 'cues': cues[:6],
-                    'drills': drills[:6], 'targets': targets})
+                    'drills': drills[:6], 'targets': targets, 'books': sources(rec, f)[:12]})
     return out
 
 
@@ -412,6 +440,9 @@ def markdown(rec):
             lab = labels.get(str(t.get('metric', '')).replace('M-', ''), t.get('metric'))
             out.append(f"- {lab}: {t.get('now_pct')}% now, aim for {t.get('target_pct')}% {t.get('by', '')} "
                        f"(judged on at least {t.get('min_tries', '?')} tries).")
+        if sources(rec, f):
+            out += ['', '**From your books**', '']
+            out += [f'- {s}' for s in sources(rec, f)]
         out.append('')
     if rx.get('not_measurable'):
         out += ['**What the data cannot show**', '', str(rx['not_measurable']), '']

@@ -10,14 +10,16 @@ import os
 import platform
 import sys
 import traceback
+from collections import Counter
 
-from . import __version__, health, logstore
+from . import __version__, books, health, logstore
 from .extract import extract_log
 
 HEAD = ('elevendash diagnostic report',
         'Read it before you share it. It holds no log lines, account details, tokens, names, ids, addresses, paths or '
         'dates, and none of your scores: only versions, counts, sizes and the problems found in reading your logs.')
-SAFE = {'hand': ('auto', 'left', 'right'), 'theme': ('dark', 'light'), 'lang': ('en', 'zh'), 'videos': ('off', 'on')}
+SAFE = {'hand': ('auto', 'left', 'right'), 'theme': ('dark', 'light'), 'lang': ('en', 'zh'), 'videos': ('off', 'on'),
+        'books_mode': ('passages', 'own')}
 
 
 def _mb(n):
@@ -126,8 +128,12 @@ def make(ws, read=True):
         except (OSError, ValueError, AttributeError):
             on = False
         out.append(f'Video links: a videos.json is there, links {"on" if on else "off"}')
+    shelf = books.listing(ws.root)          # counts and formats only: never a title or a word of a book
+    kinds = Counter(b.get('format') for b in shelf)
+    out.append(f'Coaching books: {len(shelf)}' + (' (' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.items())) + ')' if shelf else '')
+               + f'; PDF reading {"available" if books.pdf_ok() else "not installed"}')
     out.append('')
-    out.append('Settings (values are shown only for hand, theme, lang and videos):')
+    out.append('Settings (values are shown only for hand, theme, lang, videos and books_mode):')
     out += settings(ws)
     return '\n'.join(out) + '\n'
 

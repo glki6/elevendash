@@ -6,7 +6,8 @@ the plan:
 - structure: required fields, kinds, at least one drill with a success criterion and one target per focus;
 - evidence: every cited fact id exists in the evidence pack; every number in an observation appears in the facts
   it cites (a number from another fact is 'misattributed', one from nowhere 'ungrounded');
-- sources: every cited passage id was given to the model; no sources at all when none were given;
+- sources: every cited passage id was given to the model; no sources at all when none were given; free citations
+  (title, chapter, page) when the player's AI has their books itself (source_ids=None);
 - targets: the metric exists, `now` matches the measured value, the target points the right way and is reachable;
 - ball machine: a preset id that the pack does not hold;
 - technique: TECHNIQUE_RULES, known mistakes (contact below the centre without backspin, weight onto the racket-side
@@ -434,14 +435,16 @@ def shape_errors(rx):
 
 def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
     """{'ok', 'errors', 'warnings', 'stats'} for a plan (rx) against the facts of the brief it answers: the pack
-    (facts.pack) and the facts as the brief gave them (facts.text). source_ids: the passage ids the brief gave.
-    strict_technique: known technique mistakes (TECHNIQUE_RULES) are errors, so the fix message asks for them to be
-    fixed, instead of warnings. An answer of another shape gets only its shape errors (shape_errors)."""
+    (facts.pack) and the facts as the brief gave them (facts.text). source_ids: the passage ids the brief gave (None:
+    the AI cites books it has itself, by title and page, which cannot be checked). strict_technique: known technique
+    mistakes (TECHNIQUE_RULES) are errors, so the fix message asks for them to be fixed, instead of warnings. An answer
+    of another shape gets only its shape errors (shape_errors)."""
     errors, warnings = [], []
     ids, presets = _ids(pack)
     ev_nums = numbers_in(evidence_text)
     bl = blocks(evidence_text)
-    source_ids = set(source_ids)
+    free_sources = source_ids is None
+    source_ids = set(source_ids or ())
     stats = {'focus': 0, 'observations': 0, 'causes': 0, 'cues': 0, 'drills': 0, 'drills_with_success': 0,
              'drills_with_progression': 0, 'targets': 0, 'sources_cited': 0, 'distinct_sources': 0,
              'ungrounded_numbers': 0, 'misattributed_numbers': 0, 'bad_evidence_ids': 0, 'body_claims_in_observations': 0, 'machine_drills': 0,
@@ -561,8 +564,8 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         else:
             warnings.append(msg)
     stats['sources_cited'] = len(cited)
-    stats['distinct_sources'] = len(cited & source_ids)
-    bad_src = cited - source_ids
+    stats['distinct_sources'] = len(cited) if free_sources else len(cited & source_ids)
+    bad_src = set() if free_sources else cited - source_ids
     if bad_src:
         errors.append(f'sources cited that were not given: {sorted(bad_src)}')
     return {'ok': not errors, 'errors': errors, 'warnings': warnings, 'stats': stats}

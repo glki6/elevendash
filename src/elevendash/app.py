@@ -36,8 +36,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import (__version__, backup, cli, coach, export, facts, fetch, health, logstore, machine, plans, qr, report, speech,
-               trainer, workspace)
+from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, plans, qr, report,
+               speech, trainer, workspace)
 from .page import CHINESE, LANGS, THEMES, shown_lang
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -55,6 +55,7 @@ MACHINE_BACKUPS = os.path.join('backups', 'ball-machine')    # the Quest's ball 
 MACHINE_USED = 'put-back'                                     # under it: backups an Undo has put back, and what they replaced
 REPORT = '.import.json'        # in the workspace: the logs the last build could not read as usual, and why
 INCOMING = '.incoming'         # uploaded logs wait here until the import job copies them in
+BOOK_UPLOAD = '.upload'        # in the books folder: an uploaded book waits here until the book job reads it in
 APP_NAME = 'Eleven Dashboard'
 SETTINGS = {'hand': ('auto', 'right', 'left'), 'theme': THEMES, 'lang': LANGS,
             'trainer_every': trainer.EVERY}       # how often the trainer looks at the Quest's log, in seconds
@@ -118,6 +119,7 @@ FAILED = {
     'restore': 'The backup could not be restored. The details are below.',
     'share': 'A dashboard of those matches could not be built. Try picking a few more matches.',
     'logs': 'The logs could not be exported. Your logs are safe. The details are below.',
+    'book': 'The book could not be read in. Your other books are safe. The details are below.',
 }
 LOG_TIME = re.compile(r'^ALL-(\d{2})\.(\d{2})\.(\d{4})\.(\d{1,2})\.(\d{2})\.(\d{2})\.(AM|PM)\.log$')
 LOG_JOBS = ('quest', 'files', 'rebuild', 'restore', 'logs')     # jobs that read or write the logs folder
@@ -229,6 +231,8 @@ class App:
             elif kind == 'logs':
                 path, n = cli.do_export_logs(self.ws, kw['keep'], kw['names'], say=say, lang=kw.get('lang'))
                 result.update(code='logs', file=path, n=n, keep=kw['keep'])
+            elif kind == 'book':
+                result.update(self._add_book(say, kw['path'], kw['name']))
         except fetch.QuestUnreachable as e:
             result.update(ok=False, code='unreachable', message=str(e))
         except ValueError as e:                         # a file that is not a backup, and the like: already plain words
@@ -491,9 +495,77 @@ class App:
 
     def data_busy(self):
         """A job that changes the match data is running: an import, a rebuild or a restore. A redraw of the saved
-        dashboard alone (after a plan is kept or stopped) changes none of it."""
+        dashboard alone (after a plan is kept or stopped) changes none of it, and nor does reading in a book."""
         with self.job.lock:
-            return self.job.busy and self.job.kind != 'site'
+            return self.job.busy and self.job.kind not in ('site', 'book')
+
+    # ---- your coaching books (books.py): on the computer only ---------------------------------------------------
+    def books_view(self):
+        """The books added and how the brief brings them in: {'books': [...], 'mode', 'pdf', 'formats'}."""
+        keep = ('id', 'title', 'author', 'language', 'format', 'file', 'added', 'passages', 'words', 'pages')
+        return {'books': [{k: b.get(k) for k in keep} for b in books.listing(self.ws.root)], 'mode': books.mode(self.ws.root),
+                'pdf': books.pdf_ok(), 'formats': sorted(books.FORMATS), 'most_mb': books.MAX_BYTES >> 20}
+
+    def receive_book(self, name, stream, length):
+        """A book picked in Settings: kept in the books folder until the book job reads it in. Returns its path."""
+        name = os.path.basename(str(name or '')).strip()
+        ext = os.path.splitext(name)[1].lower()
+        why = ('a book must be EPUB, PDF, Markdown (.md) or text (.txt)' if ext not in books.FORMATS
+               else 'a PDF book needs the pypdf package (pip install pypdf); or add it as EPUB or text' if ext == '.pdf' and not books.pdf_ok()
+               else 'that file is empty' if length <= 0
+               else f'that file is larger than {books.MAX_BYTES >> 20} MB, too large for a book' if length > books.MAX_BYTES
+               else 'something else is running; try again when it is done' if self.job.busy else '')
+        if why:
+            left = min(max(length, 0), books.MAX_BYTES)       # read what was sent, so the browser gets the answer
+            while left:
+                chunk = stream.read(min(left, 1 << 20))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            raise ValueError(why)
+        d = books.folder(self.ws.root)
+        os.makedirs(d, exist_ok=True)
+        dest = os.path.join(d, BOOK_UPLOAD + ext)
+        left = length
+        with open(dest + '.part', 'wb') as out:
+            while left:
+                chunk = stream.read(min(left, 1 << 20))
+                if not chunk:
+                    break
+                out.write(chunk)
+                left -= len(chunk)
+        if left:
+            os.remove(dest + '.part')
+            raise ValueError('upload cut short')
+        os.replace(dest + '.part', dest)
+        return dest
+
+    def _add_book(self, say, path, name):
+        try:
+            info = books.add(self.ws.root, path, name=name, say=say)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+        return {'code': 'book', 'title': info['title'], 'passages': info['passages']}
+
+    def books_action(self, body):
+        """Remove a book, change its title, author or language, or say how the brief brings the books in."""
+        action = body.get('action')
+        if action == 'mode':
+            if body.get('mode') not in books.MODES:
+                raise ValueError('mode must be passages or own')
+            self.ws.set(**{books.SETTING: body['mode']})
+        elif action in ('remove', 'edit'):
+            if self.job.busy and self.job.kind == 'book':
+                raise ValueError('a book is being read in; try again when it is done')
+            if action == 'remove':
+                books.remove(self.ws.root, body.get('id'))
+            else:
+                fields = {k: body[k] for k in ('title', 'author', 'lang') if isinstance(body.get(k), str)}
+                books.edit(self.ws.root, body.get('id'), **fields)
+        else:
+            raise ValueError('action must be mode, remove or edit')
+        return self.books_view()
 
     # ---- the ball machine: the training plan's presets on the Quest -------------------------------------------
     # The game reads its ball machine file (settings/BallLauncherSettings.json) when it starts. Put reads the file on
@@ -1104,7 +1176,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 app.write_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
             if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/restart', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
-                        '/api/share', '/api/machine', '/api/logs') and self.remote:
+                        '/api/share', '/api/machine', '/api/logs', '/api/books', '/api/books/add') and self.remote:
                 return self._send(403, {'error': 'only on the computer itself'})
             if path == '/api/quit' and m == 'POST':
                 if app.job.busy:
@@ -1195,6 +1267,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/restore' and m == 'POST':
                 app.receive_backup(self.rfile, self._length())
                 started = app.start_job('restore')
+                return self._send(202 if started else 409, app.status(self.remote))
+            if path == '/api/books' and m == 'GET':
+                return self._send(200, app.books_view())
+            if path == '/api/books' and m == 'POST':
+                return self._send(200, app.books_action(self._body(4096)))
+            if path == '/api/books/add' and m == 'POST':     # the book's bytes; its file name in ?name=
+                name = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name', [''])[0]
+                where = app.receive_book(name, self.rfile, self._length())
+                started = app.start_job('book', path=where, name=name)
+                if not started:
+                    os.remove(where)
                 return self._send(202 if started else 409, app.status(self.remote))
             if path == '/api/phone' and m == 'GET':
                 return self._send(200, app.phone_view())

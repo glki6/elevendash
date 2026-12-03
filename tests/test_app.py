@@ -403,6 +403,52 @@ class AppServer(unittest.TestCase):
                 if os.path.exists(path):
                     os.remove(path)
 
+    def test_9c5_books(self):
+        """Your coaching books: added as a job from the file picked, listed, corrected, the brief's mode, removed. A
+        file it cannot take is refused before it is kept; the books are the computer's alone."""
+        book = ('# A Made-up Book\n\n## Chapter 1. Blocking\n\n' + ' '.join(['Against a fast topspin attack hold the bat in '
+                'front of the body, close the angle and let the speed of the ball do the work.'] * 8) + '\n')
+        code, v = self.call('GET', '/api/books')
+        self.assertEqual((code, v['books'], v['mode']), (200, [], 'passages'))
+        self.assertIn('.epub', v['formats'])
+        code, r = self.call('POST', '/api/books/add?name=notes.docx', raw=b'some bytes')
+        self.assertEqual((code, r['error']), (400, 'a book must be EPUB, PDF, Markdown (.md) or text (.txt)'))
+        self.assertEqual(self.call('POST', '/api/books/add?name=empty.md', raw=b'')[0], 400)
+        with mock.patch.object(app.books, 'MAX_BYTES', 10):
+            code, r = self.call('POST', '/api/books/add?name=big.md', raw=book.encode())
+        self.assertEqual(code, 400)
+        self.assertIn('too large', r['error'])
+        code, s = self.call('POST', '/api/books/add?name=' + 'My%20Book.md', raw=book.encode())
+        self.assertEqual((code, s['kind']), (202, 'book'))
+        s = self.wait()
+        self.assertEqual((s['result']['code'], s['result']['title'], s['result']['passages']), ('book', 'A Made-up Book', 1))
+        self.assertFalse(s['result']['changed'])
+        folder = os.path.join(self.ws.root, 'books')
+        self.assertFalse([n for n in os.listdir(folder) if n.startswith('.upload')])      # the upload is read in, then gone
+        code, v = self.call('GET', '/api/books')
+        one = v['books'][0]
+        self.assertEqual((one['title'], one['file'], one['format'], one['passages']), ('A Made-up Book', 'My Book.md', 'markdown', 1))
+        self.assertNotIn('sha256', one)
+        # the same book again: the job says so in plain words
+        self.call('POST', '/api/books/add?name=again.md', raw=book.encode())
+        s = self.wait()
+        self.assertEqual((s['result']['ok'], s['result']['code']), (False, 'error'))
+        self.assertIn('added already', s['result']['message'])
+        code, v = self.call('POST', '/api/books', {'action': 'edit', 'id': one['id'], 'title': 'Renamed', 'author': 'Someone'})
+        self.assertEqual((code, v['books'][0]['title'], v['books'][0]['author']), (200, 'Renamed', 'Someone'))
+        self.assertEqual(self.call('POST', '/api/books', {'action': 'mode', 'mode': 'all'})[0], 400)
+        code, v = self.call('POST', '/api/books', {'action': 'mode', 'mode': 'own'})
+        self.assertEqual((code, v['mode'], self.ws.config()['books_mode']), (200, 'own', 'own'))
+        code, b = self.call('GET', '/api/coach')
+        self.assertEqual(b['brief']['books'], {'mode': 'own', 'books': 1, 'passages': 0})
+        code, v = self.call('POST', '/api/books', {'action': 'mode', 'mode': 'passages'})
+        code, b = self.call('GET', '/api/coach')
+        self.assertEqual(b['brief']['books']['mode'], 'passages')
+        self.assertEqual(self.call('POST', '/api/books', {'action': 'remove', 'id': '../logs'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/books', {'action': 'burn'})[0], 400)
+        code, v = self.call('POST', '/api/books', {'action': 'remove', 'id': one['id']})
+        self.assertEqual((code, v['books']), (200, []))
+        self.assertEqual(os.listdir(folder), [])
 
     def test_9c2_the_bar_keeps_to_its_own_names(self):
         """The bar is put into the dashboard's page: an id of the bar's that the dashboard also uses breaks one of them
@@ -692,9 +738,10 @@ class Phone(unittest.TestCase):
         self.assertTrue(s['remote'])
         self.assertNotIn('home', s)                         # where the data lives stays on the computer
         for path in ('/api/phone', '/api/folder', '/api/shortcut', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/share',
-                     '/api/diagnose', '/api/machine', '/api/logs'):
+                     '/api/diagnose', '/api/machine', '/api/logs', '/api/books', '/api/books/add'):
             self.assertEqual(self.call('POST', path, cookie=key)[0], 403, path)
         self.assertEqual(self.call('GET', '/api/logs', cookie=key)[0], 403)        # the logs stay on the computer
+        self.assertEqual(self.call('GET', '/api/books', cookie=key)[0], 403)       # so do your coaching books
         self.assertEqual(self.call('GET', '/api/phone', cookie=key)[0], 403)
         self.assertEqual(self.call('GET', '/api/machine', cookie=key)[0], 403)     # writing to the Quest: the computer only
         # the trainer is the phone's too (it shows and reads out tips); without a Quest address it does not start

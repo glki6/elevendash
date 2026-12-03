@@ -10,6 +10,8 @@ about to be pushed:
   - your Google client and token values, if you use youtube/ (from ~/.eleven-youtube)
   - the ids of your uploaded videos (videos.json)
   - anything you list in private-words.txt, one word or regular expression a line (your name, an address, ...)
+  - the text of your own coaching books (books/ in those workspaces): a run of words from every passage, and any file
+    under books/ or any EPUB
 
 It reads the files git would commit, and every file version in the commits being pushed, with their messages and
 authors, and looks inside zip files and inside the data a dashboard file packs. In a picture (PNG, JPEG, WebP) it
@@ -180,7 +182,42 @@ def private():
     return pats, counts
 
 
-PACKED = re.compile(r'[A-Za-z0-9+/]{40,}={0,2}')       # a dashboard's packed data: deflated JSON in base64
+BOOK_RUN = 10           # a run of this many words from the middle of each passage of a coaching book is looked for
+
+
+def _words(text):
+    return re.findall(r'[a-z0-9]+', text.lower())
+
+
+def book_runs():
+    """A run of BOOK_RUN words from every passage of the books in the workspaces (books/*/passages.jsonl)."""
+    runs = set()
+    for home in homes():
+        for p in glob.glob(os.path.join(home, 'books', 'bk-*', 'passages.jsonl')):
+            try:
+                with open(p, encoding='utf-8') as f:
+                    for line in f:
+                        try:
+                            w = _words(json.loads(line).get('text') or '')
+                        except (ValueError, AttributeError):
+                            continue
+                        if len(w) >= 2 * BOOK_RUN:
+                            mid = len(w) // 2
+                            runs.add(' '.join(w[mid:mid + BOOK_RUN]))
+            except OSError:
+                continue
+    return runs
+
+
+def book_text(text, runs):
+    """Whether text holds a run of words from one of the books."""
+    if not runs:
+        return False
+    w = _words(text)
+    return any(' '.join(w[i:i + BOOK_RUN]) in runs for i in range(len(w) - BOOK_RUN + 1))
+
+
+PACKED =re.compile(r'[A-Za-z0-9+/]{40,}={0,2}')       # a dashboard's packed data: deflated JSON in base64
 
 
 def _png_text(data):
@@ -289,18 +326,24 @@ def texts(data, path, depth=0):
             yield path + ' (packed data)', inner.decode('utf-8', errors='replace'), True
 
 
-def look(data, path, pats):
+def look(data, path, pats, runs=()):
     found = []
     n = 0
     shaped = 0
     loglike = False
+    booklike = False
     for name, text, whole in texts(data, path):
         n += sum(1 for p, long in pats if (whole or long) and p.search(text))
         if not path.startswith(LOG_OK):
             shaped += sum(1 for p in SHAPES if p.search(text))
             loglike = loglike or bool(LOGLINE.search(text))
+        booklike = booklike or (whole and book_text(text, runs))
     if n:
         found.append(f'{n} private value(s)')
+    if booklike:
+        found.append('text from one of your coaching books')
+    if path.startswith('books/') or '/books/' in path or path.lower().endswith('.epub'):
+        found.append('a coaching book or the passages cut from it')
     if shaped:
         found.append(f'{shaped} secret-shaped value(s) (a token or key)')
     if loglike:
@@ -325,6 +368,8 @@ def main(argv):
     if not ranges:
         ranges = [['--all']] if argv == ['--all'] else [argv or ['HEAD']]
     pats, counts = private()
+    runs = book_runs()
+    counts['book passages'] = len(runs)
     hits = 0
 
     # 1. the files git would commit now
@@ -335,7 +380,7 @@ def main(argv):
                 data = f.read()
         except OSError:
             continue
-        found = look(data, name, pats)
+        found = look(data, name, pats, runs)
         if found:
             hits += 1
             print(f'HIT {name}: ' + '; '.join(found))
@@ -360,7 +405,7 @@ def main(argv):
             sha, _, kind = line.partition(' ')
             if kind != 'blob':
                 continue
-            found = look(git('cat-file', 'blob', sha, text=False), blobs[sha], pats)
+            found = look(git('cat-file', 'blob', sha, text=False), blobs[sha], pats, runs)
             if found:
                 hits += 1
                 print(f'HIT {blobs[sha]} ({sha[:8]}, in the history): ' + '; '.join(found))

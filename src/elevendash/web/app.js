@@ -96,8 +96,10 @@
     const what = s.kind === 'site' ? ['Redrawing the dashboard…', '正在重繪儀表板…'] : s.kind === 'rebuild'
       ? ['Rebuilding from the logs…', '正在從記錄重新建立…'] : s.kind === 'restore' ? ['Restoring the backup…', '正在還原備份…']
         : s.kind === 'share' ? ['Writing the dashboard to share…', '正在寫入要分享的儀表板…']
-          : s.kind === 'logs' ? ['Exporting the logs…', '正在匯出記錄…'] : ['Importing…', '正在匯入…'];
+          : s.kind === 'logs' ? ['Exporting the logs…', '正在匯出記錄…']
+            : s.kind === 'book' ? ['Reading the book…', 'Reading the book…'] : ['Importing…', '正在匯入…'];
     if (logs.go) logs.go.disabled = true;
+    if (bk.add) bk.add.disabled = true;
     // A screen reader hears the stage once, not the log's latest line on every poll: the line sits beside it, unread.
     let line = bar.msg.querySelector('.ed-step');
     if (bar.msg.dataset.stage !== what[0] || !line) {
@@ -139,6 +141,18 @@
     } else if (!r.ok && s.kind === 'logs') {
       say(bar.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
       if (logs.msg) say(logs.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
+    } else if (r.code === 'book') {
+      const t = `Added ${r.title}: ${plural(r.passages, 'passage', 'passages')} to bring into your coaching brief.`;
+      sayEn(bar.msg, t, 'ok');
+      sayEn(bk.msg, t, 'ok');
+      booksLoad();
+      booksChanged();
+    } else if (!r.ok && s.kind === 'book') {
+      const t = 'Not added: ' + (r.message || 'the book could not be read');
+      sayEn(bar.msg, t, 'bad');
+      sayEn(bk.msg, t, 'bad');
+      if (/details are below/.test(r.message || '')) showLog(s.lines, true);     // an unexpected failure: its details
+      booksLoad();
     } else if (r.code === 'shared') {
       const en = `Dashboard to share written: ${r.file} (${plural(r.n, 'match', 'matches')}). It holds those matches only, as match data.`;
       const zh = `已寫入要分享的儀表板：${r.file}（${r.n} 場比賽）。裡面只有這些比賽的比賽資料。`;
@@ -821,6 +835,19 @@
       });
       part('Targets', listOf(lines));
     }
+    // where its points are from in the player's own books (plans.sources): the passage numbers the brief gave, with
+    // where each is in its book, or the AI's own citations when it had the books itself
+    const cited = [];
+    for (const k of ['likely_causes', 'technique', 'drills']) {
+      for (const x of arr(f[k]).map(obj)) {
+        for (const c of (Array.isArray(x.sources) ? x.sources : [x.sources]).map(txt)) {
+          if (c && !cited.includes(c)) cited.push(c);
+        }
+      }
+    }
+    const refs = obj(rec.sources);
+    const from = rec.books === 'own' ? cited : cited.filter((c) => typeof refs[c] === 'string').map((c) => `${c}: ${refs[c]}`);
+    if (from.length) part('From your books', listOf(from.slice(0, 12)));
     return sec;
   };
   const planStop = (rec, again, label) => twoClick(label, again, () => stopPlan(rec.id));
@@ -899,6 +926,14 @@
     const at = ended(b.stamp), words = (b.words || 0).toLocaleString();
     brief.state.textContent = b.saved ? `Kept as ${b.name}, up to your match that ended ${at} (${words} words).`
       : `Up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
+    // how it brings in the player's own coaching books (books.py)
+    const shelf = obj(b.books), nb = typeof shelf.books === 'number' ? shelf.books : 0, np = shelf.passages || 0;
+    brief.books.textContent = shelf.mode === 'own'
+      ? 'Your books: it asks your AI to cite the books it already has' + (brief.remote ? '.' : ' (Settings › Your coaching books).')
+      : !nb ? (brief.remote ? '' : 'Add your own coaching books in Settings and it brings in passages from them for your AI to cite.')
+        : np ? `It holds ${plural(np, 'passage', 'passages')} from your ${nb === 1 ? 'book' : nb + ' books'} that fit your weak spots.`
+          : nb === 1 ? 'Your book had no passages on these weak spots.' : `None of your ${nb} books had passages on these weak spots.`;
+    brief.books.hidden = !brief.books.textContent;
     brief.text.textContent = b.text || '';
     if (brief.folder) brief.folder.hidden = !b.saved;
     brief.copy.disabled = brief.busy || brief.loading;
@@ -967,7 +1002,7 @@
         briefLoad();
       });
     }
-    const state = el('p', 'ed-brief-state'), row = el('div', 'ed-machine-row'), copy = el('button', 'ed-app-btn ed-app-main ed-bm-go'),
+    const state = el('p', 'ed-brief-state'), shelf = el('p', 'ed-brief-state ed-brief-books'), row = el('div', 'ed-machine-row'), copy = el('button', 'ed-app-btn ed-app-main ed-bm-go'),
       copyLabel = el('span'), msg = el('span', 'ed-app-msg'), read = el('details', 'ed-brief-read'),
       text = el('pre', 'ed-brief-text');
     state.id = 'ed-brief-state';
@@ -989,7 +1024,8 @@
     msg.setAttribute('role', 'status');
     text.tabIndex = 0;
     read.append(el('summary', '', 'Read it here'), text);
-    step1.append(pick, state, row, msg, read);
+    shelf.hidden = true;
+    step1.append(pick, state, shelf, row, msg, read);
 
     // step 2: the AI's answer pasted back
     const paste = el('textarea', 'ed-plan-paste'), prow = el('div', 'ed-machine-row'),
@@ -1014,7 +1050,7 @@
     step3.append(el('h4', 'ed-brief-h', 'Your plan'), plansBox);
     box.append(step1, step2, step3);
     host.append(box);
-    brief = {box, sizes, state, copy, copyLabel, folder, msg, read, text, length, v: null, busy: false, loading: false,
+    brief = {box, sizes, state, books: shelf, remote: !!s.remote, copy, copyLabel, folder, msg, read, text, length, v: null, busy: false, loading: false,
       asked: 0, plans: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false};
     planShow();
 
@@ -1119,6 +1155,167 @@
     });
     if (!s.busy) briefLoad();
   };
+
+  // Your coaching books (Settings, on the computer only; books.py): the books added, Add a book (read in by the app as
+  // a job), each one's title, author and language to correct, Remove, and how the brief brings them in. New text here
+  // is English only.
+  const bk = {box: $('ed-books'), add: $('ed-books-add'), input: $('ed-books-input'), none: $('ed-books-none'),
+    list: $('ed-books-list'), mode: $('ed-books-mode'), most: $('ed-books-most'), pdf: $('ed-books-pdf'), msg: $('ed-books-msg')};
+  let bkView = null, bkAsked = 0, bkEditing = '';
+  const FORMAT_NAME = {epub: 'EPUB', pdf: 'PDF', markdown: 'Markdown', text: 'text', md: 'Markdown', txt: 'text'};
+  const booksChanged = () => {
+    if (brief && !brief.busy) briefLoad();      // the brief's passages come from the books: ask for it again
+  };
+  const bookMeta = (b) => {
+    const parts = [];
+    if (txt(b.author)) parts.push(txt(b.author));
+    parts.push(FORMAT_NAME[txt(b.format).toLowerCase()] || txt(b.format).toUpperCase());
+    if (txt(b.language)) parts.push(txt(b.language));
+    if (typeof b.pages === 'number' && b.pages > 0) parts.push(plural(b.pages, 'page', 'pages'));
+    if (typeof b.passages === 'number') parts.push(plural(b.passages, 'passage', 'passages'));
+    return parts.join(' · ');
+  };
+  const bookRow = (b) => {
+    const li = el('li', 'ed-book'), name = el('span', 'ed-book-name'), btns = el('span', 'ed-book-btns'),
+      edit = el('button', 'ed-app-link', 'Edit'), form = el('form', 'ed-book-edit');
+    const id = txt(b.id), title = txt(b.title) || 'Untitled book';
+    // Remove asks once more on the button itself: a second click within a few seconds takes the book out
+    const remove = twoClick('Remove', 'Click again to remove it', async (btn) => {
+      btn.disabled = true;
+      try {
+        const v = await A.api('POST', '/api/books', {action: 'remove', id});
+        if (bkEditing === id) bkEditing = '';
+        booksShow(v);
+        sayEn(bk.msg, `Removed ${title}, with the passages cut from it.`, 'ok');
+        booksChanged();
+        bk.add.focus();
+      } catch (err) {
+        btn.disabled = false;
+        sayEn(bk.msg, err.message, 'bad');
+      }
+    });
+    name.append(el('b', '', title), el('span', 'ed-book-meta', bookMeta(b)));
+    edit.type = 'button';
+    edit.setAttribute('aria-label', 'Edit ' + title);
+    remove.setAttribute('aria-label', 'Remove ' + title);
+    edit.setAttribute('aria-expanded', 'false');
+    btns.append(edit, remove);
+    // the title, author and language: how the brief names the book, and whether English questions are widened into it
+    const field = (label, value, size, hint) => {
+      const f = el('label', 'ed-app-field'), input = el('input');
+      input.type = 'text';
+      input.value = value;
+      input.size = size;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      f.append(el('span', '', label), input);
+      if (hint) f.append(el('small', '', hint));
+      return [f, input];
+    };
+    const [fT, iT] = field('Title', title, 30), [fA, iA] = field('Author', txt(b.author), 20),
+      [fL, iL] = field('Language', txt(b.language), 4, 'A code: en, es, de…');
+    const save = el('button', 'ed-app-btn ed-app-main', 'Save'), cancel = el('button', 'ed-app-link', 'Cancel'),
+      acts = el('span', 'ed-app-actions');
+    save.type = 'submit';
+    cancel.type = 'button';
+    acts.append(save, cancel);
+    form.append(fT, fA, fL, acts);
+    form.hidden = bkEditing !== id;
+    edit.setAttribute('aria-expanded', String(!form.hidden));
+    const shut = () => {
+      bkEditing = '';
+      form.hidden = true;
+      edit.setAttribute('aria-expanded', 'false');
+    };
+    edit.addEventListener('click', () => {
+      if (!form.hidden) return shut();
+      bkEditing = id;
+      form.hidden = false;
+      edit.setAttribute('aria-expanded', 'true');
+      iT.focus();
+    });
+    cancel.addEventListener('click', () => {
+      shut();
+      edit.focus();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try {
+        const v = await A.api('POST', '/api/books', {action: 'edit', id, title: iT.value, author: iA.value, lang: iL.value});
+        bkEditing = '';
+        booksShow(v);
+        sayEn(bk.msg, `Saved: ${iT.value.trim() || title}.`, 'ok');
+        booksChanged();
+      } catch (err) {
+        save.disabled = false;
+        sayEn(bk.msg, err.message, 'bad');
+      }
+    });
+    li.append(name, btns, form);
+    return li;
+  };
+  const booksShow = (v) => {
+    bkView = v;
+    const list = arr(v.books).map(obj);
+    bk.none.hidden = !!list.length;
+    bk.list.hidden = !list.length;
+    bk.list.replaceChildren(...list.map(bookRow));
+    for (const r of bk.mode.querySelectorAll('input')) r.checked = r.value === v.mode;
+    bk.most.textContent = String(v.most_mb || 200);
+    bk.pdf.hidden = !!v.pdf;
+    bk.input.accept = (arr(v.formats).length ? arr(v.formats) : ['.epub', '.pdf', '.md', '.markdown', '.txt'])
+      .filter((f) => v.pdf || f !== '.pdf').join(',');
+    bk.add.disabled = !!(last && last.busy);
+  };
+  const booksLoad = async () => {
+    if (!bk.box || bk.box.hidden) return;
+    const ask = ++bkAsked;
+    try {
+      const v = await A.api('GET', '/api/books');
+      if (ask === bkAsked) booksShow(v);
+    } catch (err) {
+      if (ask === bkAsked) sayEn(bk.msg, err.message, 'bad');
+    }
+  };
+  if (bk.box) {
+    bk.add.addEventListener('click', () => bk.input.click());
+    bk.input.addEventListener('change', async () => {
+      const file = bk.input.files[0];
+      bk.input.value = '';
+      if (!file) return;
+      const most = (bkView && bkView.most_mb) || 200;
+      if (file.size > most * 1048576) return sayEn(bk.msg, `That file is larger than ${most} MB, too large for a book.`, 'bad');
+      bk.add.disabled = true;
+      sayEn(bk.msg, `Copying ${file.name}…`);
+      mine = true;
+      try {
+        const st = await A.api('POST', '/api/books/add?name=' + encodeURIComponent(file.name), undefined, file);
+        if (st.httpStatus === 409) {
+          mine = false;
+          sayEn(bk.msg, 'Something else is running. Try again when it is done.', 'bad');
+        }
+        render(st);
+      } catch (err) {
+        mine = false;
+        bk.add.disabled = false;
+        sayEn(bk.msg, 'Not added: ' + err.message, 'bad');
+      }
+      poll();
+    });
+    bk.mode.addEventListener('change', async (e) => {
+      const m = e.target.value;
+      try {
+        booksShow(await A.api('POST', '/api/books', {action: 'mode', mode: m}));
+        sayEn(bk.msg, m === 'own' ? 'Saved: the brief asks your AI to cite the books it already has.'
+          : 'Saved: the brief holds passages from your books.', 'ok');
+        booksChanged();
+      } catch (err) {
+        sayEn(bk.msg, err.message, 'bad');
+        if (bkView) booksShow(bkView);
+      }
+    });
+  }
 
   // The trainer (app.py /api/live, trainer.py). On, the app watches the Quest's log; after each game against the AI it
   // has one tip, and one for the whole match when it is over. This page shows each in a card at the bottom and reads
@@ -1475,6 +1672,12 @@
     data.box.hidden = !!s.remote || !s.logs;
     if (data.restore) data.restore.parentNode.hidden = !!s.remote || !!s.logs;
     data.csv.hidden = data.json.hidden = !s.built;
+    if (bk.box) {
+      const was = bk.box.hidden;
+      bk.box.hidden = !!s.remote || !s.built;      // the books feed the coaching brief, which needs a dashboard
+      bk.add.disabled = !!s.busy;
+      if (was && !bk.box.hidden && !bar.set.hidden) booksLoad();
+    }
     showReport(s.report);
     if (guide.quest && s.quest && !guide.quest.value && document.activeElement !== guide.quest) guide.quest.value = s.quest;
     // on the phone the bar leaves out what only makes sense at the computer: its folders, shortcuts and the phone link
@@ -1626,6 +1829,7 @@
     bar.set.hidden = false;
     bar.setBtn.setAttribute('aria-expanded', 'true');
     loadPhone();
+    booksLoad();
     if (focusQuest) bar.quest.focus();
   };
   bar.setBtn.addEventListener('click', () => {
@@ -1636,7 +1840,10 @@
     bar.setMsg.textContent = '';
     bar.phoneMsg.textContent = '';
     bar.phoneMsg.className = 'ed-app-msg';
-    if (open) loadPhone();
+    if (open) {
+      loadPhone();
+      booksLoad();
+    }
   });
   bar.set.addEventListener('submit', async (e) => {
     e.preventDefault();
