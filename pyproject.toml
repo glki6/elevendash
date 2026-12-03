@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elevendash"
-version = "1.2.1"
+version = "1.3.0"
 description = "Match analysis and a shareable dashboard from Eleven Table Tennis (Quest) game logs"
 readme = "README.md"
 license = "MIT"
