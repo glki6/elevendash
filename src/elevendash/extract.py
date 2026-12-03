@@ -171,7 +171,7 @@ def extract_log(path, text=None):
         ev.append(e)
 
     if text is None:
-        from .logstore import open_text      # kept compressed (ALL-….log.gz) or plain
+        from .logstore import open_text      # kept compressed (ALL-….log.xz or .gz) or plain
         with open_text(path) as f:
             lines = f.readlines()
     else:
@@ -238,7 +238,7 @@ def extract_log(path, text=None):
         elif 'Setting StrictServingRules from' in line:
             strict = line.strip().endswith('True')
         elif '[matchRunning] from [False] to [True]' in line:
-            m = {'log': re.sub(r'\.gz\Z', '', path.replace('\\', '/').split('/')[-1]), 'date': date, 'start': clock, 'ai': ai,
+            m = {'log': re.sub(r'\.(xz|gz)\Z', '', path.replace('\\', '/').split('/')[-1]), 'date': date, 'start': clock, 'ai': ai,
                  'difficulty': diff if ai else None, 'strict': strict, 'you': user_side, 'hand': hand, 'games': [],
                  't0': ms / 1000 if ms is not None else None}
             if not ai:

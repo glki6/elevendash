@@ -169,6 +169,8 @@ class Build(unittest.TestCase):
         self.assertEqual(main['level'], 100)                    # the level of the latest sessions
         self.assertTrue(0.3 < main['shotSecs'] < 1.5)
         for name in os.listdir(os.path.join(self.ws, 'build')):
+            if not name.endswith('.json'):              # parsed.sqlite: what each log reads as, not a dataset
+                continue
             with open(os.path.join(self.ws, 'build', name), encoding='utf-8') as f:
                 for row in json.load(f)['rows']:          # flat rows only: hosts may turn nested values into text
                     self.assertFalse([k for k, v in row.items() if isinstance(v, (list, dict))], name)

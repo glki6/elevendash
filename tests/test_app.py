@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 
@@ -53,9 +55,10 @@ class AppServer(unittest.TestCase):
             return r.status, data.decode('utf-8')
 
     def wait(self):
+        """Until the job is done and the logs it copied in are compressed (that runs after it, in the background)."""
         for _ in range(600):
             code, s = self.call('GET', '/api/status')
-            if not s['busy']:
+            if not s['busy'] and not s['packing']:
                 return s
             time.sleep(0.5)
         self.fail('the job did not finish')
@@ -328,6 +331,99 @@ class AppServer(unittest.TestCase):
         self.assertIn('None of the matches you picked', r['message'])
         self.assertNotIn('--help', r['message'])
 
+    def test_9e_export_logs(self):
+        code, v = self.call('GET', '/api/logs')
+        self.assertEqual(code, 200)
+        rows = v['logs']
+        self.assertEqual(sorted(r['name'] for r in rows), sorted(logstore.names(self.ws.logs)))
+        self.assertEqual([r['when'] for r in rows], sorted((r['when'] for r in rows), reverse=True))   # newest first
+        self.assertTrue(all(r['bytes'] > 0 for r in rows))
+        self.assertEqual(self.call('POST', '/api/logs', {'keep': 'some'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/logs', {'keep': 'game', 'logs': []})[0], 400)
+        self.assertEqual(self.call('POST', '/api/logs', {'keep': 'game', 'logs': ['../notes.json']})[0], 400)
+        pick = [rows[0]['name'], rows[-1]['name']]
+        self.assertEqual(self.call('POST', '/api/logs', {'keep': 'dashboard', 'logs': pick, 'lang': 'en'})[0], 202)
+        s = self.wait()
+        r = s['result']
+        self.assertEqual((r['ok'], r['code'], r['keep'], r['n']['logs'], r['changed']), (True, 'logs', 'dashboard', 2, False), s['lines'])
+        self.assertEqual(os.path.dirname(r['file']), os.path.join(self.ws.root, 'export', 'logs'))
+        with zipfile.ZipFile(r['file']) as z:
+            self.assertEqual(sorted(z.namelist()), sorted(pick + ['README.txt']))
+        self.assertEqual(self.call('POST', '/api/logs', {})[0], 202)            # all logs, game lines
+        r = self.wait()['result']
+        self.assertEqual((r['code'], r['keep'], r['n']['logs']), ('logs', 'game', len(rows)))
+
+    def test_9f_logs_compressed_after_the_dashboard(self):
+        """An import reads the logs it copies in plain; they are compressed after, in the background. Anything that
+        needs the logs stops that first, and it goes on afterwards."""
+        s = self.wait()
+        self.assertFalse(s['packing'])
+        self.assertFalse(logstore.to_pack(self.ws.logs))           # the imports so far were all compressed after
+        # an import copies the logs in plain, builds, and only then starts compressing them
+        order = []
+        real_build, real_pack = app.cli.do_build, logstore.compress_all
+
+        def build(ws, *a, **k):
+            order.append(('build', logstore.to_pack(ws.logs)))
+            return real_build(ws, *a, **k)
+
+        def pack(logs_dir, say=None, stop=None):
+            order.append(('pack', os.path.isfile(self.app.site_file())))
+            return real_pack(logs_dir, say, stop)
+        name = self.names[1]
+        stored = logstore.path(self.ws.logs, name)
+        os.remove(stored)                                           # so this log comes in again, as new
+        self.assertEqual(self.upload(name)[0], 200)
+        with mock.patch.object(app.cli, 'do_build', build), mock.patch.object(logstore, 'compress_all', pack):
+            self.assertEqual(self.call('POST', '/api/import', {'source': 'files'})[0], 202)
+            s = self.wait()
+        self.assertTrue(s['result']['ok'], s['lines'])
+        self.assertEqual(order, [('build', True), ('pack', True)])  # read plain, then compressed once the page is built
+        self.assertFalse(logstore.to_pack(self.ws.logs))
+        self.assertEqual(logstore.path(self.ws.logs, name), stored)
+
+        # a long compression is stopped by a job that needs the logs, and goes on after it
+        with logstore.open_bytes(stored) as f:
+            data = f.read()
+        os.remove(stored)
+        with open(os.path.join(self.ws.logs, name), 'wb') as f:
+            f.write(data)                                           # left plain, as an import leaves it
+        calls = []
+
+        def slow(logs_dir, say=None, stop=None):
+            if calls:
+                return real_pack(logs_dir, say, stop)
+            calls.append('start')
+            for _ in range(600):                                    # runs until it is stopped (30 s at most)
+                if stop and stop():
+                    calls.append('stopped')
+                    return {}
+                time.sleep(0.05)
+            calls.append('never stopped')
+            return {}
+        with mock.patch.object(logstore, 'compress_all', slow):
+            self.app.pack_soon()
+            self.assertTrue(self.call('GET', '/api/status')[1]['packing'])
+            self.assertEqual(self.call('POST', '/api/import', {'source': 'rebuild'})[0], 202)
+            s = self.wait()
+        self.assertTrue(s['result']['ok'], s['lines'])
+        self.assertEqual(calls, ['start', 'stopped'])
+        self.assertFalse(logstore.to_pack(self.ws.logs))           # compressed after the rebuild
+        with logstore.open_bytes(stored) as f:
+            self.assertEqual(f.read(), data)
+        # a backup waits for it the same way, and nothing is packed while one holds the logs
+        with open(os.path.join(self.ws.logs, name), 'wb') as f:
+            f.write(data + b'more\n')                               # the log grew: a longer plain copy
+        with self.app.logs_held():
+            self.app.pack_soon()                                    # cannot start: the logs are held
+            self.assertFalse(self.call('GET', '/api/status')[1]['packing'])
+            self.assertTrue(logstore.to_pack(self.ws.logs))
+        self.app.pack_soon()
+        self.wait()
+        self.assertFalse(logstore.to_pack(self.ws.logs))
+        with logstore.open_bytes(logstore.path(self.ws.logs, name)) as f:
+            self.assertEqual(f.read(), data + b'more\n')
+
 
 class NoMatches(unittest.TestCase):
     """Logs that hold no finished match yet: the welcome screen stays, and says why, instead of an empty dashboard."""
@@ -480,8 +576,9 @@ class Phone(unittest.TestCase):
         self.assertTrue(s['remote'])
         self.assertNotIn('home', s)                         # where the data lives stays on the computer
         for path in ('/api/phone', '/api/folder', '/api/shortcut', '/api/quit', '/api/backup', '/api/restore', '/api/export', '/api/share',
-                     '/api/diagnose', '/api/machine'):
+                     '/api/diagnose', '/api/machine', '/api/logs'):
             self.assertEqual(self.call('POST', path, cookie=key)[0], 403, path)
+        self.assertEqual(self.call('GET', '/api/logs', cookie=key)[0], 403)        # the logs stay on the computer
         self.assertEqual(self.call('GET', '/api/phone', cookie=key)[0], 403)
         self.assertEqual(self.call('GET', '/api/machine', cookie=key)[0], 403)     # writing to the Quest: the computer only
         # the trainer is the phone's too (it shows and reads out tips); without a Quest address it does not start

@@ -11,7 +11,8 @@ Restoring takes only the names a backup may hold, each to its own place, so a fi
 write anywhere else. It goes into a workspace that holds no game logs yet.
 
 The workspace keeps its logs compressed (logstore); in a backup each log is the plain ALL-….log, as the game wrote it
-(the zip compresses it as much), so a backup reads the same in any version. Restoring compresses them again.
+(the zip compresses it as much), so a backup reads the same in any version. Restoring compresses them again (the
+app and `elevendash restore` after the dashboard is built: restore(pack=False), then logstore.compress_all).
 """
 import datetime
 import json
@@ -67,16 +68,17 @@ def make(ws, out=None):
     return out, {'logs': len(names), 'bytes': os.path.getsize(out)}
 
 
-def restore(path, root, say=print):
+def restore(path, root, say=print, pack=True):
     """Unpack a backup into the workspace at root (made if it is not there), which must hold no game logs yet.
+    pack: compress the logs now; without it they are left plain, to be compressed after the build.
     Returns {'logs': how many, 'notes': whether notes came with it}."""
     try:
-        return _restore(path, root, say)
+        return _restore(path, root, say, pack)
     except zipfile.BadZipFile:
         raise ValueError('that backup is damaged and could not be read')
 
 
-def _restore(path, root, say):
+def _restore(path, root, say, pack=True):
     if not zipfile.is_zipfile(path):
         raise ValueError('that is not an elevendash backup (not a zip file)')
     with zipfile.ZipFile(path) as z:
@@ -110,6 +112,7 @@ def _restore(path, root, say):
             os.replace(dest + '.part', dest)
         if settings:
             ws.set(**settings)
-    logstore.compress_all(ws.logs)
+    if pack:
+        logstore.compress_all(ws.logs)
     say(f'  Restored {len(logs)} log file(s) into {ws.root}' + (f', made by elevendash {mark["version"]}' if mark.get('version') else ''))
     return {'logs': len(logs), 'notes': 'notes.json' in take}

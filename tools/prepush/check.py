@@ -27,6 +27,7 @@ import base64
 import glob
 import io
 import json
+import lzma
 import os
 import re
 import subprocess
@@ -110,9 +111,9 @@ def private():
                 for v in redact._values(m.group(2)):
                     if redact._worth(v) and (len(v) >= 5 or (short_ok and len(v) >= 3)):
                         values.add(v)
-            for m in redact.PAIR.finditer(text):
-                if len(m.group(2)) >= 5 and redact._worth(m.group(2)):
-                    values.add(m.group(2))
+            for m in redact._pairs(text):
+                if len(m.group('value')) >= 5 and redact._worth(m.group('value')):
+                    values.add(m.group('value'))
     counts['log values'] = len(values)
 
     config = set()
@@ -265,6 +266,14 @@ def texts(data, path, depth=0):
         if inner is not None:
             yield from texts(inner, path + ' (unpacked)', depth + 1)
             return
+    if data[:6] == b'\xfd7zXZ\x00' and depth < 2:      # xz, as the workspace keeps its logs since 1.3
+        try:
+            inner = lzma.LZMADecompressor().decompress(data, 256 << 20)
+        except lzma.LZMAError:
+            inner = None
+        if inner is not None:
+            yield from texts(inner, path + ' (unpacked)', depth + 1)
+            return
     text = data.decode('utf-8', errors='replace')
     meta = picture_text(data)
     if meta is not None:
@@ -295,8 +304,11 @@ def look(data, path, pats):
         found.append(f'{shaped} secret-shaped value(s) (a token or key)')
     if loglike:
         found.append('lines that look like a game log')
-    if path.lower().endswith(('.log', '.log.gz', '.log.gz.part')) or path.startswith('logs/') or '/logs/' in path:
+    if path.lower().endswith(('.log', '.log.gz', '.log.gz.part', '.log.xz', '.log.xz.part')) or path.startswith('logs/') \
+            or '/logs/' in path:
         found.append('a log file')
+    if path.lower().endswith(('.sqlite', '.sqlite-journal')):
+        found.append('an SQLite file (parsed.sqlite holds your matches)')
     return found
 
 

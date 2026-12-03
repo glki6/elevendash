@@ -90,7 +90,28 @@
         <button type="button" class="ed-app-link" id="ed-backup"><span data-l="en">Back up everything…</span><span data-l="zh" lang="zh-Hant">備份全部資料…</span></button>
         <button type="button" class="ed-app-link" id="ed-export-csv"><span data-l="en">Export as CSV</span><span data-l="zh" lang="zh-Hant">匯出為 CSV</span></button>
         <button type="button" class="ed-app-link" id="ed-export-json"><span data-l="en">Export as JSON</span><span data-l="zh" lang="zh-Hant">匯出為 JSON</span></button>
+        <button type="button" class="ed-app-link" id="ed-logs-btn" aria-expanded="false" aria-controls="ed-logs"><span data-l="en">Export logs…</span><span data-l="zh" lang="zh-Hant">匯出記錄…</span></button>
         <button type="button" class="ed-app-link" id="ed-diagnose"><span data-l="en">Report for a bug…</span><span data-l="zh" lang="zh-Hant">問題回報用的報告…</span></button>
+      </div>
+      <div class="ed-logs" id="ed-logs" hidden>
+        <fieldset class="ed-brief-len">
+          <legend><span data-l="en">What the logs keep</span><span data-l="zh" lang="zh-Hant">記錄保留的內容</span></legend>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="game" checked><span class="ed-brief-opt-text"><b><span data-l="en">Game lines</span><span data-l="zh" lang="zh-Hant">比賽的行</span></b><small><span data-l="en">Every line about play: the ball and its hits, the serve and the score, the AI, tracking, the ball machine. For analysis in other tools.</span><span data-l="zh" lang="zh-Hant">所有跟比賽有關的行：球與擊球、發球與比分、AI、追蹤、發球機。給其他分析工具用。</span></small></span></label>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="dashboard"><span class="ed-brief-opt-text"><b><span data-l="en">Dashboard data only</span><span data-l="zh" lang="zh-Hant">只有儀表板資料</span></b><small><span data-l="en">Only what Eleven Dashboard reads. For someone to import into their Eleven Dashboard.</span><span data-l="zh" lang="zh-Hant">只有 Eleven Dashboard 會讀的內容。給別人匯入他們的 Eleven Dashboard。</span></small></span></label>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="full"><span class="ed-brief-opt-text"><b><span data-l="en">Everything</span><span data-l="zh" lang="zh-Hant">全部</span></b><small><span data-l="en">Every line, for a problem in lines the dashboard does not read. Read it before you send it.</span><span data-l="zh" lang="zh-Hant">每一行都保留，用於儀表板沒讀的那些行出問題時。傳送前請先看一遍。</span></small></span></label>
+        </fieldset>
+        <fieldset class="ed-logs-which">
+          <legend><span data-l="en">Which logs</span><span data-l="zh" lang="zh-Hant">哪些記錄</span></legend>
+          <label class="ed-app-check"><input type="radio" name="ed-logs-which" value="all" checked> <span id="ed-logs-all"><span data-l="en">All logs</span><span data-l="zh" lang="zh-Hant">全部記錄</span></span></label>
+          <label class="ed-app-check"><input type="radio" name="ed-logs-which" value="pick"> <span><span data-l="en">Choose logs</span><span data-l="zh" lang="zh-Hant">選擇記錄</span></span></label>
+          <div class="ed-logs-list" id="ed-logs-list" hidden></div>
+        </fieldset>
+        <div class="ed-logs-go">
+          <button type="button" class="ed-app-btn ed-app-main" id="ed-logs-go"><span data-l="en">Export</span><span data-l="zh" lang="zh-Hant">匯出</span></button>
+          <button type="button" class="ed-app-link" id="ed-logs-cancel"><span data-l="en">Cancel</span><span data-l="zh" lang="zh-Hant">取消</span></button>
+        </div>
+        <small><span data-l="en">Each way, your account tokens and the names and ids of players, places and network addresses are taken out. The zip goes in export\logs, with a note on what it keeps.</span><span data-l="zh" lang="zh-Hant">不論哪一種，你的帳號權杖，以及玩家的名稱與編號、地點和網路位址都會拿掉。壓縮檔放在 export\logs，附有說明保留了哪些內容。</span></small>
+        <span class="ed-app-msg" id="ed-logs-msg" role="status"></span>
       </div>
       <small><span data-l="en">A backup is one file with your game logs, notes and settings, to move to another computer: on the new one, the welcome screen restores it. The logs hold your Eleven and Meta account tokens, so keep the file on your own drives and never send or post it. An export is matches, points and shots as tables for other tools: match data only, with no log lines, tokens or account details. The coaching brief is now in Coaching, under the training plan. The report for a bug holds versions, counts and the problems found in reading your logs, with nothing private: paste it into a bug report.</span><span data-l="zh" lang="zh-Hant">備份是一個檔案，裡面有你的遊戲記錄、筆記和設定，用來搬到另一部電腦：在新電腦上，歡迎畫面可以把它還原。記錄含有你的 Eleven 與 Meta 帳號權杖，所以這個檔案只能放在自己的磁碟上，切勿傳送或張貼。匯出是把比賽、每一分和每一板寫成表格，給其他工具使用：只有比賽資料，沒有記錄原文、權杖或帳號資料。訓練簡報現在在「指導」區，訓練計劃下方。問題回報用的報告只有版本、數量和讀取記錄時發現的問題，沒有任何私人資料：把它貼到問題回報裡即可。</span></small>
       <span class="ed-app-msg" id="ed-mine-msg" role="status"></span>

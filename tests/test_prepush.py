@@ -62,6 +62,16 @@ class PrepushTest(unittest.TestCase):
     def test_short_value_in_a_text_file_is_still_a_hit(self):
         self.assertEqual(check.look(b'hello Ann, bye', 'notes.md', pats('Ann')), ['1 private value(s)'])
 
+    def test_compressed_logs_and_the_parse_cache_are_caught(self):
+        import gzip
+        import lzma
+        text = b'hello Ann, bye'
+        for data in (gzip.compress(text), lzma.compress(text)):         # unpacked and read, as 1.2 and 1.3 keep logs
+            self.assertEqual(check.look(data, 'notes.bin', pats('Ann')), ['1 private value(s)'])
+        for name in ('ALL-01.05.2026.6.30.00.PM.log.xz', 'x.log.xz.part', 'x.log.gz'):
+            self.assertIn('a log file', check.look(b'', name, []))
+        self.assertEqual(check.look(b'', 'build/parsed.sqlite', []), ['an SQLite file (parsed.sqlite holds your matches)'])
+
     def test_secret_shapes_are_still_found_in_a_picture(self):
         token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJlMTIz'
         data = png(chunk(b'IDAT', b' ' + token.encode() + b' '))
