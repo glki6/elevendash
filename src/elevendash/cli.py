@@ -373,6 +373,48 @@ def do_export_logs(ws, keep='game', names=None, out=None, say=print, lang=None):
     return path, n
 
 
+def do_books(ws, a):
+    """elevendash books [list | add FILE | remove ID | edit ID | mode passages|own | search QUERY]."""
+    from . import books
+    cmd = a.books_cmd or 'list'
+    if cmd == 'add':
+        info = books.add(ws.root, a.file, title=a.title, author=a.author, lang=a.lang, say=print)
+        print(f"Added as {info['id']}. Briefs now take passages from it for the measures worth practising; the book "
+              'stays on this computer (never in backups, exports or the repository).')
+        return 0
+    if cmd == 'remove':
+        books.remove(ws.root, a.id)
+        print(f'Removed {a.id}.')
+        return 0
+    if cmd == 'edit':
+        info = books.edit(ws.root, a.id, title=a.title, author=a.author, lang=a.lang)
+        print(f"{info['id']}: {info.get('title')}" + (f", {info['author']}" if info.get('author') else '') + f" ({info.get('language')})")
+        return 0
+    if cmd == 'mode':
+        ws.set(**{books.SETTING: a.mode})
+        print('Briefs now carry passages from your books.' if a.mode == 'passages' else
+              'Briefs now carry no passages: they ask your AI to name the book and page it uses from the books it has.')
+        return 0
+    if cmd == 'search':
+        got = books.search(ws.root, a.query, max(1, min(a.n, 20)))
+        if not got:
+            print('No passage answers that.' if books.listing(ws.root) else 'No books yet: elevendash books add FILE.')
+        for p in got:
+            ws_ = p['text'].split()
+            print(f"- {books.ref(p)}\n  {' '.join(ws_[:40])}{' …' if len(ws_) > 40 else ''}")
+        return 0
+    have = books.listing(ws.root)
+    m = books.mode(ws.root)
+    print(f"Mode: {m} ({'passages from these books go in the brief' if m == 'passages' else 'your AI has your books; no passages'})"
+          + ('' if books.pdf_ok() else '. PDF books need pypdf (pip install pypdf).'))
+    if not have:
+        print('No books yet: elevendash books add FILE (EPUB, PDF, Markdown or text).')
+    for b in have:
+        print(f"  {b['id']}  {b.get('title')}" + (f", {b['author']}" if b.get('author') else '')
+              + f"  ({b.get('format')}, {b.get('language')}, {b.get('passages'):,} passages, {b.get('words'):,} words)")
+    return 0
+
+
 def main(argv=None):
     try:
         sys.stdout.reconfigure(encoding='utf-8')
@@ -418,6 +460,27 @@ def main(argv=None):
                    help='short (for a small model), standard (the default) or detailed (for a large model)')
     p.add_argument('--out', help='the file to write (default: export/coaching, named after your newest match and the '
                                  'length, kept so that elevendash plan can check the answer; - prints it)')
+    p = sub.add_parser('books', help='your own coaching books, for passages in the coaching brief (they stay on this computer)')
+    bs = p.add_subparsers(dest='books_cmd')
+    bs.add_parser('list', help='the books added (the default)')
+    q = bs.add_parser('add', help='add a book: EPUB, PDF (needs pypdf), Markdown or text')
+    q.add_argument('file')
+    q.add_argument('--title')
+    q.add_argument('--author')
+    q.add_argument('--lang', help='its language, as a code such as en or es (default: from the book)')
+    q = bs.add_parser('remove', help='take a book out (by its id, as the list shows)')
+    q.add_argument('id')
+    q = bs.add_parser('edit', help="change a book's title, author or language")
+    q.add_argument('id')
+    q.add_argument('--title')
+    q.add_argument('--author')
+    q.add_argument('--lang')
+    q = bs.add_parser('mode', help='passages: the brief carries passages from your books (the default); own: your AI '
+                                   'already has your books, and the brief asks it to name book and page')
+    q.add_argument('mode', choices=('passages', 'own'))
+    q = bs.add_parser('search', help='what your books say on a question (the passages a brief would choose from)')
+    q.add_argument('query')
+    q.add_argument('-n', type=int, default=5, help='how many passages (default 5)')
     p = sub.add_parser('share', help='write a dashboard of some matches only, to send to a coach')
     p.add_argument('--last', type=int, metavar='N', help='the last N sessions')
     p.add_argument('--from', dest='since', metavar='DATE', help='matches from this day on (YYYY-MM-DD)')
@@ -547,6 +610,11 @@ def main(argv=None):
                 return 0
             got = coach.latest(ws.root, ws.build, keep=True, length=a.length)
             print(f'Coaching brief, {a.length}, up to the match that ended {got["stamp"]}: {got["file"]} ({got["words"]:,} words).')
+            bk = got['books']
+            if bk['mode'] == 'own':
+                print('It asks your AI to name the book and page from the books it has (elevendash books mode).')
+            elif bk['passages']:
+                print(f"It holds {bk['passages']} passages from your {bk['books']} book(s): pasting it gives them to your AI.")
             print('Paste all of it into your own AI chat, then give its answer to elevendash plan (or paste it into the app,')
             print('under Coaching). Match data only: no log lines, tokens or account details.')
             return 0
@@ -581,6 +649,8 @@ def main(argv=None):
                 print(got['fix'])
                 return 1
             return 0
+        if a.cmd == 'books':
+            return do_books(ws, a)
         if a.cmd == 'share':
             if not (a.last or a.since or a.until or a.match):
                 print('elevendash share: say which matches: --last N (sessions), --from DATE [--to DATE], or --match KEY', file=sys.stderr)

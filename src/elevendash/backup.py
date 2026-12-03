@@ -26,7 +26,8 @@ from .logstore import LOG_NAME
 
 MARK = 'elevendash-backup.json'                 # says what the file is
 FILES = ('notes.json', 'videos.json', 'plans.json')     # kept as they are (plans.json: the coaching plans kept)
-SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos')      # of elevendash.json; the rest belongs to one computer
+SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos', 'books_mode')    # of elevendash.json; the rest belongs to one computer
+# Your coaching books (books/) are never in a backup: they stay on the computer they were added on.
 MAX_FILE = 1 << 30                              # the largest log taken out of a backup
 MAX_TOTAL = 16 << 30
 

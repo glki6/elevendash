@@ -27,6 +27,8 @@ Homepage = "https://github.com/glki6/elevendash"
 Issues = "https://github.com/glki6/elevendash/issues"
 
 [project.optional-dependencies]
+# Reading coaching books added as PDF (elevendash books; EPUB, Markdown and text need nothing). The Windows app has it.
+books = ["pypdf>=7"]
 # Uploading session recordings and highlight reels to YouTube (youtube/), also needs ffmpeg on PATH
 youtube = [
     "google-api-python-client>=2.100",

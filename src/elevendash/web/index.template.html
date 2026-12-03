@@ -4171,6 +4171,13 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       grid.appendChild(aiSection(ER.tr('Targets'), ul, ...by.map((x) => ER.el('p', 'er-muted', x))));
     }
     if (grid.childNodes.length) box.appendChild(grid);
+    // where its points are from in the player's own coaching books (plans.sources), shut until asked for
+    const from = listOf(ai.books).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (from.length) {
+      const ul = ER.el('ul', 'er-pailist');
+      from.forEach((x) => ul.appendChild(ER.el('li', null, x)));
+      box.appendChild(ER.more(ER.tr('From your books'), ul));
+    }
     return box.childNodes.length ? box : null;
   };
 

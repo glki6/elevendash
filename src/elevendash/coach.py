@@ -1,9 +1,11 @@
 """The coaching brief: everything the player's own AI needs to write them a coaching plan, in one paste.
 
 A brief holds the coaching rules (plans.RULES), the measured facts (facts.py: the ball as the game logs it, every
-fact with an id), what happened since the earlier plans the player kept (plans.history), and the answer format: one
-JSON object the player pastes back into the dashboard, which checks it against these facts (plans.check). Written
-from the built data, never from the logs: match data only (no log lines, tokens, account details or names). English.
+fact with an id), what happened since the earlier plans the player kept (plans.history), passages from the player's
+own coaching books for the measures worth practising (books.py; or, when their AI has the books itself, a request to
+cite them by title and page), and the answer format: one JSON object the player pastes back into the dashboard, which
+checks it against these facts (plans.check). Written from the built data, never from the logs: match data only (no
+log lines, tokens, account details or names). English.
 
 Three lengths, picked before it is made (facts.LENGTHS):
 - short: breakdowns and ball machine presets only for the measures worth practising, five sessions. For a small model.
@@ -12,16 +14,17 @@ Three lengths, picked before it is made (facts.LENGTHS):
   of ball missed most. For a large model.
 
 Copying a brief keeps it: latest(keep=True) writes export/coaching/brief-<date>-<time>-<length>.md, named after the
-end of the newest match in the data, and beside it the same name with .json: the facts it gave, so an answer naming
-that brief is checked against what its AI read (kept). A brief made again for the same data and length replaces the
-file (a plan kept since then changes its earlier-plans part).
+end of the newest match in the data, and beside it the same name with .json: the facts it gave and the passage ids
+(with where each passage is from, not its text), so an answer naming that brief is checked against what its AI read
+(kept). A brief made again for the same data and length replaces the file (a plan kept since then changes its
+earlier-plans part, and a book added or taken out its passages).
 """
 import json
 import os
 import re
 from datetime import datetime, timedelta
 
-from . import __version__, facts, plans
+from . import __version__, books, facts, plans
 
 LENGTHS = tuple(facts.LENGTHS)
 LENGTH = 'standard'     # the one picked unless the player picks another
@@ -67,7 +70,7 @@ def _check(length):
 
 
 def _signature(build, root):
-    """What a brief is made from: the built data and the plans kept, by their files' times and sizes."""
+    """What a brief is made from: the built data and the plans kept, by their files' times and sizes, and the books."""
     out = []
     for p in (os.path.join(build, 'plan.json'), os.path.join(build, 'matches.json'), os.path.join(root, plans.FILE) if root else ''):
         try:
@@ -75,12 +78,17 @@ def _signature(build, root):
             out.append((st.st_mtime_ns, st.st_size))
         except OSError:
             out.append(None)
+    out.append(books.signature(root) if root else None)
     return tuple(out)
 
 
+NO_BOOKS = {'text': books.NONE, 'mode': 'passages', 'books': 0, 'sources': [], 'passages': []}
+
+
 def make(build, length=LENGTH, root=None):
-    """The brief for the data as it is now: {'name', 'stamp', 'length', 'text', 'pack', 'facts'}. root: the
-    workspace, whose kept plans (plans.json) the brief reports on. ValueError when there is no match data or no
+    """The brief for the data as it is now: {'name', 'stamp', 'length', 'text', 'pack', 'facts', 'books'}. root: the
+    workspace, whose kept plans (plans.json) the brief reports on and whose books it takes passages from (books:
+    books.section's {'text', 'mode', 'books', 'sources', 'passages'}). ValueError when there is no match data or no
     training plan yet."""
     _check(length)
     when = stamp(build)
@@ -97,6 +105,7 @@ def make(build, length=LENGTH, root=None):
         history = plans.history(records, rows)
     pack, _ = facts.pack(build, history, length)
     evidence = facts.text(pack)
+    shelf = books.section(root, pack, length) if root else dict(NO_BOOKS)
     name = name_of(when, length)
     text = '\n'.join([
         f'# Table tennis coaching brief ({length})', '',
@@ -109,9 +118,9 @@ def make(build, length=LENGTH, root=None):
         'so it can fix it.', '',
         '## Instructions for the AI coach', '', plans.RULES, '',
         '## EVIDENCE', '', evidence, '',
-        '## Books', '', plans.NO_BOOKS, '',
+        '## Books', '', shelf['text'], '',
         '## Your answer', '', plans.ANSWER.replace('{brief}', name), ''])
-    got = {'name': name, 'stamp': when, 'length': length, 'text': text, 'pack': pack, 'facts': evidence}
+    got = {'name': name, 'stamp': when, 'length': length, 'text': text, 'pack': pack, 'facts': evidence, 'books': shelf}
     _made[(os.path.abspath(build), length)] = (sig, got)
     return dict(got)
 
@@ -132,8 +141,10 @@ def _put(path, text):
 def latest(root, build, keep=False, length=LENGTH):
     """The brief for the data as it is now, at that length, in the workspace at root. keep=True writes it, with the
     facts it gives, to export/coaching. Returns {'name', 'file', 'stamp', 'length', 'saved', 'new', 'text', 'words',
-    'kb'}: saved is whether the file is there now, new whether this call wrote a file that was not there."""
+    'kb', 'books'}: saved is whether the file is there now, new whether this call wrote a file that was not there,
+    books {'mode', 'books', 'passages'}: how the brief brings in the player's books (how many, how many passages)."""
     got = make(build, length, root)
+    shelf = got['books']
     folder = os.path.join(root, FOLDER)
     path = os.path.join(folder, got['name'] + '.md')
     new = False
@@ -141,12 +152,14 @@ def latest(root, build, keep=False, length=LENGTH):
         new = not os.path.isfile(path)
         _put(os.path.join(folder, got['name'] + '.json'),
              json.dumps({'brief': got['name'], 'stamp': got['stamp'], 'length': length, 'made_by': __version__,
-                         'pack': got['pack'], 'facts': got['facts'], 'sources': []}, ensure_ascii=False))
+                         'pack': got['pack'], 'facts': got['facts'], 'books': shelf['mode'], 'sources': shelf['sources'],
+                         'passages': shelf['passages']}, ensure_ascii=False))
         _put(path, got['text'])
     text = got['text']
     return {'name': got['name'], 'file': os.path.abspath(path), 'stamp': got['stamp'], 'length': length,
             'saved': os.path.isfile(path), 'new': new, 'text': text, 'words': len(text.split()),
-            'kb': max(1, round(len(text.encode('utf-8')) / 1024))}
+            'kb': max(1, round(len(text.encode('utf-8')) / 1024)),
+            'books': {'mode': shelf['mode'], 'books': shelf['books'], 'passages': len(shelf['sources'] or [])}}
 
 
 def sizes(root, build):
@@ -155,8 +168,9 @@ def sizes(root, build):
 
 
 def kept(root, name=None):
-    """A kept brief's facts ({'brief', 'stamp', 'length', 'pack', 'facts', 'sources'}): the one named, else the newest
-    kept (by the data it is about, then the time it was written). None when there is none."""
+    """A kept brief's facts ({'brief', 'stamp', 'length', 'pack', 'facts', 'books', 'sources', 'passages'}; briefs
+    kept before books came have no 'books' and no 'passages'): the one named, else the newest kept (by the data it is
+    about, then the time it was written). None when there is none."""
     folder = os.path.join(root, FOLDER)
     if name is not None:
         name = str(name).strip()
