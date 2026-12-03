@@ -1,7 +1,7 @@
 """One file holding a whole workspace, to move it to another computer.
 
 A backup is a zip of what cannot be made again: the game logs, your notes, journal and goals (notes.json), the video
-record (videos.json) and the settings. The built data and the dashboard are left out; restoring builds them again.
+record (videos.json), the coaching plans your AI wrote (plans.json) and the settings. The built data and the dashboard are left out; restoring builds them again.
 
 The logs hold your Eleven and Meta account tokens, so a backup is as private as the workspace itself: keep it on your
 own drives, and never send or post it. To show someone your matches, send the dashboard file (elevendash site, or
@@ -25,7 +25,7 @@ from . import __version__, logstore, workspace
 from .logstore import LOG_NAME
 
 MARK = 'elevendash-backup.json'                 # says what the file is
-FILES = ('notes.json', 'videos.json')           # kept as they are
+FILES = ('notes.json', 'videos.json', 'plans.json')     # kept as they are (plans.json: the coaching plans kept)
 SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos')      # of elevendash.json; the rest belongs to one computer
 MAX_FILE = 1 << 30                              # the largest log taken out of a backup
 MAX_TOTAL = 16 << 30

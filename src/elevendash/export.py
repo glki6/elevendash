@@ -48,7 +48,8 @@ shots     one row for every shot of yours, and for every ball that landed and yo
   role                 S serve, R return of serve, A any later shot
   shot                 S serve, D drive, L slow loop, F fast loop, P push, C chop, X a ball you did not reach
   ok                   1 when it landed
-  miss                 for a miss: n into or short of the net, l long, w wide, o other, u unknown, x not reached
+  miss                 for a miss: n into the net, h on your own half, s short of the net, l long, w wide,
+                       o a serve that missed your own half, u unknown, x not reached
   speed, top           your shot off the bat
   win                  1 when the game counted it as a winner
   cx, cy, cz           where your bat met the ball

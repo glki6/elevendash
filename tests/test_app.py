@@ -255,40 +255,153 @@ class AppServer(unittest.TestCase):
             self.assertEqual(self.call('POST', '/api/restore', raw=f.read())[0], 400)
 
     def test_9c3_coaching_brief(self):
-        """Shown in both languages to copy, with nothing written; kept as a new file only when there are new matches."""
+        """Shown to copy with nothing written; kept, with the facts it gives, only when asked; the phone gets no paths."""
         folder = os.path.join(self.ws.root, 'export', 'coaching')
         shutil.rmtree(folder, ignore_errors=True)
         code, v = self.call('GET', '/api/coach')
         self.assertEqual(code, 200)
-        self.assertEqual(sorted(v), ['en', 'length', 'lengths', 'sizes', 'zh'])
-        self.assertEqual((v['length'], v['lengths']), ('standard', ['short', 'standard', 'detailed']))
-        self.assertEqual(v['en']['length'], 'standard')
-        self.assertTrue(v['en']['text'].startswith('# Table tennis coaching brief'))
-        self.assertTrue(v['zh']['text'].startswith('# 桌球教練簡報'))
-        self.assertFalse(v['en']['saved'] or os.path.isdir(folder))
-        # every length's size, to pick from before copying
-        self.assertEqual(v['sizes']['standard'], {'en': v['en']['words'], 'zh': v['zh']['chars']})
-        self.assertTrue(v['sizes']['short']['en'] < v['sizes']['standard']['en'] < v['sizes']['detailed']['en'])
-        code, d = self.call('GET', '/api/coach?length=detailed')
-        self.assertEqual((code, d['length'], d['en']['length'], d['en']['words']), (200, 'detailed', 'detailed',
-                                                                                 v['sizes']['detailed']['en']))
-        self.assertEqual(self.call('GET', '/api/coach?length=huge')[1]['length'], 'standard')
+        self.assertEqual(sorted(v), ['brief', 'length', 'lengths', 'plans', 'sizes'])
+        self.assertEqual((v['length'], v['lengths'], v['plans']), ('standard', ['short', 'standard', 'detailed'], []))
+        b = v['brief']
+        self.assertTrue(b['text'].startswith('# Table tennis coaching brief (standard)'))
+        self.assertEqual((b['length'], b['saved'], b['new']), ('standard', False, False))
         self.assertFalse(os.path.isdir(folder))
-        code, r = self.call('POST', '/api/coach', {'lang': 'en'})
-        self.assertEqual((code, r['new'], r['saved'], r['text']), (200, True, True, v['en']['text']))
-        self.assertEqual(r['file'], os.path.join(folder, v['en']['name']))
-        code, r2 = self.call('POST', '/api/coach', {'lang': 'en'})
+        # every length's size in words, to pick from before copying
+        self.assertEqual(v['sizes']['standard'], b['words'])
+        self.assertTrue(v['sizes']['short'] < v['sizes']['standard'] < v['sizes']['detailed'])
+        code, d = self.call('GET', '/api/coach?length=detailed')
+        self.assertEqual((code, d['length'], d['brief']['length'], d['brief']['words']), (200, 'detailed', 'detailed', v['sizes']['detailed']))
+        self.assertEqual(self.call('GET', '/api/coach?length=huge')[1]['length'], 'standard')    # an unknown length falls back
+        self.assertEqual(self.call('POST', '/api/coach', {'length': 'huge'})[1]['length'], 'standard')
+        shutil.rmtree(folder, ignore_errors=True)
+        code, r = self.call('POST', '/api/coach', {})
+        self.assertEqual((code, r['new'], r['saved'], r['text']), (200, True, True, b['text']))
+        self.assertEqual(r['file'], os.path.join(folder, b['name'] + '.md'))
+        self.assertTrue(os.path.isfile(os.path.join(folder, b['name'] + '.json')))
+        code, r2 = self.call('POST', '/api/coach', {})
         self.assertEqual((code, r2['new'], r2['file']), (200, False, r['file']))
-        self.assertEqual(os.listdir(folder), [v['en']['name']])
-        self.assertTrue(self.call('GET', '/api/coach')[1]['en']['saved'])
-        code, r4 = self.call('POST', '/api/coach', {'lang': 'en', 'length': 'detailed'})
-        self.assertEqual((code, r4['new'], r4['name'], r4['text']), (200, True, d['en']['name'], d['en']['text']))
-        self.assertTrue(r4['name'].endswith('-detailed.md'))
-        self.assertEqual(sorted(os.listdir(folder)), sorted([v['en']['name'], r4['name']]))
-        # the old way in still works the same way
-        code, r3 = self.call('POST', '/api/export', {'format': 'coach', 'lang': 'zh'})
-        self.assertEqual((code, r3['new'], r3['name']), (200, True, v['zh']['name']))
-        self.assertNotIn('file', self.app.coach_brief('en', remote=True))       # the phone is not told where it is
+        self.assertEqual(sorted(os.listdir(folder)), [b['name'] + '.json', b['name'] + '.md'])
+        self.assertTrue(self.call('GET', '/api/coach')[1]['brief']['saved'])
+        code, r4 = self.call('POST', '/api/coach', {'length': 'detailed'})
+        self.assertEqual((code, r4['new'], r4['name'], r4['text']), (200, True, d['brief']['name'], d['brief']['text']))
+        self.assertTrue(r4['name'].endswith('-detailed'))
+        self.assertEqual(len(os.listdir(folder)), 4)
+        # the old way in (the Export button) keeps the standard brief again
+        code, r3 = self.call('POST', '/api/export', {'format': 'coach'})
+        self.assertEqual((code, r3['new'], r3['name'], r3['file']), (200, False, b['name'], r['file']))
+        self.assertNotIn('file', self.app.coach_brief(remote=True))       # the phone is not told where it is
+        self.assertIn('file', self.app.coach_brief())
+        shutil.rmtree(folder, ignore_errors=True)
+
+    def test_9c4_plan_pasted_back(self):
+        """An AI's plan is checked against the brief it names: broken or failing ones are told how to be fixed and
+        are not kept (unless asked); a good one is kept as R1 with its progress, and can be withdrawn."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from coachkit import changed, fenced, valid_plan
+        from elevendash import coach, plans
+        folder = os.path.join(self.ws.root, 'export', 'coaching')
+        shutil.rmtree(folder, ignore_errors=True)
+        store = os.path.join(self.ws.root, plans.FILE)
+        page = os.path.join(self.ws.build, plans.PAGE + '.json')
+        if os.path.exists(store):
+            os.remove(store)
+        try:
+            self.assertEqual(self.call('POST', '/api/plan', {'text': ''})[0], 400)
+            self.assertEqual(self.call('POST', '/api/plan', {'text': '   '})[0], 400)
+            self.assertEqual(self.call('POST', '/api/plan', {})[0], 400)
+            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': []})
+            # no brief kept yet: the plan has nothing to be checked against
+            code, r = self.call('POST', '/api/plan', {'text': '{"a": 1}'})
+            self.assertEqual(code, 400)
+            self.assertIn('copy a brief first', r['error'])
+            name = self.call('POST', '/api/coach', {})[1]['name']
+            pack = coach.kept(self.ws.root, name)['pack']
+            good = valid_plan(pack, name)
+            # not readable
+            code, r = self.call('POST', '/api/plan', {'text': 'Sorry, I cannot do that.'})
+            self.assertEqual((code, r['ok'], r['fix'], r['plan'], r['kept']), (200, False, plans.BROKEN, None, None))
+            self.assertEqual(self.call('POST', '/api/plan', {'text': '{"a": [1, 2}', 'keep': True})[1]['kept'], None)
+            self.assertFalse(os.path.exists(store))
+            # a plan that fails the checks: the errors, a message for the AI, and nothing kept
+            bad = changed(good, lambda rx: rx['focus'][0].update(drills=[]))
+            code, r = self.call('POST', '/api/plan', {'text': fenced(bad)})
+            self.assertEqual((code, r['ok'], r['kept'], r['brief']), (200, False, None, name))
+            self.assertTrue(any('no drill' in e for e in r['errors']))
+            self.assertTrue(r['fix'].startswith('The dashboard checked your plan'))
+            self.assertEqual(r['note'], '')
+            self.assertFalse(os.path.exists(store))
+            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': []})
+            # unless the player asks to keep it
+            code, r = self.call('POST', '/api/plan', {'text': fenced(bad), 'keep': True})
+            self.assertEqual((code, r['ok'], r['kept']), (200, False, 'R1'))
+            self.assertEqual(self.call('POST', '/api/plan/withdraw', {'id': 'R1'})[1], {'plans': [], 'page': []})
+            self.wait()
+            # valid JSON of another shape is answered with what to fix, never a dropped connection
+            for edit in (lambda rx: rx['focus'][0].update(observations='You miss a lot.'),
+                         lambda rx: rx['focus'][0]['targets'][0].update(min_tries='150 tries'),
+                         lambda rx: rx['focus'][0]['drills'][0].update(progression=7),
+                         lambda rx: rx.update(focus={'P1': 'more lift'})):
+                code, r = self.call('POST', '/api/plan', {'text': fenced(changed(good, edit))})
+                self.assertEqual((code, r['ok'], r['kept']), (200, False, None))
+                self.assertTrue(r['errors'] and r['fix'])
+            # a valid plan is kept, written out beside the briefs, and listed with how its targets went
+            code, r = self.call('POST', '/api/plan', {'text': fenced(good)})
+            self.assertEqual((code, r['ok'], r['errors'], r['kept'], r['brief'], r['note']), (200, True, [], 'R2', name, ''))
+            self.assertTrue(any(n.startswith('plan-R2-') and n.endswith('.md') for n in os.listdir(folder)))
+            # and steers the dashboard: the open page gets its rows, the saved one is redrawn with them, quietly
+            self.assertEqual([(g['plan'], g['item'], g['key']) for g in r['page']], [('R2', 'P1', pack['plan'][0]['key'])])
+            with open(page, encoding='utf-8') as f:
+                self.assertEqual(json.load(f)['rows'], r['page'])
+            s = self.wait()
+            self.assertEqual((s['kind'], s['result']['ok'], s['result']['changed']), ('site', True, False))
+            with open(self.app.site_file(), encoding='utf-8') as f:
+                self.assertRegex(f.read(), r'data-ed="ai_plan"|"ai_plan":')
+            code, listed = self.call('GET', '/api/plan')
+            self.assertEqual(code, 200)
+            self.assertEqual([p['id'] for p in listed['plans']], ['R2'])
+            p = listed['plans'][0]
+            self.assertEqual((p['brief'], p['ok']), (name, True))
+            self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', 'steady', 'not played yet')])
+            self.assertEqual(self.call('GET', '/api/coach')[1]['plans'][0]['id'], 'R2')
+            self.assertIn('EARLIER PLANS AND WHAT HAPPENED SINCE', self.call('GET', '/api/coach')[1]['brief']['text'])
+            # the same plan pasted again is the plan kept, not a copy
+            self.wait()
+            code, r = self.call('POST', '/api/plan', {'text': fenced(good)})
+            self.assertEqual((code, r['ok'], r['kept']), (200, True, 'R2'))
+            self.assertEqual([p['id'] for p in plans.load(self.ws.root)], ['R1', 'R2'])
+            self.wait()
+            # a page that cannot take the plan now does not fail the paste: the plan is kept, the next build shows it
+            from unittest import mock
+            with mock.patch.object(plans, 'to_build', side_effect=TypeError('odd plan')):
+                self.assertIsNone(self.app._plan_page())
+            # a plan that names no brief is checked against the newest one, and says so
+            anon = {k: v for k, v in good.items() if k != 'brief'}
+            code, r = self.call('POST', '/api/plan', {'text': fenced(anon)})
+            self.assertEqual((code, r['ok'], r['kept'], r['brief']), (200, True, 'R3', name))
+            self.assertIn('names no brief', r['note'])
+            self.assertIn(name, r['note'])
+            # one that names a brief that is not kept here, likewise
+            other = dict(good, brief='brief-2000-01-01-0000-standard')
+            code, r = self.call('POST', '/api/plan', {'text': fenced(other)})
+            self.assertEqual((code, r['ok'], r['brief']), (200, True, name))
+            self.assertIn('not kept here', r['note'])
+            # withdrawing takes a plan out of the list (and the next brief); an unknown one is refused
+            code, after = self.call('POST', '/api/plan/withdraw', {'id': 'R2'})
+            self.assertEqual((code, [p['id'] for p in after['plans']]), (200, ['R4', 'R3']))
+            self.assertEqual({g['plan'] for g in after['page']}, {'R4'})        # the newest still used steers now
+            self.assertEqual([p['id'] for p in self.call('GET', '/api/plan')[1]['plans']], ['R4', 'R3'])
+            code, r = self.call('POST', '/api/plan/withdraw', {'id': 'R99'})
+            self.assertEqual(code, 400)
+            self.assertIn('no plan R99', r['error'])
+            self.assertEqual(self.call('POST', '/api/plan/withdraw', {})[0], 400)
+            # the plan is still in plans.json, marked as withdrawn
+            self.assertEqual([r['id'] for r in plans.load(self.ws.root) if r.get('withdrawn')], ['R1', 'R2'])
+        finally:
+            self.wait()
+            shutil.rmtree(folder, ignore_errors=True)
+            for path in (store, page):
+                if os.path.exists(path):
+                    os.remove(path)
 
 
     def test_9c2_the_bar_keeps_to_its_own_names(self):
@@ -448,6 +561,9 @@ class NoMatches(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/settings', {'lang': 'zh', 'theme': 'light'})[0], 200)
         html = self.call('GET', '/', key=False)[1]
         self.assertIn('data-theme="light"', html)
+        self.assertIn('document.documentElement.lang="en";', html)       # English only while page.CHINESE is False
+        with mock.patch.object(app, 'CHINESE', True):                    # the saved language is followed once Chinese is shown
+            html = self.call('GET', '/', key=False)[1]
         self.assertIn('document.documentElement.lang="zh-Hant"', html)
         self.call('POST', '/api/settings', {'lang': 'en', 'theme': 'dark'})
 

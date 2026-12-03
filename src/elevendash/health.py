@@ -78,7 +78,7 @@ def check_log(path, matches):
         found.append(note(f'{lost} matches are neither against the AI nor online, so their opponent was not recognised',
                           f'{lost} 場比賽既不是對 AI 也不是線上對戰，所以認不出對手'))
     if any(m['ai'] and m['difficulty'] is None for m in matches):
-        found.append(note('matches against the AI have no level', '對 AI 的比賽沒有等級'))
+        found.append(note('matches against the AI have no level, so they were left out', '對 AI 的比賽沒有等級'))
     if any(not m.get('date') for m in matches):
         found.append(note('matches have no date', '比賽沒有日期'))
     return found

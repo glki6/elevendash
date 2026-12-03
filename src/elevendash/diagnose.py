@@ -24,6 +24,14 @@ def _mb(n):
     return f'{n / 1048576:.1f} MB'
 
 
+def _size(p):
+    """A log's unpacked length, or its length on disk when a damaged copy gives none (the report then names it)."""
+    try:
+        return logstore.size(p)
+    except OSError:
+        return os.path.getsize(p)
+
+
 def _where(e):
     """Where in elevendash's own code an error was raised (file:line), never its message, which may quote a log."""
     frames = [f for f in traceback.extract_tb(e.__traceback__) if 'elevendash' in f.filename.replace('\\', '/')]
@@ -67,7 +75,7 @@ def make(ws, read=True):
     files = sorted(glob.glob(os.path.join(ws.logs, '*'))) if os.path.isdir(ws.logs) else []
     logs = list(logstore.files(ws.logs).values())       # each log once, kept compressed or plain
     other = [p for p in files if not logstore.is_stored(os.path.basename(p)) and not p.endswith('.part')]
-    sizes = [logstore.size(p) for p in logs]
+    sizes = [_size(p) for p in logs]
     disk = sum(os.path.getsize(p) for p in logs)
     packed = sum(bool(logstore.packing(p)) for p in logs)
     out.append(f'Game logs: {len(logs)}' + (f', {_mb(sum(sizes))} in all, the largest {_mb(max(sizes))}' if sizes else '')

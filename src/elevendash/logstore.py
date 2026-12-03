@@ -15,6 +15,7 @@ import hashlib
 import lzma
 import os
 import re
+import zlib
 
 LOG_NAME = re.compile(r'^ALL-\d{2}\.\d{2}\.\d{4}\.\d{1,2}\.\d{2}\.\d{2}\.(AM|PM)\.log\Z')    # \Z: no newline after it
 XZ = '.xz'
@@ -22,6 +23,9 @@ GZ = '.gz'              # read, never written: logs kept by 1.2.0 and 1.2.1
 PACKED = (XZ, GZ)
 PRESET = 6              # xz's own default: ~10x on a log (gzip ~7x), about a second for a 6 MB log
 CHUNK = 1 << 20
+# what reading a damaged compressed copy raises besides OSError (a .gz's BadGzipFile is one): it ends too soon, or its
+# data does not unpack
+DAMAGED = (EOFError, lzma.LZMAError, zlib.error)
 
 
 class Stopped(Exception):
@@ -115,8 +119,11 @@ def size(path, packed=None):
         try:
             return _xz_size(path)
         except (ValueError, IndexError):        # not one this module wrote: count it the slow way
-            with lzma.open(path, 'rb') as f:
-                return _digest(f)[0]
+            try:
+                with lzma.open(path, 'rb') as f:
+                    return _digest(f)[0]
+            except DAMAGED as e:                # cut short (a compression stopped by a crash, a full disk): no length
+                raise OSError(f'{name_of(path)}: the compressed copy is damaged ({type(e).__name__})') from e
     return os.path.getsize(path)
 
 
@@ -314,7 +321,11 @@ def compress_all(logs_dir, say=None, stop=None):
         try:
             if os.path.isfile(plain):
                 kept = xz if os.path.isfile(xz) else gz if os.path.isfile(gz) else None
-                if kept and size(kept) >= os.path.getsize(plain):
+                try:
+                    kept_n = size(kept) if kept else -1
+                except OSError:
+                    kept_n = -1         # a damaged copy: the plain log is compressed again, over it
+                if kept and kept_n >= os.path.getsize(plain):
                     # a compression stopped between its two steps: the plain copy goes only if it is the same, byte for byte
                     with open(plain, 'rb') as a, open_bytes(kept) as b:
                         same = _digest(a) == _digest(b)
@@ -338,9 +349,9 @@ def compress_all(logs_dir, say=None, stop=None):
         except Stopped:
             done['stopped'] = True
             break
-        except OSError as e:
+        except (OSError, *DAMAGED) as e:
             if say:
-                say(f'  {n}: kept as it was ({e})')
+                say(f'  {n}: kept as it was ({e or type(e).__name__})')
             continue
     if say and done['logs']:
         say(f"  Compressed {done['logs']} log file(s): {done['before'] / 1e6:,.1f} MB down to {done['after'] / 1e6:,.1f} MB, "

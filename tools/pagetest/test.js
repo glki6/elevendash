@@ -334,7 +334,8 @@
         if (ticks(r.key).length) bad += ' ' + r.key + ': a tick and no settings';
       });
       const keepOf = (r) => r.status === 'reached' || (r.gain != null && r.gain < 0.15);
-      const startOk = !fresh || withSet.every((r) => on(r.key).every((v) => v === String(!keepOf(r))));
+      const aiK = new Set((ER.people() ? [] : ER.rows('ai_plan') || []).map((a) => a.key).filter((k) => withSet.some((r) => r.key === k)));
+      const startOk = !fresh || withSet.every((r) => on(r.key).every((v) => v === String(aiK.size ? aiK.has(r.key) : !keepOf(r))));
       const t = withSet.find(keepOf) || withSet[0];
       let synced = true, summed = true, back = true, opened = true;
       if (t) {
@@ -374,6 +375,100 @@
     check('the court draws', await until(() => q('#chart-replay svg')));
     check('a point is on the table', await until(shown), shown());
     if (months) check('only one month of replays is unpacked', unpacked() === 1, unpacked() + ' of ' + months);
+
+    // 3b. the player's AI plan (ai_plan): its cues, drills and targets sit on the matching plan items, Train in game
+    // picks them by default, and with the plan gone everything is as before. One is made here; the page's own (the
+    // player's, on real data) is put back after. After the replays, as the online side unpacks a month of its own.
+    {
+      const had = dash.data('ai_plan'), area0 = ER.area(), part0 = ER.part();
+      dash.setData('ai_plan', []);
+      await wait(150);
+      const plan = (ER.rows('plan') || []).slice().sort((a, b) => a.rank - b.rank);
+      const mach = ER.rows('plan_machine') || [];
+      const can = plan.filter((r) => mach.some((m) => m.item === r.key && m.level === r.level));
+      const order0 = () => qa('#plan-items > li, #plan-keep > li').map((e) => e.id).join(',');
+      const ids0 = order0();
+      if (can.length >= 2 && !ER.people()) {
+        const was = (() => {
+          try {
+            return localStorage.getItem('elevendash.train');
+          } catch (e) {
+            return null;
+          }
+        })();
+        const setTrain = (v) => {
+          try {
+            if (v == null) localStorage.removeItem('elevendash.train');
+            else localStorage.setItem('elevendash.train', v);
+          } catch (e) {
+            // no storage
+          }
+        };
+        const pickTwo = can.length > 3 ? [can[0], can[3]] : [can[0], can[1]];
+        const rowFor = (r, i) => ({
+          plan: 'R2', created: '2026-12-02 15:32:05', brief: 'brief-test', level: r.level, ok: true, n: i + 1, item: 'P' + (i + 1), key: r.key,
+          item_title: ER.tx(r, 'title'), title: 'AI title ' + i, summary: 'sum',
+          seen: ['Seen one ' + i + '.', 'Seen two ' + i + '.', 'Seen three ' + i + '.'],
+          cues: JSON.stringify([{cue: 'Cue number ' + i + '. Then the rest ' + i + '.', why: 'because ' + i}]),
+          drills: JSON.stringify([{name: 'Drill ' + i, setup: 'set up ' + i, sets: '3 sets', success: '8 of 10', preset: 'P' + r.rank + '-topspin',
+            preset_key: r.key, preset_kind: 'topspin', progression: ['first step', 'second step']}]),
+          targets: JSON.stringify([{metric: i === 0 ? r.key : 'm', label: 'Target label ' + i, then_pct: 60, then_tries: 40, target_pct: 70, min_tries: 30, after_pct: 65, after_tries: 10,
+            lower_is_better: false, by: '', status: 'too few tries yet'}]),
+        });
+        // the AI lists them in plan order, the second one first in the array to check the order comes from n
+        const rows = pickTwo.map(rowFor);
+        const keys = pickTwo.map((r) => r.key);
+        const before = (setTrain(null), ER.train().keys.join(','));
+        ER.go({area: 'coaching', part: ''});
+        dash.setData('ai_plan', rows.slice().reverse());
+        const drawn2 = await until(() => keys.every((k) => q('#plan-' + k + ' .er-paicoach')), 4000);
+        await wait(100);
+        const has = keys.every((k) => {
+          const li = q('#plan-' + k), c = li && li.querySelector('.er-paicoach');
+          return li && li.classList.contains('er-pai') && c && c.textContent.includes('Cue number') && c.textContent.includes('first step') && li.querySelector('.er-ptag.ai') && li.querySelector('.er-paiview')
+            && !li.closest('#plan-keep');
+        });
+        const lead = qa('#plan-items > li').slice(0, 2).map((e) => e.id.replace('plan-', ''));
+        const first = lead.join(',') === keys.join(',');
+        const t0 = q('#plan-' + keys[0] + ' .er-pnow');
+        const aiT = !!t0 && t0.textContent.includes('Target ' + ER.F.pct(70));
+        const line = q('#plan-ai');
+        const lineOk = line && !line.hidden && seen(line) && line.textContent.includes('R2');
+        setTrain(null);
+        dash.setData('ai_plan', rows);
+        await wait(150);
+        const picked = ER.train().keys.join(',');
+        const grouped = !!qa('#ballmachine .er-bmgroup .er-label').find((e) => e.textContent.includes('AI') && e.textContent.includes('R2'));
+        check('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Train in game picks them',
+          drawn2 && has && first && lineOk && picked === keys.join(',') && grouped,
+          'drawn=' + !!drawn2 + ' has=' + has + ' first=' + lead.join(',') + ' want=' + keys.join(',') + ' line=' + (line ? line.textContent.slice(0, 60) : 'none') + ' picks=' + picked + ' group=' + grouped);
+        check('coaching: the AI target leads on an item whose own measure it targets', aiT, t0 ? t0.textContent.slice(0, 80) : 'none');
+        let onlineOk = true, onlineNote = 'no online side';
+        const side2 = q('#side');
+        if (side2 && !side2.hidden) {
+          q('[data-side="people"]').click();
+          await until(() => q('.er-page').classList.contains('er-people'), 8000);
+          await wait(400);
+          onlineOk = qa('.er-paicoach').length === 0 && q('#plan-ai').hidden;
+          onlineNote = 'online blocks ' + qa('.er-paicoach').length;
+          q('[data-side="ai"]').click();
+          await until(() => !q('.er-page').classList.contains('er-people'), 8000);
+          await wait(400);
+          check('coaching: no AI plan on the online side', onlineOk, onlineNote);
+        }
+        dash.setData('ai_plan', []);
+        await wait(250);
+        setTrain(null);
+        const gone = qa('.er-paicoach').length === 0 && q('#plan-ai').hidden && qa('#plan .er-pai').length === 0 && order0() === ids0;
+        const back2 = ER.train().keys.join(',') === before;
+        check('coaching: with the AI plan gone the items and the default picks are as before', gone && back2,
+          'blocks ' + qa('.er-paicoach').length + ', order ' + (order0() === ids0) + ', line hidden ' + q('#plan-ai').hidden + ', picks ' + ER.train().keys.join(',') + ' was ' + before);
+        setTrain(was);
+      }
+      if (had.status === 'ok') dash.setData('ai_plan', had.data);
+      ER.go({area: area0, part: part0});
+      await wait(150);
+    }
 
     // 4. shot explorer: each kind of ball's two buttons pick exactly its balls
     q('#shots').scrollIntoView();
@@ -783,17 +878,15 @@
     q('#replay-view [data-view="2d"]').click();
     check('back to the 2D replay', await until(() => q('#chart-replay svg') && !q('#chart-replay svg.er-r3d'), 5000));
 
-    // 7. Chinese, and back: the page's own words (both languages are in the file, one is shown) and the drawn ones
+    // 7. English only (page.py CHINESE is off): no language switch, and asking for Chinese leaves the page in English
     const cjk = (el) => /[一-鿿]/.test(el.innerText);
     const words = () => [q('#shots h2'), q('[data-draw="sx-summary"]'), q('.er-areatab'), q('#area-shots h1')];
     ER.go({area: 'shots', part: ''});
     await wait(120);
-    q('#pref-lang').click();
-    const zh = await until(() => root.lang === 'zh-Hant' && words().every(cjk), 5000);
-    check('the page switches to Chinese', zh, words().map((e) => e.innerText.slice(0, 20)).join(' / '));
-    await wait(700);
-    q('#pref-lang').click();
-    check('and back to English', await until(() => root.lang === 'en' && !words().some(cjk), 5000),
+    check('English only: the language switch is hidden', q('#pref-lang').hidden && getComputedStyle(q('#pref-lang')).display === 'none');
+    dash.setParams({lang: 'zh'});           // what the switch asked for
+    await wait(600);
+    check('English only: asking for Chinese keeps the page in English', root.lang === 'en' && !words().some(cjk),
       root.lang + ' ' + words().map((e) => e.innerText.slice(0, 20)).join(' / '));
     await wait(200);
 
@@ -834,13 +927,6 @@
       });
       const left = text.match(/.{0,30}(\bAI\b|[Ll]evel|999).{0,30}/g) || [];
       check('online: no sentence names the AI or a level', left.length === 0, left.slice(0, 3).join(' | '));
-      q('#pref-lang').click();
-      const zhOn = await until(() => root.lang === 'zh-Hant' && cjk(q('#rating-run h3')) && cjk(q('[data-draw="rating-notes"]')), 5000);
-      check('online: the page switches to Chinese', zhOn);
-      await wait(500);
-      q('#pref-lang').click();
-      await until(() => root.lang === 'en', 5000);
-      await wait(300);
       q('[data-side="ai"]').click();
       const back = await until(() => !page.classList.contains('er-people') && ER.matchRow() && ER.matchRow().vs === 'AI', 8000);
       check('and back to the AI side', back);

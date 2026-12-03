@@ -5,9 +5,25 @@ Logs hold the game's account tokens, so a workspace is private: share the dashbo
 """
 import json
 import os
+import tempfile
+import threading
 import time
 
 CONFIG = 'elevendash.json'
+# set() reads, changes and writes the settings in one go, and config() waits while a write in this process is on: the
+# app changes settings from more than one thread (an import, the phone link, a settings save)
+_LOCK = threading.RLock()
+
+
+def _replace(src, dest):
+    """os.replace, tried again for a moment while another program has dest open (Windows refuses to replace it then)."""
+    for tries_left in range(40, 0, -1):
+        try:
+            return os.replace(src, dest)
+        except PermissionError:
+            if tries_left == 1:
+                raise
+            time.sleep(0.05)
 
 
 class NotAWorkspace(Exception):
@@ -27,21 +43,36 @@ class Workspace:
     def config(self):
         for tries_left in range(20, 0, -1):
             try:
-                with open(self.config_path, encoding='utf-8') as f:
+                with _LOCK, open(self.config_path, encoding='utf-8') as f:
                     return json.load(f)
             except FileNotFoundError:
                 return {}
-            except ValueError:      # read while set() is writing it (the app reads it from more than one thread)
+            except ValueError:      # written by hand, or by an older version that wrote in place: give it a moment
                 if tries_left == 1:
                     raise
                 time.sleep(0.05)
 
     def set(self, **values):
-        c = self.config()
-        c.update(values)
-        with open(self.config_path, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(c, f, indent=1)
-            f.write('\n')
+        """Change these settings and keep the rest. The whole file is written anew beside the old one and then takes
+        its place, so a crash or a full disk midway leaves the old file whole (it holds the phone key and the Quest's
+        address); and two threads' changes are both kept."""
+        with _LOCK:
+            c = self.config()
+            c.update(values)
+            fd, tmp = tempfile.mkstemp(prefix=CONFIG + '.', suffix='.tmp', dir=self.root)
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
+                    json.dump(c, f, indent=1)
+                    f.write('\n')
+                    f.flush()
+                    os.fsync(f.fileno())
+                _replace(tmp, self.config_path)
+            except BaseException:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise
 
 
 def find(explicit=None):

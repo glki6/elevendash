@@ -17,8 +17,8 @@ The phone link (**Settings › Phone**) is off until you turn it on. Then a seco
 Tailscale address only (100.64.0.0/10), so only devices signed in to your tailnet can reach it, over Tailscale's
 encrypted connection; it is never on your Wi-Fi or the internet. Every request to it must also carry the phone key,
 from the link or QR code or from the cookie the first visit leaves (HttpOnly, SameSite=Strict). **New link** makes a
-new key and the old link stops working. From the phone you can import, change settings and copy the coaching brief
-(which keeps it in `export/coaching`, as on the computer), but not back up, restore, export or share, put ball machine
+new key and the old link stops working. From the phone you can import, change settings, copy the coaching brief
+(which keeps it in `export/coaching`, as on the computer) and paste your AI's plan back, but not back up, restore, export or share, put ball machine
 presets on the Quest, open folders, make shortcuts, change the phone link or the speech server, or stop or restart the
 app, and the phone is never told where your files are or the speech server's address.
 

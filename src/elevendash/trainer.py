@@ -274,21 +274,23 @@ class Trainer:
                     'tips': [t for t in self.tips if t['id'] > since]}
 
     def set(self, on):
+        """Switch the watch on or off. Switching it to the state it is already in (a second click, or a tab that had
+        not seen another tab's switch yet) changes nothing. The view is read after the lock is let go: view() takes
+        the same lock, which is not reentrant."""
         with self.lock:
-            if on == self.on:
-                return self.view()
-            self.on = on
-            self.turn = getattr(self, 'turn', 0) + 1     # a watch from an earlier switch-on stops, even if still waiting
-            if on:
-                self._reset()
-                self.tips = []
-                self.state = 'starting'
-                self.wake.clear()
-                self.thread = threading.Thread(target=self._loop, args=(self.turn,), daemon=True, name='elevendash-trainer')
-                self.thread.start()
-            else:
-                self.state = 'off'
-                self.wake.set()
+            if on != self.on:
+                self.on = on
+                self.turn = getattr(self, 'turn', 0) + 1     # a watch from an earlier switch-on stops, even if still waiting
+                if on:
+                    self._reset()
+                    self.tips = []
+                    self.state = 'starting'
+                    self.wake.clear()
+                    self.thread = threading.Thread(target=self._loop, args=(self.turn,), daemon=True, name='elevendash-trainer')
+                    self.thread.start()
+                else:
+                    self.state = 'off'
+                    self.wake.set()
         return self.view()
 
     def _loop(self, turn=None):

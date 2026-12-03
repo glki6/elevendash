@@ -10,7 +10,7 @@ import os
 import re
 import zlib
 
-from .page import LANGS, THEMES, WEB, color_tokens, fill
+from .page import CHINESE, THEMES, WEB, color_tokens, fill, shown_lang
 
 TITLE = 'Eleven Dashboard'
 FOOT_ZH = '「Eleven 儀表板」'
@@ -97,7 +97,8 @@ def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=Tr
     level = main_level(data)
     conf = {'params': {'level': level, 'vs': 'ai', 'match': '', 'session': '', 'pick': '', 'area': 'overview', 'part': '',
                        'theme': theme if theme in THEMES else 'dark',
-                       'lang': lang if lang in LANGS else 'en'},
+                       'lang': shown_lang(lang)},
+            'zh': CHINESE,
             'colors': len(look['light']['charts'])}
     d3 = _read('d3.min.js').replace('</script', '<\\/script')
     parts = [

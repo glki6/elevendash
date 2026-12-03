@@ -635,22 +635,18 @@
     }
   };
 
-  // The coaching brief (Coaching, under Ball machine training): one page for a coach or an AI coaching tool (app.py
-  // /api/coach, coach.py), in three lengths the player picks from first, each with its size for this data. The length
-  // picked is shown here in both languages to read, and copied in one click. Copying also keeps it in export/coaching,
-  // one file per data and length: named after the newest match, a new file only when there are new matches; with none,
-  // the brief kept before is the one shown and copied, and the page says so. The phone copies too. The length picked
-  // is this browser's (standard until another is picked).
+  // Coaching with the player's own AI (Coaching, under Ball machine training; app.py /api/coach, /api/plan, coach.py,
+  // plans.py). Step 1: a brief to copy, in three lengths the player picks from first, each with its size for this data;
+  // copying also keeps it in export/coaching with the facts it gives. Step 2: the AI's answer, a plan as JSON, pasted
+  // back: the app checks it against those facts and keeps it, or gives a message to send back to the AI. Step 3: the
+  // plan kept, with how its targets went on the matches since. Everything inside a plan is text an AI wrote: it is only
+  // ever put on the page as text, and any field may be missing or of the wrong type. The length picked is this
+  // browser's (standard until another is picked). Works on the phone too, except opening the folder.
   let brief = null;
-  const BRIEF_ZH = [
-    [/^an import is running/, '正在匯入，完成後再試。'],
-    [/^there is no match data yet/, '還沒有比賽資料。'],
-  ];
-  const briefZh = (m) => (BRIEF_ZH.find(([re]) => re.test(m)) || [0, m])[1];
-  const LENGTHS = {         // name, who it is for, in English and Chinese
-    short: ['Short', '短版', 'For a small model, or a quick read', '給小型模型，或想快速看完'],
-    standard: ['Standard', '標準版', 'For most AI tools', '給大多數 AI 工具'],
-    detailed: ['Detailed', '詳細版', 'For a large model, or a coach', '給大型模型，或交給教練'],
+  const LENGTHS = {         // name, who it is for
+    short: ['Short', 'For a small model'],
+    standard: ['Standard', 'For most AI chats'],
+    detailed: ['Detailed', 'For a large model'],
   };
   const LENGTH_KEY = 'elevendash.app.briefLength';
   const lengthKept = () => {
@@ -662,7 +658,8 @@
     }
   };
   const about = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : n).toLocaleString();
-  const ended = (stamp, z) => when(stamp.replace(' ', 'T'), z);
+  const ended = (stamp) => when(String(stamp || '').replace(' ', 'T'), false);
+  const sayEn = (el, text, cls) => say(el, text, text, cls);
   // within the click: the clipboard where the page may use it (the computer), else a selected text box (the phone's link)
   const copyOld = (text) => {
     const ta = document.createElement('textarea');
@@ -684,36 +681,233 @@
   const copyText = (text) => (navigator.clipboard && window.isSecureContext
     ? navigator.clipboard.writeText(text).then(() => true, () => copyOld(text))
     : Promise.resolve(copyOld(text)));
+
+  // small helpers for building the plan; text from a plan is read as a string, a list or an object only when it is one
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null && text !== '') e.textContent = text;
+    return e;
+  };
+  const txt = (x) => (typeof x === 'string' ? x.trim() : typeof x === 'number' && isFinite(x) ? String(x) : '');
+  const arr = (x) => (Array.isArray(x) ? x : []);
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const listOf = (lines, ordered) => {
+    const ul = el(ordered ? 'ol' : 'ul', 'ed-plan-list');
+    for (const l of lines) {
+      const li = el('li');
+      if (Array.isArray(l)) {
+        l.forEach((part, i) => {
+          if (i) li.append(document.createElement('br'));
+          li.append(part);
+        });
+      } else {
+        li.textContent = l;
+      }
+      ul.append(li);
+    }
+    return ul;
+  };
+  const detailsOf = (title, content) => {
+    const d = el('details', 'ed-plan-more'), sum = el('summary', '', title);
+    d.append(sum, content);
+    return d;
+  };
+  const metricKey = (m) => txt(m).replace(/^M-/, '');
+  // how a target went on the matches played since the plan was kept
+  const sinceLine = (p) => {
+    const status = txt(p.status);
+    if (status === 'not played yet') return 'Not played since this plan yet.';
+    const pct = txt(p.after_pct), n = txt(p.after_tries);
+    return `Since this plan: ${pct ? pct + '%' : 'no figure'}${n ? ' of ' + n + ' tries' : ''}${status ? ' (' + status + ')' : ''}.`;
+  };
+  // a link that needs a second click: the first changes its label, which goes back after a few seconds
+  const twoClick = (label, again, run) => {
+    const b = el('button', 'ed-app-link', label);
+    let timer = 0;
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (!timer) {
+        b.textContent = again;
+        timer = setTimeout(() => {
+          timer = 0;
+          b.textContent = label;
+        }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      timer = 0;
+      b.textContent = label;
+      run(b);
+    });
+    return b;
+  };
+  // The plan now in use goes to the open page at once (runtime.js dash.setData); the app redraws the saved dashboard
+  // with it too, so it is there on the next open.
+  const toPage = (rows) => {
+    if (Array.isArray(rows) && window.dash && typeof dash.setData === 'function') dash.setData('ai_plan', rows);
+  };
+  const stopPlan = async (id) => {
+    if (brief.planBusy) return;
+    brief.planBusy = true;
+    try {
+      const r = await A.api('POST', '/api/plan/withdraw', {id});
+      toPage(r.page);
+      brief.plans = arr(r.plans);
+      planShow();
+    } catch (err) {
+      sayEn(brief.planMsg, err.message, 'bad');
+    }
+    brief.planBusy = false;
+    briefLoad();
+  };
+  const planFocus = (rec, f) => {
+    const sec = el('section', 'ed-plan-focus'), items = obj(rec.items), prog = arr(rec.progress);
+    sec.append(el('h5', 'ed-plan-h', txt(f.title) || txt(f.plan_item) || 'Focus'));
+    const item = txt(f.plan_item), known = obj(items[item]);
+    if (item && txt(known.title)) sec.append(el('p', 'ed-plan-sub', item + ' · ' + txt(known.title)));
+    const part = (title, node) => {
+      sec.append(el('h6', 'ed-plan-h2', title), node);
+    };
+    const obs = arr(f.observations).map((o) => txt(obj(o).text)).filter(Boolean);
+    if (obs.length) part('What the data shows (measured)', listOf(obs));
+    const causes = arr(f.likely_causes).map((c) => {
+      c = obj(c);
+      const t = txt(c.text);
+      if (!t) return null;
+      const conf = txt(c.confidence), check = txt(c.how_to_check);
+      const lines = [t + (conf ? ` (${conf} confidence)` : '')];
+      if (check) lines.push('Check: ' + check);
+      return lines;
+    }).filter(Boolean);
+    if (causes.length) part('Likely causes (suspected: the game logs the ball, not your body)', listOf(causes));
+    const tech = arr(f.technique).map((t) => {
+      t = obj(t);
+      const cue = txt(t.cue), why = txt(t.why);
+      return cue ? cue + (why ? ' Why: ' + why : '') : '';
+    }).filter(Boolean);
+    if (tech.length) part('What to change', listOf(tech));
+    const drills = arr(f.drills).map(obj).filter((d) => txt(d.name) || txt(d.setup));
+    if (drills.length) {
+      const box = el('div', 'ed-plan-drills');
+      for (const d of drills) {
+        const one = el('div', 'ed-plan-drill'), name = el('b', '', txt(d.name) || 'Drill');
+        const nm = el('p', 'ed-plan-name');
+        nm.append(name);
+        one.append(nm);
+        const preset = txt(d.ball_machine_preset);
+        if (preset) {
+          const own = obj(items[preset.split('-')[0]]);
+          one.append(el('p', 'ed-plan-sub', 'Ball machine preset ' + preset + (txt(own.title)
+            ? ` (${txt(own.title)}; Train in game above puts the plan's presets on your Quest)` : '')));
+        }
+        const body = [txt(d.setup), txt(d.sets), txt(d.success) ? 'Success: ' + txt(d.success) : ''].filter(Boolean)
+          .map((x) => (/[.!?:]$/.test(x) ? x : x + '.')).join(' ');
+        if (body) one.append(el('p', '', body));
+        const steps = arr(d.progression).map(txt).filter(Boolean);
+        if (steps.length) one.append(listOf(steps, true));
+        box.append(one);
+      }
+      part('Drills', box);
+    }
+    const targets = arr(f.targets).map(obj).filter((t) => txt(t.metric));
+    if (targets.length) {
+      const lines = targets.map((t) => {
+        const label = txt(obj(rec.labels)[t.metric]) || txt(obj(rec.labels)[metricKey(t.metric)]) || txt(t.metric);
+        const now = txt(t.now_pct), aim = txt(t.target_pct), by = txt(t.by);
+        const first = `${label}: ${now ? now + '% now' : 'no figure now'}${aim ? ', aim for ' + aim + '%' : ''}${by ? ' ' + by : ''}`;
+        const row = prog.map(obj).find((p) => metricKey(p.metric) === metricKey(t.metric) && txt(p.focus) === item);
+        return row ? [first, sinceLine(row)] : [first];
+      });
+      part('Targets', listOf(lines));
+    }
+    return sec;
+  };
+  const planStop = (rec, again, label) => twoClick(label, again, () => stopPlan(rec.id));
+  const planHead = (rec) => {
+    const out = el('div', 'ed-plan-top');
+    out.append(el('p', 'ed-plan-line', `${txt(rec.id)}, from your AI on ${txt(rec.brief)} (your matches up to ${ended(rec.created)}), ` +
+      `kept ${when(rec.saved_at, false)}.`));
+    if (rec.ok === false) {
+      const warn = el('p', 'ed-plan-warn', 'Kept although it did not pass the checks.');
+      out.append(warn);
+      const errs = arr(rec.errors).map(txt).filter(Boolean);
+      if (errs.length) out.append(detailsOf('The problems', listOf(errs)));
+    }
+    return out;
+  };
+  const planShow = () => {
+    const host = brief.plansBox, plans = brief.plans;
+    host.replaceChildren();
+    if (!plans.length) {
+      host.append(el('p', 'ed-brief-none', 'No plan kept yet. Copy a brief, give it to your AI, and paste its answer above.'));
+      return;
+    }
+    // In short here: the Training plan carries its cues, drills and targets. The whole plan, as the AI wrote it (the
+    // likely causes are only there), stays shut until asked for.
+    const rec = obj(plans[0]), plan = obj(rec.plan), rid = txt(rec.id), focus = arr(plan.focus).map(obj);
+    host.append(planHead(rec));
+    const names = focus.map((f) => txt(obj(obj(rec.items)[txt(f.plan_item)]).title) || txt(f.title) || txt(f.plan_item)).filter(Boolean);
+    if (names.length) {
+      host.append(el('p', 'ed-plan-works', `It works on ${names.join(' and ')}, and leads the Training plan: its items come ` +
+        'first there, with its cues, drills and targets, and Train in game picks them.'));
+    }
+    const whole = el('div', 'ed-plan-whole');
+    if (txt(plan.summary)) whole.append(el('p', 'ed-plan-summary', txt(plan.summary)));
+    focus.forEach((f) => whole.append(planFocus(rec, f)));
+    if (txt(plan.not_measurable)) {
+      whole.append(el('h6', 'ed-plan-h2', 'What the data cannot show'), el('p', '', txt(plan.not_measurable)));
+    }
+    host.append(detailsOf('The whole plan, as your AI wrote it', whole));
+    const warns = arr(rec.warnings).map(txt).filter(Boolean);
+    if (warns.length) host.append(detailsOf(`${plural(warns.length, 'note', 'notes')} from the checks`, listOf(warns)));
+    const row = el('div', 'ed-machine-row'), go = el('button', 'ed-app-btn', 'Show it on the Training plan');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      const line = document.getElementById('plan-ai');
+      const there = line && !line.hidden ? line : document.getElementById('plan');
+      if (!there) return;
+      if (window.ER && typeof ER.goto === 'function') ER.goto(there);
+      else there.scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+    row.append(go, planStop(rec, 'Click again to stop using ' + rid, 'Stop using this plan'));
+    host.append(row);
+    if (plans.length > 1) {
+      const older = el('div', 'ed-plan-older');
+      for (const o of plans.slice(1).map(obj)) {
+        const one = el('div', 'ed-plan-old'), id = txt(o.id), sum = txt(obj(o.plan).summary);
+        one.append(el('p', '', `${id}, kept ${when(o.saved_at, false)}${sum ? ': ' + sum : ''}`));
+        if (o.ok === false) one.append(el('p', 'ed-plan-warn', 'Kept although it did not pass the checks.'));
+        const lines = arr(o.progress).map(obj).map((p) => `${txt(p.label) || txt(p.metric)}: ${sinceLine(p)}`);
+        if (lines.length) one.append(listOf(lines));
+        one.append(planStop(o, 'Click again to stop using ' + id, 'Stop using it'));
+        older.append(one);
+      }
+      host.append(detailsOf(`Earlier plans (${plans.length - 1})`, older));
+    }
+  };
   const briefShow = () => {
     const v = brief.v;
     if (!v) return;
-    const line = (b, z) => {        // a word count in English only: Chinese has no spaces to count by
-      const at = ended(b.stamp, z), words = b.words.toLocaleString();
-      if (b.saved) {
-        return z ? `自 ${b.name} 之後沒有新比賽，所以這就是先前留下的那份簡報（到 ${at} 結束的比賽為止）。`
-          : `No new matches since ${b.name}, so this is the brief kept before (up to your match that ended ${at}, ${words} words).`;
-      }
-      if (b.previous) {
-        return z ? `自 ${b.previous} 之後有新比賽：這份到 ${at} 結束的比賽為止。複製時會另存為 ${b.name}。`
-          : `New matches since ${b.previous}: this brief is up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
-      }
-      return z ? `到 ${at} 結束的比賽為止。複製時會存為 ${b.name}。`
-        : `Up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
-    };
-    for (const [k, el] of Object.entries(brief.sizes)) {
-      const n = v.sizes && v.sizes[k];
-      el.replaceChildren(...(n ? two(`about ${about(n.en)} words`, `約 ${about(n.zh)} 字`) : []));
+    const b = obj(v.brief);
+    for (const [k, size] of Object.entries(brief.sizes)) {
+      const n = obj(v.sizes)[k];
+      size.textContent = typeof n === 'number' ? `about ${about(n)} words` : '';
     }
-    // an app started before there were lengths (its page read anew from disk) answers with the one brief it has
-    brief.pick.hidden = !(v.length in LENGTHS);
-    const [name, nameZh] = LENGTHS[v.length] || [];
-    brief.copyLabel.replaceChildren(...(name ? two(`Copy the ${name.toLowerCase()} brief`, `複製${nameZh}簡報`)
-      : two('Copy the brief', '複製簡報')));
-    brief.state.replaceChildren(...two(line(v.en, false), line(v.zh, true)));
-    brief.textEn.textContent = v.en.text;
-    brief.textZh.textContent = v.zh.text;
-    if (brief.folder) brief.folder.hidden = !(v.en.saved || v.zh.saved);
+    const name = (LENGTHS[v.length] || [])[0];
+    brief.copyLabel.textContent = name ? `Copy the ${name.toLowerCase()} brief` : 'Copy the brief';
+    const at = ended(b.stamp), words = (b.words || 0).toLocaleString();
+    brief.state.textContent = b.saved ? `Kept as ${b.name}, up to your match that ended ${at} (${words} words).`
+      : `Up to your match that ended ${at} (${words} words). Copying keeps it as ${b.name}.`;
+    brief.text.textContent = b.text || '';
+    if (brief.folder) brief.folder.hidden = !b.saved;
     brief.copy.disabled = brief.busy || brief.loading;
+    const now = JSON.stringify(v.plans || []);
+    if (now !== brief.plansSeen) {
+      brief.plansSeen = now;
+      brief.plans = arr(v.plans);
+      planShow();
+    }
   };
   const briefLoad = async () => {
     const length = brief.length, ask = ++brief.asked;
@@ -729,7 +923,7 @@
       brief.loading = false;
       brief.v = null;                          // nothing to copy at the length picked; asked again after an import
       brief.copy.disabled = true;
-      say(brief.msg, err.message, briefZh(err.message), 'bad');
+      sayEn(brief.msg, err.message, 'bad');
     }
   };
   const briefUi = (s) => {
@@ -741,32 +935,22 @@
     }
     const noapp = document.getElementById('brief-noapp');
     if (noapp) noapp.hidden = true;
-    const box = document.createElement('div'), state = document.createElement('p'), row = document.createElement('div'),
-      copy = document.createElement('button'), msg = document.createElement('span'), read = document.createElement('details'),
-      sum = document.createElement('summary'), textEn = document.createElement('pre'), textZh = document.createElement('pre'),
-      pick = document.createElement('fieldset'), legend = document.createElement('legend'),
-      copyLabel = document.createElement('span');
-    box.className = 'ed-share ed-bm ed-brief';
+    const box = el('div', 'ed-share ed-bm ed-brief'), step1 = el('div', 'ed-brief-step'), step2 = el('div', 'ed-brief-step'),
+      step3 = el('div', 'ed-brief-step');
     box.id = 'ed-brief';
-    // the length first: three choices, each with its size for this data, then the brief of the one picked to copy
-    pick.className = 'ed-brief-len';
+    // step 1: the length first, three choices each with its size for this data, then the brief of the one picked to copy
+    const pick = el('fieldset', 'ed-brief-len'), legend = el('legend', '', '1. Copy a brief');
     pick.id = 'ed-brief-len';
-    legend.append(...two('Pick a length', '選擇長度'));
     pick.append(legend);
     const sizes = {}, length = lengthKept();
-    for (const [k, [name, nameZh, who, whoZh]] of Object.entries(LENGTHS)) {
-      const opt = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span'),
-        head = document.createElement('b'), size = document.createElement('span'), for_ = document.createElement('small');
-      opt.className = 'ed-brief-opt';
+    for (const [k, [name, who]] of Object.entries(LENGTHS)) {
+      const opt = el('label', 'ed-brief-opt'), input = el('input'), text = el('span', 'ed-brief-opt-text'),
+        size = el('span', 'ed-brief-size');
       input.type = 'radio';
       input.name = 'ed-brief-length';
       input.value = k;
       input.checked = k === length;
-      text.className = 'ed-brief-opt-text';
-      head.append(...two(name, nameZh));
-      size.className = 'ed-brief-size';
-      for_.append(...two(who, whoZh));
-      text.append(head, size, for_);
+      text.append(el('b', '', name), size, el('small', '', who));
       opt.append(input, text);
       pick.append(opt);
       sizes[k] = size;
@@ -783,44 +967,130 @@
         briefLoad();
       });
     }
-    state.className = 'ed-brief-state';
+    const state = el('p', 'ed-brief-state'), row = el('div', 'ed-machine-row'), copy = el('button', 'ed-app-btn ed-app-main ed-bm-go'),
+      copyLabel = el('span'), msg = el('span', 'ed-app-msg'), read = el('details', 'ed-brief-read'),
+      text = el('pre', 'ed-brief-text');
     state.id = 'ed-brief-state';
-    row.className = 'ed-machine-row';
     copy.type = 'button';
-    copy.className = 'ed-app-btn ed-app-main ed-bm-go';
     copy.id = 'ed-brief-copy';
     copy.disabled = true;
-    const [name0, nameZh0] = LENGTHS[length];
-    copyLabel.append(...two(`Copy the ${name0.toLowerCase()} brief`, `複製${nameZh0}簡報`));
+    copyLabel.textContent = `Copy the ${LENGTHS[length][0].toLowerCase()} brief`;
     copy.append(copyLabel);
     row.append(copy);
     let folder = null;
     if (!s.remote) {          // where it is kept is the computer's business
-      folder = document.createElement('button');
+      folder = el('button', 'ed-app-link', 'Open the folder');
       folder.type = 'button';
-      folder.className = 'ed-app-link';
       folder.id = 'ed-brief-folder';
       folder.hidden = true;
-      folder.append(...two('Open the folder', '開啟資料夾'));
       folder.addEventListener('click', () => openSub('export/coaching'));
       row.append(folder);
     }
-    msg.className = 'ed-app-msg';
     msg.setAttribute('role', 'status');
-    read.className = 'ed-brief-read';
-    sum.append(...two('Read it here', '在這裡閱讀'));
-    textEn.dataset.l = 'en';
-    textZh.dataset.l = 'zh';
-    textZh.lang = 'zh-Hant';
-    textEn.className = textZh.className = 'ed-brief-text';
-    textEn.tabIndex = textZh.tabIndex = 0;
-    read.append(sum, textEn, textZh);
-    box.append(pick, state, row, msg, read);
+    text.tabIndex = 0;
+    read.append(el('summary', '', 'Read it here'), text);
+    step1.append(pick, state, row, msg, read);
+
+    // step 2: the AI's answer pasted back
+    const paste = el('textarea', 'ed-plan-paste'), prow = el('div', 'ed-machine-row'),
+      check = el('button', 'ed-app-btn ed-app-main ed-bm-go', 'Check the plan'), pmsg = el('span', 'ed-app-msg'),
+      res = el('div', 'ed-plan-result');
+    paste.id = 'ed-plan-paste';
+    paste.rows = 6;
+    paste.placeholder = "Paste your AI's whole answer here";
+    paste.setAttribute('aria-label', "Your AI's plan");
+    paste.spellcheck = false;
+    check.type = 'button';
+    check.id = 'ed-plan-check';
+    check.disabled = true;
+    pmsg.setAttribute('role', 'status');
+    prow.append(check);
+    step2.append(el('h4', 'ed-brief-h', '2. Paste your AI’s plan'), paste, prow, pmsg, res);
+
+    // step 3: the plan kept
+    const plansBox = el('div', 'ed-plan');
+    plansBox.id = 'ed-plan';
+    plansBox.setAttribute('aria-live', 'polite');
+    step3.append(el('h4', 'ed-brief-h', 'Your plan'), plansBox);
+    box.append(step1, step2, step3);
     host.append(box);
-    brief = {box, pick, sizes, state, copy, copyLabel, folder, msg, read, textEn, textZh, length, v: null, busy: false,
-      loading: false, asked: 0};
+    brief = {box, sizes, state, copy, copyLabel, folder, msg, read, text, length, v: null, busy: false, loading: false,
+      asked: 0, plans: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false};
+    planShow();
+
+    const checkState = () => {
+      check.disabled = brief.checking || !paste.value.trim();
+    };
+    paste.addEventListener('input', checkState);
+    // the clipboard where the page may use it, else the text selected for Ctrl+C; says so in `out`
+    const copyOrSelect = async (what, pre, out, done) => {
+      if (await copyText(what)) return say(out, done, done, 'ok');
+      if (pre.closest('details')) pre.closest('details').open = true;
+      getSelection().selectAllChildren(pre);
+      sayEn(out, 'This browser would not copy it: the text is selected, so press Ctrl+C.', 'bad');
+    };
+    const kept = (r) => {
+      let t = `It passes the checks and is kept as ${r.kept}.`;
+      if (r.ok === false) t = `Kept as ${r.kept}, although it did not pass the checks.`;
+      const n = arr(r.warnings).length;
+      if (r.ok !== false && n) t += ` The checks left ${plural(n, 'note', 'notes')} on it: see below.`;
+      if (Array.isArray(r.page) && r.page.length) t += ' The Training plan and Train in game now follow it.';
+      toPage(r.page);
+      sayEn(pmsg, t, 'ok');
+      res.replaceChildren();
+      paste.value = '';
+      checkState();
+      briefLoad();
+    };
+    const send = async (keep) => {
+      const body = {text: paste.value};
+      if (keep) body.keep = true;
+      brief.checking = check.disabled = true;
+      sayEn(pmsg, keep ? 'Keeping it…' : 'Checking the plan…');
+      let r = null;
+      try {
+        r = await A.api('POST', '/api/plan', body);
+      } catch (err) {
+        sayEn(pmsg, err.message, 'bad');
+      }
+      brief.checking = false;
+      checkState();
+      if (!r) return;
+      if (r.kept) return kept(r);
+      pmsg.replaceChildren();
+      pmsg.className = 'ed-app-msg';
+      res.replaceChildren();
+      const errs = arr(r.errors).map(txt).filter(Boolean);
+      res.append(el('p', 'ed-app-msg bad', `${plural(errs.length, 'problem', 'problems')}: the plan does not match the facts in the brief yet. ` +
+        'Copy the message below, paste it back to your AI, and paste its new answer here.'));
+      const fixRow = el('div', 'ed-machine-row'), fixBtn = el('button', 'ed-app-btn', 'Copy the fix message'),
+        fixMsg = el('span', 'ed-app-msg'), fix = el('pre', 'ed-brief-text');
+      fixBtn.type = 'button';
+      fix.textContent = txt(r.fix);
+      fix.tabIndex = 0;
+      fixBtn.addEventListener('click', () => copyOrSelect(txt(r.fix), fix, fixMsg, 'Copied. Paste it into your AI chat.'));
+      fixRow.append(fixBtn);
+      if (r.plan !== null && r.plan !== undefined) {
+        const anyway = el('button', 'ed-app-link', 'Keep it anyway');
+        anyway.type = 'button';
+        anyway.addEventListener('click', () => {
+          anyway.disabled = true;
+          send(true).then(() => {
+            anyway.disabled = false;
+          });
+        });
+        fixRow.append(anyway);
+      }
+      res.append(fixRow, fixMsg, fix);
+      if (errs.length) res.append(detailsOf('The problems', listOf(errs)));
+      if (txt(r.note)) res.append(el('p', 'ed-plan-sub', txt(r.note)));
+    };
+    check.addEventListener('click', () => {
+      if (!brief.checking && paste.value.trim()) send(false);
+    });
+
     copy.addEventListener('click', async () => {
-      const lang = zh() ? 'zh' : 'en', v = brief.v, b = v && v[lang];
+      const v = brief.v, b = v && v.brief;
       if (!b || brief.busy || brief.loading) return;
       brief.busy = copy.disabled = true;
       const copying = copyText(b.text);        // first, while the click still counts as the person's own
@@ -828,27 +1098,21 @@
       msg.className = 'ed-app-msg';
       const copied = await copying;
       try {
-        const r = await A.api('POST', '/api/coach', {lang, length: v.length});
-        v[lang] = r;
+        const r = await A.api('POST', '/api/coach', {length: v.length});
+        v.brief = r;
         if (brief.v === v) briefShow();
         if (r.text !== b.text) {        // new matches came in since this page asked: the copy is the older brief
-          say(msg, 'There are newer matches than this page showed: press Copy the brief again for the newer brief.',
-            '有比這頁顯示的更新的比賽：請再按一次「複製簡報」取得較新的簡報。', 'bad');
+          sayEn(msg, 'There are newer matches than this page showed: press Copy again for the newer brief.', 'bad');
         } else if (!copied) {
           read.open = true;
-          getSelection().selectAllChildren(lang === 'zh' ? textZh : textEn);
-          say(msg, 'This browser would not copy it: the brief is selected below, so press Ctrl+C (or copy it from the menu).',
-            '這個瀏覽器無法複製：簡報已在下方選取，請按 Ctrl+C（或從選單複製）。', 'bad');
-        } else if (r.new) {
-          say(msg, `Copied, and kept as a new brief: ${r.name}. Paste it into an AI coaching tool, or give it to a coach.`,
-            `已複製，並另存為新的簡報：${r.name}。可貼到 AI 教練工具，或交給教練。`, 'ok');
+          getSelection().selectAllChildren(text);
+          sayEn(msg, 'This browser would not copy it: the brief is selected below, so press Ctrl+C.', 'bad');
         } else {
-          say(msg, `Copied. No new matches since ${r.name}, so this is the brief kept before: no new file.`,
-            `已複製。自 ${r.name} 之後沒有新比賽，所以這是先前留下的簡報：沒有寫新檔案。`, 'ok');
+          sayEn(msg, `Copied and kept as ${r.name}. Paste it into your own AI chat (ChatGPT, Claude, Gemini or another), ` +
+            'then paste its whole answer below.', 'ok');
         }
       } catch (err) {
-        say(msg, copied ? 'Copied, but not kept: ' + err.message : err.message,
-          copied ? '已複製，但沒有存檔：' + briefZh(err.message) : briefZh(err.message), 'bad');
+        sayEn(msg, copied ? 'Copied, but not kept: ' + err.message : err.message, 'bad');
       }
       brief.busy = false;
       copy.disabled = !brief.v || brief.loading;
@@ -1219,6 +1483,7 @@
     if (s.home) document.querySelectorAll('.ed-home-text').forEach((el) => (el.textContent = s.home));
     bar.phone.hidden = !!s.remote || !s.matches;      // the phone link is for a dashboard, so it waits for one
     bar.quit.hidden = bar.restart.hidden = !!s.remote;
+    bar.quest.closest('label').hidden = !!s.remote;   // the computer's Quest address is set at the computer
     if (gs) bar.imp.hidden = true;                      // the welcome page imports from its guide
     bar.version.textContent = 'elevendash ' + s.version;
     bar.shortcut.hidden = !s.shortcut;
@@ -1376,7 +1641,9 @@
   bar.set.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const s = await A.api('POST', '/api/settings', {quest: bar.quest.value, hand: bar.hand.value, theme: bar.theme.value, lang: bar.lang.value});
+      const body = {hand: bar.hand.value, theme: bar.theme.value, lang: bar.lang.value};
+      if (!(last && last.remote)) body.quest = bar.quest.value;     // the app refuses the Quest address from the phone
+      const s = await A.api('POST', '/api/settings', body);
       say(bar.setMsg, 'Saved.', '已儲存。', 'ok');
       if (s.started) {
         mine = true;
@@ -1552,6 +1819,9 @@
 
   // The welcome page's own look and language switches, like the dashboard's, kept as the settings it opens with.
   const wTheme = $('ed-w-theme'), wLang = $('ed-w-lang');
+  // the language switches only while Chinese is shown (page.py CHINESE); the page is in English otherwise
+  if (wLang) wLang.hidden = !A.conf.zh;
+  if ($('ed-lang-field')) $('ed-lang-field').hidden = !A.conf.zh;
   if (wTheme && wLang) {
     const root = document.documentElement;
     const look = () => {

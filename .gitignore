@@ -1,5 +1,6 @@
 # A workspace (your data) can sit inside the repository: none of it is ever committed.
 elevendash.json
+elevendash.json.*.tmp
 # Game logs hold account tokens, location and device ids. They never leave your computer.
 logs/
 *.log
@@ -48,6 +49,7 @@ dist/
 
 # The app (elevendash app): your match notes, the running app's port, logs on their way in
 notes.json
+plans.json
 .app.json
 .incoming/
 .import.json

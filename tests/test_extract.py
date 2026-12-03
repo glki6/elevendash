@@ -72,5 +72,27 @@ class Online(unittest.TestCase):
         self.assertEqual(p2['hits'][1]['shot'], 'Drive')
 
 
+class CutLog(unittest.TestCase):
+    def test_a_log_cut_halfway_through_a_line(self):
+        """A copy taken while the game writes the log can end halfway through a line. That line is left for the next
+        import and everything before it is read; a cut score, level or collision line used to raise, and the whole
+        log was left out of the build."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'ALL-02.01.2026.8.00.00.PM.log')
+            online_log(path)
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        name = os.path.basename(path)
+        whole = extract.extract_log(name, text=text)
+        score = text.rindex('updating gameScore side A from 0 to 1')
+        for cut in ('updating gameScore side A from 0 to', 'updating gameScore side'):
+            (m,) = extract.extract_log(name, text=text[:score + len(cut)])
+            self.assertEqual(len(m['games'][0]['points']), 1)       # the second point's score is not in yet
+        stamp = text[text.rindex('\n', 0, len(text) - 1) + 1:].split(' ')[0]
+        for tail in ('[AI]Difficulty:', '[Physics-BallCollisions]MyCollision:\n\tgameTime:'):
+            self.assertEqual(extract.extract_log(name, text=f'{text}{stamp} {tail}'), whole)
+        self.assertEqual(extract.extract_log(name, text=text.rstrip('\n')), extract.extract_log(name, text=text[:text.rindex('\n', 0, len(text) - 1) + 1]))
+
+
 if __name__ == '__main__':
     unittest.main()
