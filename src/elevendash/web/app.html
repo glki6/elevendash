@@ -145,20 +145,21 @@
       <small><span data-l="en">A backup is one file with your game logs, notes and settings, to move to another computer: on the new one, the welcome screen restores it. The logs hold your Eleven and Meta account tokens, so keep the file on your own drives and never send or post it. An export is matches, points and shots as tables for other tools: match data only, with no log lines, tokens or account details. The coaching brief is now in Coaching, under the training plan. The report for a bug holds versions, counts and the problems found in reading your logs, with nothing private: paste it into a bug report.</span><span data-l="zh" lang="zh-Hant">備份是一個檔案，裡面有你的遊戲記錄、筆記和設定，用來搬到另一部電腦：在新電腦上，歡迎畫面可以把它還原。記錄含有你的 Eleven 與 Meta 帳號權杖，所以這個檔案只能放在自己的磁碟上，切勿傳送或張貼。匯出是把比賽、每一分和每一板寫成表格，給其他工具使用：只有比賽資料，沒有記錄原文、權杖或帳號資料。訓練簡報現在在「指導」區，訓練計劃下方。問題回報用的報告只有版本、數量和讀取記錄時發現的問題，沒有任何私人資料：把它貼到問題回報裡即可。</span></small>
       <span class="ed-app-msg" id="ed-mine-msg" role="status"></span>
     </div>
+    <!-- Your coaching books: app.js moves this into Coaching with your own AI, folded above Copy a brief -->
     <div class="ed-app-data ed-books" id="ed-books" hidden>
       <div class="ed-app-data-btns">
-        <b>Your coaching books</b>
-        <button type="button" class="ed-app-link" id="ed-books-add">Add a book…</button>
-        <input type="file" id="ed-books-input" accept=".epub,.pdf,.md,.markdown,.txt" hidden>
+        <b id="ed-books-head">Your coaching books</b>
+        <button type="button" class="ed-app-link" id="ed-books-add">Add books…</button>
+        <input type="file" id="ed-books-input" accept=".epub,.pdf,.md,.markdown,.txt" multiple hidden>
       </div>
-      <p class="ed-books-none" id="ed-books-none">No books added. Add a coaching book you own and the coaching brief brings in the passages that fit your weak spots, for your AI to cite.</p>
+      <p class="ed-books-none" id="ed-books-none">No books added. Add coaching books you own, one or several at once, and the coaching brief brings in the passages that fit your weak spots, for your AI to cite.</p>
       <ul class="ed-books-list" id="ed-books-list" hidden></ul>
       <fieldset class="ed-brief-len ed-books-mode" id="ed-books-mode">
         <legend>Your books in the coaching brief</legend>
         <label class="ed-brief-opt"><input type="radio" name="ed-books-mode" value="passages"><span class="ed-brief-opt-text"><b>Passages from my books</b><small>Found on this computer: the brief holds the passages that fit your weak spots, and your AI cites them by number.</small></span></label>
         <label class="ed-brief-opt"><input type="radio" name="ed-books-mode" value="own"><span class="ed-brief-opt-text"><b>My AI already has my books</b><small>For an AI that has your books already, uploaded to a project or chat: the brief holds no passages and asks it to cite the book, chapter and page.</small></span></label>
       </fieldset>
-      <small>EPUB, PDF, Markdown or text, up to <span id="ed-books-most">200</span> MB. Your books and the passages cut from them stay on this computer: they are never in a backup, an export or a dashboard you share. A brief you copy holds the passages chosen for it, so pasting it into your AI sends those passages to its maker, as it does your match facts.</small>
+      <small>EPUB, PDF, Markdown or text, up to <span id="ed-books-most">200</span> MB each. Your books and the passages cut from them stay on this computer: they are never in a backup, an export or a dashboard you share. A brief you copy holds the passages chosen for it, so pasting it into your AI sends those passages to its maker, as it does your match facts.</small>
       <small id="ed-books-pdf" hidden>Reading PDF books needs the pypdf package, which this copy of the app does not have: <code>pip install pypdf</code> in its Python, or add the book as EPUB or text.</small>
       <span class="ed-app-msg" id="ed-books-msg" role="status"></span>
     </div>

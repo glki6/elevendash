@@ -141,18 +141,8 @@
     } else if (!r.ok && s.kind === 'logs') {
       say(bar.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
       if (logs.msg) say(logs.msg, 'Not exported: ' + (r.message || 'the logs could not be read'), '未能匯出：' + (r.message || '無法讀取記錄'), 'bad');
-    } else if (r.code === 'book') {
-      const t = `Added ${r.title}: ${plural(r.passages, 'passage', 'passages')} to bring into your coaching brief.`;
-      sayEn(bar.msg, t, 'ok');
-      sayEn(bk.msg, t, 'ok');
-      booksLoad();
-      booksChanged();
-    } else if (!r.ok && s.kind === 'book') {
-      const t = 'Not added: ' + (r.message || 'the book could not be read');
-      sayEn(bar.msg, t, 'bad');
-      sayEn(bk.msg, t, 'bad');
-      if (/details are below/.test(r.message || '')) showLog(s.lines, true);     // an unexpected failure: its details
-      booksLoad();
+    } else if (s.kind === 'book') {
+      bookDone(r, s);          // one of the books picked is in, or not: the next one goes, or what happened is said
     } else if (r.code === 'shared') {
       const en = `Dashboard to share written: ${r.file} (${plural(r.n, 'match', 'matches')}). It holds those matches only, as match data.`;
       const zh = `已寫入要分享的儀表板：${r.file}（${r.n} 場比賽）。裡面只有這些比賽的比賽資料。`;
@@ -929,8 +919,8 @@
     // how it brings in the player's own coaching books (books.py)
     const shelf = obj(b.books), nb = typeof shelf.books === 'number' ? shelf.books : 0, np = shelf.passages || 0;
     brief.books.textContent = shelf.mode === 'own'
-      ? 'Your books: it asks your AI to cite the books it already has' + (brief.remote ? '.' : ' (Settings › Your coaching books).')
-      : !nb ? (brief.remote ? '' : 'Add your own coaching books in Settings and it brings in passages from them for your AI to cite.')
+      ? 'Your books: it asks your AI to cite the books it already has' + (brief.remote ? '.' : ' (Your coaching books, above).')
+      : !nb ? (brief.remote ? '' : 'Add your own coaching books above and it brings in passages from them for your AI to cite.')
         : np ? `It holds ${plural(np, 'passage', 'passages')} from your ${nb === 1 ? 'book' : nb + ' books'} that fit your weak spots.`
           : nb === 1 ? 'Your book had no passages on these weak spots.' : `None of your ${nb} books had passages on these weak spots.`;
     brief.books.hidden = !brief.books.textContent;
@@ -1025,6 +1015,16 @@
     text.tabIndex = 0;
     read.append(el('summary', '', 'Read it here'), text);
     shelf.hidden = true;
+    // Your coaching books, folded above step 1: they are what the brief brings passages from (on the computer only)
+    if (!s.remote && bk.box) {
+      const fold = el('details', 'ed-brief-read ed-books-fold'), head = el('summary', '', 'Your coaching books');
+      fold.id = 'ed-books-fold';
+      bk.count = el('span', 'ed-books-count');
+      head.append(bk.count);
+      fold.append(head, bk.box);
+      if (bk.head) bk.head.hidden = true;          // the fold's own line says it
+      step1.append(fold);
+    }
     step1.append(pick, state, shelf, row, msg, read);
 
     // step 2: the AI's answer pasted back
@@ -1156,12 +1156,15 @@
     if (!s.busy) briefLoad();
   };
 
-  // Your coaching books (Settings, on the computer only; books.py): the books added, Add a book (read in by the app as
-  // a job), each one's title, author and language to correct, Remove, and how the brief brings them in. New text here
-  // is English only.
-  const bk = {box: $('ed-books'), add: $('ed-books-add'), input: $('ed-books-input'), none: $('ed-books-none'),
-    list: $('ed-books-list'), mode: $('ed-books-mode'), most: $('ed-books-most'), pdf: $('ed-books-pdf'), msg: $('ed-books-msg')};
+  // Your coaching books (on the computer only; books.py), folded above Copy a brief in Coaching with your own AI: the
+  // books added, Add books (one or several picked at once, each read in by the app as a job), each one's title, author
+  // and language to correct, Remove, and how the brief brings them in. New text here is English only.
+  const bk = {box: $('ed-books'), head: $('ed-books-head'), add: $('ed-books-add'), input: $('ed-books-input'),
+    none: $('ed-books-none'), list: $('ed-books-list'), mode: $('ed-books-mode'), most: $('ed-books-most'),
+    pdf: $('ed-books-pdf'), msg: $('ed-books-msg'), count: null};
   let bkView = null, bkAsked = 0, bkEditing = '';
+  // the books picked and not yet read in: the app reads one book at a time, so the next goes when the one before is in
+  let bkQueue = null;        // {files, at, added: [{title, passages}], failed: [{name, why}], busy, ran, log}
   const FORMAT_NAME = {epub: 'EPUB', pdf: 'PDF', markdown: 'Markdown', text: 'text', md: 'Markdown', txt: 'text'};
   const booksChanged = () => {
     if (brief && !brief.busy) briefLoad();      // the brief's passages come from the books: ask for it again
@@ -1266,7 +1269,8 @@
     bk.pdf.hidden = !!v.pdf;
     bk.input.accept = (arr(v.formats).length ? arr(v.formats) : ['.epub', '.pdf', '.md', '.markdown', '.txt'])
       .filter((f) => v.pdf || f !== '.pdf').join(',');
-    bk.add.disabled = !!(last && last.busy);
+    bk.add.disabled = !!bkQueue || !!(last && last.busy);
+    if (bk.count) bk.count.textContent = list.length ? ` · ${plural(list.length, 'book', 'books')}` : ' · none added';
   };
   const booksLoad = async () => {
     if (!bk.box || bk.box.hidden) return;
@@ -1278,30 +1282,82 @@
       if (ask === bkAsked) sayEn(bk.msg, err.message, 'bad');
     }
   };
+  // every book picked has gone in or not: say which, with each one's reason, once
+  const bookEnd = () => {
+    const q = bkQueue, one = q.files.length === 1;
+    bkQueue = null;
+    const left = q.busy ? q.files.slice(q.at).map((f) => f.name) : [], parts = [];
+    if (q.added.length === 1 && one) {
+      parts.push(`Added ${q.added[0].title}: ${plural(q.added[0].passages, 'passage', 'passages')} to bring into your coaching brief.`);
+    } else if (q.added.length) {
+      const n = q.added.reduce((sum, b) => sum + (b.passages || 0), 0);
+      parts.push(`Added ${plural(q.added.length, 'book', 'books')}, ${plural(n, 'passage', 'passages')} in all, to bring into your coaching brief.`);
+    }
+    if (q.failed.length) {
+      parts.push('Not added: ' + (one ? q.failed[0].why : q.failed.map((f) => `${f.name} — ${f.why}`).join('; ')) + '.');
+    }
+    if (left.length) {
+      parts.push(one ? 'Something else is running. Try again when it is done.'
+        : `Something else is running, so ${left.length === 1 ? 'this was' : 'these were'} not added: ${left.join(', ')}. Add ${left.length === 1 ? 'it' : 'them'} when it is done.`);
+    }
+    const t = parts.join(' '), cls = q.failed.length || left.length ? 'bad' : 'ok';
+    sayEn(bk.msg, t, cls);
+    if (q.ran && !left.length) sayEn(bar.msg, t, cls);      // a book was read in: the bar says how it went, as for any job
+    if (q.log) showLog(q.log, true);                         // an unexpected failure: its details
+    bk.add.disabled = !!(last && last.busy);
+    if (q.added.length) booksChanged();
+  };
+  const bookNext = (why) => {
+    const q = bkQueue;
+    if (why) q.failed.push({name: q.files[q.at].name, why: why.replace(/\.$/, '')});
+    if (!q.busy && ++q.at < q.files.length) return void setTimeout(bookSend, 0);    // after the status that said so
+    bookEnd();
+  };
+  const bookSend = async () => {
+    const q = bkQueue, file = q.files[q.at], most = (bkView && bkView.most_mb) || 200;
+    if (file.size > most * 1048576) return bookNext(`that file is larger than ${most} MB, too large for a book`);
+    bk.add.disabled = true;
+    sayEn(bk.msg, q.files.length > 1 ? `Adding ${q.at + 1} of ${q.files.length}: ${file.name}…` : `Copying ${file.name}…`);
+    mine = true;
+    let sent = false, why = '';
+    try {
+      const st = await A.api('POST', '/api/books/add?name=' + encodeURIComponent(file.name), undefined, file);
+      sent = st.httpStatus !== 409;
+      if (!sent) {
+        mine = false;
+        q.busy = true;
+      }
+      render(st);
+    } catch (err) {
+      mine = false;
+      if (/^something else is running/i.test(err.message)) q.busy = true;
+      else why = err.message;
+    }
+    if (!sent) bookNext(why);
+    poll();
+  };
+  // a book job of this page's is done (from finished): note how it went, then the next book or the end
+  const bookDone = (r, s) => {
+    booksLoad();
+    const q = bkQueue;
+    if (!q) return;
+    q.ran = true;
+    if (r.code === 'book') {
+      q.added.push({title: r.title, passages: r.passages});
+      return bookNext();
+    }
+    if (/details are below/.test(r.message || '')) q.log = s.lines;
+    bookNext(r.message || 'the book could not be read');
+  };
   if (bk.box) {
     bk.add.addEventListener('click', () => bk.input.click());
-    bk.input.addEventListener('change', async () => {
-      const file = bk.input.files[0];
+    bk.input.addEventListener('change', () => {
+      const files = Array.from(bk.input.files || []);
       bk.input.value = '';
-      if (!file) return;
-      const most = (bkView && bkView.most_mb) || 200;
-      if (file.size > most * 1048576) return sayEn(bk.msg, `That file is larger than ${most} MB, too large for a book.`, 'bad');
-      bk.add.disabled = true;
-      sayEn(bk.msg, `Copying ${file.name}…`);
-      mine = true;
-      try {
-        const st = await A.api('POST', '/api/books/add?name=' + encodeURIComponent(file.name), undefined, file);
-        if (st.httpStatus === 409) {
-          mine = false;
-          sayEn(bk.msg, 'Something else is running. Try again when it is done.', 'bad');
-        }
-        render(st);
-      } catch (err) {
-        mine = false;
-        bk.add.disabled = false;
-        sayEn(bk.msg, 'Not added: ' + err.message, 'bad');
-      }
-      poll();
+      if (!files.length) return;
+      if (bkQueue) return void bkQueue.files.push(...files);      // picked while others go in: they follow them
+      bkQueue = {files, at: 0, added: [], failed: [], busy: false, ran: false, log: null};
+      bookSend();
     });
     bk.mode.addEventListener('change', async (e) => {
       const m = e.target.value;
@@ -1675,8 +1731,8 @@
     if (bk.box) {
       const was = bk.box.hidden;
       bk.box.hidden = !!s.remote || !s.built;      // the books feed the coaching brief, which needs a dashboard
-      bk.add.disabled = !!s.busy;
-      if (was && !bk.box.hidden && !bar.set.hidden) booksLoad();
+      bk.add.disabled = !!s.busy || !!bkQueue;
+      if (was && !bk.box.hidden) booksLoad();
     }
     showReport(s.report);
     if (guide.quest && s.quest && !guide.quest.value && document.activeElement !== guide.quest) guide.quest.value = s.quest;
@@ -1829,7 +1885,6 @@
     bar.set.hidden = false;
     bar.setBtn.setAttribute('aria-expanded', 'true');
     loadPhone();
-    booksLoad();
     if (focusQuest) bar.quest.focus();
   };
   bar.setBtn.addEventListener('click', () => {
@@ -1840,10 +1895,7 @@
     bar.setMsg.textContent = '';
     bar.phoneMsg.textContent = '';
     bar.phoneMsg.className = 'ed-app-msg';
-    if (open) {
-      loadPhone();
-      booksLoad();
-    }
+    if (open) loadPhone();
   });
   bar.set.addEventListener('submit', async (e) => {
     e.preventDefault();

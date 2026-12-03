@@ -215,8 +215,8 @@ Ball machine training ticks those items, and the Overview shows the first of the
 The brief holds match data only (and, with your own books added, passages from them), with no log lines, tokens or account details, and nothing is sent anywhere by the dashboard. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
 came back.
 
-**Your own coaching books.** In Settings › Your coaching books, add coaching books you own (EPUB, PDF, Markdown or
-text). The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your
+**Your own coaching books.** In Coaching with your own AI, open Your coaching books above Copy a brief and add
+coaching books you own, one or several at once (EPUB, PDF, Markdown or text). The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your
 workspace: never in a backup, an export or a dashboard you share. For each measure worth practising, the brief brings
 in the passages that fit it best, found on your computer by keyword search (no AI is involved), numbered B1, B2 …
 Your AI cites them by number, the check accepts only the numbers that brief gave, and Your plan and the Training plan

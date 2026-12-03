@@ -11,7 +11,7 @@ Speech server**), the text of each tip read out goes to it, and nothing else; it
 
 The coaching brief is text you paste into an AI chat yourself; elevendash sends it nowhere. Pasting it sends what it
 holds to the company that runs that AI: the facts from your matches and, if you added your own coaching books
-(**Settings › Your coaching books**, or `elevendash books`), the passages chosen from them for that brief. The books
+(**Coaching with your own AI › Your coaching books**, or `elevendash books`), the passages chosen from them for that brief. The books
 and the passages cut from them stay in `books/` in your workspace: never in a backup, an export, a dashboard file or
 a bug report, and the phone cannot list, add or remove them. With **My AI already has my books** the brief holds no
 passages.
