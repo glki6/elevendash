@@ -1,3 +1,10 @@
+## What's new in 1.4.0
+
+- **Pick the trainer's voice.** **Settings › Trainer › Voice** lists the voices this computer or phone has, with **Try it**. **Automatic** now takes the most natural one that reads on the device. Voices marked *online* send the tip's text to the browser's maker to be read out; Edge on Windows and phones have natural-sounding ones.
+- **Your own speech server.** Under **Speech server**, give the address of any server that takes OpenAI's speech requests: one on your own computer, such as Kokoro-FastAPI or openedai-speech, or OpenAI's own with your key. **Automatic** then uses it on the computer and your phone, and falls back to the device's voice if it does not answer. Only the tip's text is sent. The key stays on your computer, out of backups and bug reports.
+- **Restart the app** in Settings, beside **Stop the app**: the page reloads by itself when the app is back.
+- Export logs says plainly that **Everything** still takes out tokens, names, ids and addresses.
+
 ## What's new in 1.3.0
 
 - **Faster builds.** What each log reads as is now kept in `build\parsed.sqlite`, so a build reads only the logs that are new or have grown since the last one. With two months of logs a build takes about half the time. The first build after updating reads every log once more to fill it. The file is safe to delete; the next build simply reads every log again.
