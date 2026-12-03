@@ -36,9 +36,10 @@ It reads the files to be committed and every file version in the commits being p
 - No other people's data: no screenshots or dashboards with real player names unless they agreed.
 - The dashboard needs only the Python standard library. A new dependency needs a strong reason, and goes in an
   optional extra.
-- Everything a player sees is in English and Traditional Chinese. After changing any English text (the page, chart
-  labels, or the notes `builddata.py` writes), add its translation to `src/elevendash/web/zh-Hant.json` and run the
-  check, which must print 0 everywhere:
+- Everything a player sees is in English. The Traditional Chinese is still in the code, unused, so that a language
+  switch can come back: write new text in English only, and after changing any English text (the page, chart labels,
+  or the notes `builddata.py` writes) run the check, which must print `0 with other values` (placeholders that do
+  not match):
 
   ```
   python -c "import sys; sys.path.insert(0, 'src'); from elevendash import i18n; i18n.check()"

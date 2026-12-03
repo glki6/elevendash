@@ -7,6 +7,9 @@ Everything here is worked out from what the logs hold: every ball contact, with 
 the score. Each item says what it would show, where it goes on the page, and what it needs from the data. Items are in
 the order they are planned. Nothing here is a promise of a date.
 
+*Every item below is done, the last in v1.0.0. What came after (ball machine training, the trainer, coaching with your
+own AI and how your plan is going) is in the release notes, `packaging/windows/RELEASE.md`.*
+
 ## Next: what to do differently
 
 1. **After you attack.** *Done in v0.5.0.* Not just whether your fast loop or fast drive landed, but what happened next: won outright,
@@ -140,7 +143,7 @@ inside Find shots in Shot analysis (they follow its filters).
   Settings, not in the dashboard; import warnings show right after the import that caused them. Theme and language
   stay on the page.
 - **Unchanged:** local first, the single-file dashboard and PDF, AI and online kept apart, English and Traditional
-  Chinese.
+  Chinese. *Since v1.5.0 the page is in English only; the Chinese is still in the code.*
 
 ### How it will be done
 
@@ -157,6 +160,8 @@ inside Find shots in Shot analysis (they follow its filters).
 - **Which stroke to play against a kind of ball:** "Your strokes against these balls" in Find shots.
 - **What goes with a miss:** "Your misses against the ones you landed" in Find shots, including when you met the ball.
 - **Whether a training plan item has moved:** each item's number since it joined the plan.
+- **Whether a plan from your own AI worked:** How it is going, under the plan, keeps what it asked, the ball machine
+  practice of it your logs show, whether there are enough tries to judge and what changed apart (v1.5.0).
 - **Several players:** each player has their own workspace folder (`--dir`).
 
 ## Not planned
