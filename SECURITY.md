@@ -5,7 +5,9 @@ people you played online, your location and the headset's device id. elevendash 
 your computer: logs stay in your workspace, the dashboard file holds match data only, and the only network requests
 go to your own Quest: two read-only calls to import, and, only when you press **Train in game** or **Put back** (or run
 `elevendash machine --put` or `--undo`), one upload of the game's ball machine file, after a copy of the one there is
-kept. Nothing on the headset is ever deleted.
+kept. Nothing on the headset is ever deleted. If you set a speech server for the trainer (**Settings › Trainer ›
+Speech server**), the text of each tip read out goes to it, and nothing else; its key, if it needs one, is kept in
+`elevendash.json`, never sent to the page or the phone, and left out of backups and bug reports.
 
 The app (`elevendash app`) runs a small web server for your browser. It listens on 127.0.0.1 only, refuses requests
 whose Host is not its own address, and answers its import, settings and notes calls only when they carry a key that
@@ -17,8 +19,8 @@ encrypted connection; it is never on your Wi-Fi or the internet. Every request t
 from the link or QR code or from the cookie the first visit leaves (HttpOnly, SameSite=Strict). **New link** makes a
 new key and the old link stops working. From the phone you can import, change settings and copy the coaching brief
 (which keeps it in `export/coaching`, as on the computer), but not back up, restore, export or share, put ball machine
-presets on the Quest, open folders, make shortcuts or change the phone link, and the phone is never told where your
-files are.
+presets on the Quest, open folders, make shortcuts, change the phone link or the speech server, or stop or restart the
+app, and the phone is never told where your files are or the speech server's address.
 
 ## Reporting a problem
 
@@ -28,7 +30,8 @@ Please report privately anything that could expose someone's data, for example:
 - `elevendash redact` or **Export logs…** (`elevendash export-logs`) leaving an account, people or location value
   in its output
 - `elevendash diagnose` (the app's **Report for a bug…**) writing anything from a log beyond counts and problems
-- elevendash sending anything anywhere other than your own Quest
+- elevendash sending anything anywhere other than your own Quest, or other than a tip's text to the speech server you set
+- the speech server's key reaching a page, the phone, a backup or a bug report
 - elevendash writing anything on the Quest other than the ball machine file, or writing that without being asked
 - a way to make `elevendash fetch`, or an import in the app, write outside the workspace
 - a way for another computer, or a website open in your browser, to use the app's server

@@ -26,9 +26,37 @@
           <option value="60" data-zh="每分鐘">Every minute</option>
         </select>
       </label>
+      <label class="ed-app-field ed-voice-field"><span><span data-l="en">Voice</span><span data-l="zh" lang="zh-Hant">聲音</span></span>
+        <select id="ed-trainer-voice"></select>
+      </label>
+      <button type="button" class="ed-app-link ed-voice-try" id="ed-trainer-try"><span data-l="en">Try it</span><span data-l="zh" lang="zh-Hant">試聽</span></button>
     </div>
     <small><span data-l="en">A tip after each game against the AI and one for the whole match, on a card at the bottom of this page and read out by this computer or phone as set above. Eleven and its File Sharing must be on. Eleven saves its log to the headset only about every 10 seconds, with lines some 12 seconds old, so a tip comes 12 to 22 seconds after a game, when the next game has often started: so by default it speaks after the match. Each look reads the whole log (File Sharing cannot send just the new part); looking more often than every 10 seconds gains only a few seconds. Online matches get no tips.</span><span data-l="zh" lang="zh-Hant">每打完一局對 AI 的比賽給一個提示，整場比賽結束時再給一個，顯示在此頁底部的卡片上，並依上面的設定由這部電腦或手機朗讀。Eleven 和它的檔案分享必須開著。Eleven 大約每 10 秒才把記錄存到頭戴裝置一次，而且存的是約 12 秒前的內容，所以提示會在一局結束後 12 到 22 秒才出現，那時下一局常常已經開始：因此預設在比賽結束後才朗讀。每次查看都會讀整份記錄（檔案分享無法只傳新增的部分）；比每 10 秒更常查看，只會快幾秒。線上比賽不給提示。</span></small>
+    <small><span data-l="en">Voice is this device's choice. Voices marked online send the tip's text to the browser's maker to be read out; the others read it on this device. Edge on Windows and phones have natural-sounding ones.</span><span data-l="zh" lang="zh-Hant">聲音是這部裝置自己的選擇。標著「線上」的聲音會把提示的文字傳給瀏覽器的開發商來朗讀；其他的在這部裝置上朗讀。Windows 上的 Edge 和手機都有聽起來自然的聲音。</span></small>
     <span class="ed-app-msg" id="ed-trainer-msg" role="status"></span>
+    <details class="ed-brief-read ed-speech" id="ed-speech" hidden>
+      <summary><span data-l="en">Speech server</span><span data-l="zh" lang="zh-Hant">語音伺服器</span></summary>
+      <div class="ed-app-set ed-speech-set">
+        <label class="ed-app-field ed-app-wide"><span><span data-l="en">Address</span><span data-l="zh" lang="zh-Hant">位址</span></span>
+          <input type="text" id="ed-speech-url" placeholder="http://127.0.0.1:8880/v1" autocomplete="off" spellcheck="false" inputmode="url"></label>
+        <label class="ed-app-field"><span><span data-l="en">Model</span><span data-l="zh" lang="zh-Hant">模型</span></span>
+          <input type="text" id="ed-speech-model" placeholder="tts-1" autocomplete="off" spellcheck="false" size="12"></label>
+        <label class="ed-app-field"><span><span data-l="en">Voice</span><span data-l="zh" lang="zh-Hant">聲音</span></span>
+          <input type="text" id="ed-speech-voice" placeholder="alloy" autocomplete="off" spellcheck="false" size="12"></label>
+        <label class="ed-app-field"><span><span data-l="en">Voice for Chinese</span><span data-l="zh" lang="zh-Hant">中文的聲音</span></span>
+          <input type="text" id="ed-speech-voice-zh" autocomplete="off" spellcheck="false" size="12">
+          <small><span data-l="en">Empty: the same voice</span><span data-l="zh" lang="zh-Hant">留空：用同一個聲音</span></small></label>
+        <label class="ed-app-field"><span><span data-l="en">Key, if it needs one</span><span data-l="zh" lang="zh-Hant">金鑰（需要時才填）</span></span>
+          <input type="password" id="ed-speech-key" autocomplete="off" spellcheck="false" size="16">
+          <small id="ed-speech-keyset" hidden><span data-l="en">A key is saved: type another to replace it</span><span data-l="zh" lang="zh-Hant">已儲存金鑰：輸入新的可取代</span></small></label>
+        <div class="ed-app-actions">
+          <button type="button" class="ed-app-btn ed-app-main" id="ed-speech-save"><span data-l="en">Save and try</span><span data-l="zh" lang="zh-Hant">儲存並試聽</span></button>
+          <button type="button" class="ed-app-link" id="ed-speech-forget" hidden><span data-l="en">Remove</span><span data-l="zh" lang="zh-Hant">移除</span></button>
+        </div>
+      </div>
+      <span class="ed-app-msg" id="ed-speech-msg" role="status"></span>
+      <small><span data-l="en">For a voice of your choosing: any server that takes OpenAI's speech requests (…/v1/audio/speech), on this computer, your network or online. Kokoro-FastAPI and openedai-speech run on your own computer; OpenAI's own needs a key. Once it is saved, Automatic under Voice uses it, on this computer and your phone. Only the tip's text is sent to it. The key stays on this computer and is left out of backups and bug reports.</span><span data-l="zh" lang="zh-Hant">想用自己選的聲音：任何接受 OpenAI 語音請求（…/v1/audio/speech）的伺服器都可以，在這部電腦、你的網路或線上都行。Kokoro-FastAPI 和 openedai-speech 在你自己的電腦上執行；OpenAI 自己的需要金鑰。儲存後，「聲音」裡的「自動」就會用它，這部電腦和你的手機都是。只會傳送提示的文字給它。金鑰只留在這部電腦上，備份和問題回報都不會包含。</span></small>
+    </details>
   </div>
   <div class="ed-app-panel" id="ed-help" hidden>
     <div data-l="en">
@@ -81,6 +109,7 @@
       <button type="button" class="ed-app-link" id="ed-folder"><span data-l="en">Open folder</span><span data-l="zh" lang="zh-Hant">開啟資料夾</span></button>
       <button type="button" class="ed-app-link" id="ed-shortcut" hidden><span data-l="en">Add to Start menu and desktop</span><span data-l="zh" lang="zh-Hant">加到開始功能表和桌面</span></button>
       <button type="button" class="ed-app-link" id="ed-rebuild"><span data-l="en">Rebuild from the logs</span><span data-l="zh" lang="zh-Hant">從記錄重新建立</span></button>
+      <button type="button" class="ed-app-link" id="ed-restart" hidden><span data-l="en">Restart the app</span><span data-l="zh" lang="zh-Hant">重新啟動程式</span></button>
       <button type="button" class="ed-app-link" id="ed-quit" hidden><span data-l="en">Stop the app</span><span data-l="zh" lang="zh-Hant">結束程式</span></button>
       <span class="ed-app-dim" id="ed-version"></span>
     </div>
@@ -98,7 +127,7 @@
           <legend><span data-l="en">What the logs keep</span><span data-l="zh" lang="zh-Hant">記錄保留的內容</span></legend>
           <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="game" checked><span class="ed-brief-opt-text"><b><span data-l="en">Game lines</span><span data-l="zh" lang="zh-Hant">比賽的行</span></b><small><span data-l="en">Every line about play: the ball and its hits, the serve and the score, the AI, tracking, the ball machine. For analysis in other tools.</span><span data-l="zh" lang="zh-Hant">所有跟比賽有關的行：球與擊球、發球與比分、AI、追蹤、發球機。給其他分析工具用。</span></small></span></label>
           <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="dashboard"><span class="ed-brief-opt-text"><b><span data-l="en">Dashboard data only</span><span data-l="zh" lang="zh-Hant">只有儀表板資料</span></b><small><span data-l="en">Only what Eleven Dashboard reads. For someone to import into their Eleven Dashboard.</span><span data-l="zh" lang="zh-Hant">只有 Eleven Dashboard 會讀的內容。給別人匯入他們的 Eleven Dashboard。</span></small></span></label>
-          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="full"><span class="ed-brief-opt-text"><b><span data-l="en">Everything</span><span data-l="zh" lang="zh-Hant">全部</span></b><small><span data-l="en">Every line, for a problem in lines the dashboard does not read. Read it before you send it.</span><span data-l="zh" lang="zh-Hant">每一行都保留，用於儀表板沒讀的那些行出問題時。傳送前請先看一遍。</span></small></span></label>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="full"><span class="ed-brief-opt-text"><b><span data-l="en">Everything</span><span data-l="zh" lang="zh-Hant">全部</span></b><small><span data-l="en">Every line, still without tokens, names, ids or addresses. For a problem in lines the dashboard does not read. Read it before you send it.</span><span data-l="zh" lang="zh-Hant">每一行都保留，但權杖、名稱、編號和位址一樣拿掉。用於儀表板沒讀的那些行出問題時。傳送前請先看一遍。</span></small></span></label>
         </fieldset>
         <fieldset class="ed-logs-which">
           <legend><span data-l="en">Which logs</span><span data-l="zh" lang="zh-Hant">哪些記錄</span></legend>

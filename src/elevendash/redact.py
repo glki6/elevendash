@@ -421,10 +421,10 @@ WHAT = {
                         'your paddle hand, and ratings with stand-in player ids)',
            'game': 'every line about play (the game logic, ball physics, the AI, tracking, the room, the serve and the '
                    'score, the ball machine); account, network, voice and other players\' lines left out',
-           'full': 'every line but the messages between players\' headsets'},
+           'full': 'every line but the messages between players\' headsets, with the values below still taken out'},
     'zh': {'dashboard': '只有 Eleven Dashboard 會讀的內容（擊球、比分、比賽開始與結束、AI 等級、你的持拍手，以及玩家編號換成代替號碼的積分）',
            'game': '所有跟比賽有關的行（遊戲邏輯、球的物理、AI、追蹤、房間、發球與比分、發球機）；帳號、網路、語音和其他玩家的行都已拿掉',
-           'full': '除了玩家頭戴裝置之間的訊息以外的每一行'},
+           'full': '除了玩家頭戴裝置之間的訊息以外的每一行，下面那些內容一樣拿掉'},
 }
 NOTE = {
     'en': 'Eleven Table Tennis game logs: {n}, exported by Eleven Dashboard {version} on {date}.\n\n'

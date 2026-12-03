@@ -75,7 +75,8 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset another way (a USB 
 **From files…**.
 
 The app is a small web server that only this computer can reach. It answers only the pages it served itself, and
-stops on its own 20 minutes after the last dashboard tab is closed. Your logs and results are kept in
+stops on its own 20 minutes after the last dashboard tab is closed; **Settings** also has **Restart the app** (the page
+reloads when it is back) and **Stop the app**. Your logs and results are kept in
 `Documents/elevendash` (or the folder named by `--dir` or `ELEVENDASH_HOME`); **Settings** shows where and opens it.
 
 ### On your phone
@@ -94,6 +95,15 @@ and one thing to work on from that game's points (the serve, your returns on one
 the match is over one more card gives the result, each game's score and what cost you most over the whole match.
 **Say the tips** picks what the computer or the phone reads out, in the page's language: **After the match** (the
 default), **After each game**, or **Never** (cards only); each computer or phone keeps its own choice.
+
+**Voice** picks who reads them: **Automatic** takes the most natural voice this computer or phone has, or lists
+them all to pick one, with **Try it** to hear it. Voices marked *online* send the tip's text to the browser's maker to
+be read out; the others read it on the device. Edge on Windows and phones have natural-sounding ones. For a voice of your
+own choosing, open **Speech server** under it and give the address of any server that takes OpenAI's speech requests
+(`…/v1/audio/speech`): one on your own computer such as Kokoro-FastAPI or openedai-speech, or OpenAI's own with your
+key. **Save and try** reads a sentence through it; from then on **Automatic** uses it, on the computer and your phone, and
+falls back to the device's voice if the server does not answer. Only the tip's text is sent to it. The key stays in
+`elevendash.json` on this computer: the page is told only that one is saved, and backups and bug reports leave it out.
 
 A tip cannot come the moment a game ends. Eleven saves its log to the headset only about every 10 seconds, each time
 with lines some 12 seconds old, so a game's end reaches the app 12 to 22 seconds after it, when the next game has often
@@ -294,7 +304,8 @@ keeps: game lines (the default), the dashboard's data only (enough for someone t
 Eleven Dashboard with **From files…**), or every line; and all your logs (the default) or the ones you tick. If a
 copy still holds something that should have been taken out, nothing is written.
 
-The only network requests elevendash makes go to your own Quest on your own network. Importing is two read-only calls
+The only network requests elevendash makes go to your own Quest on your own network, and to a speech server if you set
+one for the trainer (the tip's text, nothing else). Importing is two read-only calls
 (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it is on. It never
 deletes anything on the headset, and it writes there only when you
 press **Train in game** (or run `elevendash machine --put`): one file, the game's ball machine settings

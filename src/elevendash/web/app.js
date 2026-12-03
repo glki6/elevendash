@@ -9,7 +9,7 @@
     imp: $('ed-import'), files: $('ed-files'), input: $('ed-file-input'), msg: $('ed-msg'), setBtn: $('ed-set-btn'),
     set: $('ed-set'), help: $('ed-help'), log: $('ed-log'), quest: $('ed-quest'), hand: $('ed-hand'), theme: $('ed-theme'),
     lang: $('ed-lang'), setMsg: $('ed-set-msg'), home: $('ed-home'), folder: $('ed-folder'), shortcut: $('ed-shortcut'),
-    rebuild: $('ed-rebuild'), version: $('ed-version'), quit: $('ed-quit'), phone: $('ed-phone'), phoneOn: $('ed-phone-on'),
+    rebuild: $('ed-rebuild'), version: $('ed-version'), quit: $('ed-quit'), restart: $('ed-restart'), phone: $('ed-phone'), phoneOn: $('ed-phone-on'),
     phoneBody: $('ed-phone-body'), phoneUrl: $('ed-phone-url'), phoneCopy: $('ed-phone-copy'), phoneNew: $('ed-phone-new'),
     phoneStartRow: $('ed-phone-startup-row'), phoneStart: $('ed-phone-startup'), phoneMsg: $('ed-phone-msg'), phoneQr: $('ed-phone-qr'),
   };
@@ -861,7 +861,11 @@
   // out the ones the player picked (this device's choice: after the match, by default). How often the app looks at
   // the log is the app's own setting (trainer_every). Works on the phone too.
   const tr = {box: $('ed-trainer'), on: $('ed-trainer-on'), say: $('ed-trainer-say'), every: $('ed-trainer-every'),
-    msg: $('ed-trainer-msg')};
+    msg: $('ed-trainer-msg'), voice: $('ed-trainer-voice'), tryIt: $('ed-trainer-try')};
+  const sp = {box: $('ed-speech'), url: $('ed-speech-url'), model: $('ed-speech-model'), voice: $('ed-speech-voice'),
+    voiceZh: $('ed-speech-voice-zh'), key: $('ed-speech-key'), keySet: $('ed-speech-keyset'), save: $('ed-speech-save'),
+    forget: $('ed-speech-forget'), msg: $('ed-speech-msg')};
+  let spDirty = false;
   const SAY = 'elevendash.app.say', SAY_OLD = 'elevendash.app.speak';
   let live = null, liveTimer = 0, liveSince = -1, liveOn = false;
   try {
@@ -879,22 +883,126 @@
     unreachable: ['The Quest does not answer. Is Eleven open with File Sharing on?', '頭戴裝置沒有回應。Eleven 是否開著，檔案分享也開著？'],
     error: ['The log could not be read this time. Trying again.', '這次無法讀取記錄，會再試一次。'],
   };
-  const voiceFor = (z) => {
-    const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
-    const l = (v) => v.lang.replace('_', '-').toLowerCase();
-    return z ? vs.find((v) => l(v) === 'zh-tw') || vs.find((v) => l(v).startsWith('zh')) : vs.find((v) => l(v).startsWith('en'));
+  // The voice that reads the tips: this device's choice, kept per language (Voice in the trainer's settings).
+  // Automatic is the speech server when the app has one (speech.py), else the best voice of this device's own,
+  // ranked: Taiwan Mandarin for Chinese, then voices that speak on the device, then natural-sounding ones.
+  const VOICE = 'elevendash.app.voice';
+  let voicePick = {}, speechOn = false, speechLocal = true;
+  try {
+    const v = JSON.parse(localStorage.getItem(VOICE) || '{}');
+    voicePick = v && typeof v === 'object' ? v : {};
+  } catch (e) {
+    voicePick = {};
+  }
+  const lk = (v) => v.lang.replace('_', '-').toLowerCase();
+  const deviceVoices = (z) => ((window.speechSynthesis && speechSynthesis.getVoices()) || []).filter((v) => lk(v).startsWith(z ? 'zh' : 'en'));
+  const bestVoice = (z) => {
+    const rank = (v) => (z && lk(v) === 'zh-tw' ? 8 : 0) + (v.localService ? 4 : 0) + (/natural|neural|enhanced|premium/i.test(v.name) ? 2 : 0);
+    return deviceVoices(z).reduce((best, v) => (!best || rank(v) > rank(best) ? v : best), null);
   };
-  const speak = (en, zhText, force) => {
-    if (!window.speechSynthesis || (tr.say.value === 'off' && !force)) return;
-    const z = zh(), u = new SpeechSynthesisUtterance(z ? zhText : en);
-    u.lang = z ? 'zh-TW' : 'en-US';
-    const v = voiceFor(z);
+  const voiceChoice = (z) => {
+    const pick = voicePick[z ? 'zh' : 'en'] || 'auto';
+    if (speechOn && (pick === 'auto' || pick === 'server')) return {server: true};
+    if (pick.startsWith('v:')) {
+      const v = deviceVoices(z).find((x) => x.voiceURI === pick.slice(2));
+      if (v) return {voice: v};
+    }
+    return {voice: bestVoice(z)};
+  };
+  // The speech server's sound plays in one audio element, unlocked by a tap (phones play sound only after one)
+  const SILENT = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+  let sound = null;
+  const unlock = (always) => {
+    if ((!speechOn && !always) || (sound && sound.dataset.unlocked)) return;
+    sound = sound || new Audio();
+    sound.src = SILENT;
+    sound.play().then(() => (sound.dataset.unlocked = '1')).catch(() => {});
+  };
+  const SPEECH_ZH = [
+    [/^No speech server is set/, () => '還沒有設定語音伺服器。'],
+    [/^The speech server at (\S+) answered (\d+): check the key/, (m) => `${m[1]} 的語音伺服器回應 ${m[2]}：請檢查金鑰。`],
+    [/^The speech server at (\S+) answered (\d+): check the address/, (m) => `${m[1]} 的語音伺服器回應 ${m[2]}：請檢查位址。`],
+    [/^The speech server at (\S+) answered (\d+): check the model and voice/, (m) => `${m[1]} 的語音伺服器回應 ${m[2]}：請檢查模型和聲音。`],
+    [/^The speech server at (\S+) answered (\d+)/, (m) => `${m[1]} 的語音伺服器回應 ${m[2]}。`],
+    [/^The speech server at (\S+) did not answer within (\d+)/, (m) => `${m[1]} 的語音伺服器 ${m[2]} 秒內沒有回應。`],
+    [/^The speech server at (\S+) does not answer/, (m) => `${m[1]} 的語音伺服器沒有回應。它在執行嗎？`],
+    [/^The speech server at (\S+) did not send back sound/, (m) => `${m[1]} 的語音伺服器沒有傳回聲音：請檢查位址。`],
+    [/^The speech server sent more than/, () => '語音伺服器傳回的內容太大，不像一段提示。'],
+    [/^That speech server address is not one/, () => '這個語音伺服器位址無法使用。'],
+    [/^The speech server address must start/, () => '語音伺服器位址必須以 http:// 或 https:// 開頭。'],
+    [/^Put the key in the Key box/, () => '請把金鑰填在「金鑰」欄，不要放在位址裡。'],
+    [/^Speech_\w+ is too long/, () => '有一欄太長，或含有無法使用的字元。'],
+    [/^The app is not answering/, () => '程式沒有回應。請重新開啟 Eleven 儀表板，再重新載入此頁。'],
+  ];
+  const speechZh = (msg) => {
+    for (const [re, f] of SPEECH_ZH) {
+      const m = re.exec(msg);
+      if (m) return f(m);
+    }
+    return machZh(msg);
+  };
+  const speakDevice = (text, z, v) => {
+    if (!window.speechSynthesis) return;
+    if (sound) sound.pause();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = v ? v.lang : z ? 'zh-TW' : 'en-US';
     if (v) u.voice = v;
     u.onerror = (e) => {
       if (live && e.error === 'not-allowed') say(live.state, 'Click or tap this page once so it may read the tips aloud.', '請在此頁點一下，才能朗讀提示。', 'bad');
     };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
+  };
+  const speakServer = async (text, z) => {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    let r;
+    try {
+      r = await fetch('/api/speak', {method: 'POST', cache: 'no-store', body: JSON.stringify({text, lang: z ? 'zh' : 'en'}),
+        headers: {'X-Elevendash': A.conf.token, 'Content-Type': 'application/json'}});
+    } catch (e) {
+      throw new Error('The app is not answering. Open Eleven Dashboard again, then reload this page.');
+    }
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(A.plain(j.error, r.status));
+    }
+    const url = URL.createObjectURL(await r.blob());
+    sound = sound || new Audio();
+    sound.pause();
+    if (sound.dataset.url) URL.revokeObjectURL(sound.dataset.url);
+    sound.dataset.url = url;
+    sound.src = url;
+    await sound.play();
+  };
+  // where a problem with the voice is said: the tip card while the trainer is on, else under the trainer's settings
+  const voiceSay = (en, zhText) => say(live && !live.card.hidden ? live.state : tr.msg, en, zhText, 'bad');
+  const speak = (en, zhText, force) => {
+    if (tr.say.value === 'off' && !force) return;
+    const z = zh(), text = z ? zhText : en, c = voiceChoice(z);
+    if (!c.server) return speakDevice(text, z, c.voice);
+    speakServer(text, z).catch((err) => {
+      if (err.name === 'NotAllowedError') {
+        return voiceSay('Click or tap this page once so it may read the tips aloud.', '請在此頁點一下，才能朗讀提示。');
+      }
+      voiceSay('Your speech server did not read it out, so this device did. ' + err.message,
+        '你的語音伺服器沒有朗讀，改由這部裝置朗讀。' + speechZh(err.message));
+      speakDevice(text, z, bestVoice(z));
+    });
+  };
+  // the Voice list: Automatic (saying what it is now), the speech server, then this device's voices for the language on screen
+  const voiceList = () => {
+    const sel = tr.voice, z = zh(), k = z ? 'zh' : 'en', pick = voicePick[k] || 'auto', b = bestVoice(z);
+    const online = z ? ' · 線上' : ' · online';
+    const opts = [['auto', (z ? '自動：' : 'Automatic: ') + (speechOn ? (z ? '你的語音伺服器' : 'your speech server') : b ? b.name : z ? '瀏覽器預設' : "the browser's own")]];
+    if (speechOn) opts.push(['server', (z ? '你的語音伺服器' : 'Your speech server') + (speechLocal ? '' : online)]);
+    for (const v of deviceVoices(z)) opts.push(['v:' + v.voiceURI, v.name + (v.localService ? '' : online)]);
+    sel.replaceChildren(...opts.map(([value, text]) => {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = text;
+      return o;
+    }));
+    sel.value = opts.some(([value]) => value === pick) ? pick : 'auto';
   };
   const liveCard = () => {
     if (live) return live;
@@ -918,7 +1026,10 @@
     card.append(head, tip, state);
     document.body.appendChild(card);
     live = {card, tip, state, again, last: null};
-    again.addEventListener('click', () => live.last && speak(live.last.en, live.last.zh, true));
+    again.addEventListener('click', () => {
+      unlock();
+      if (live.last) speak(live.last.en, live.last.zh, true);
+    });
     stop.addEventListener('click', () => setLive(false));
     return live;
   };
@@ -968,7 +1079,10 @@
     if (liveOn) liveTimer = setTimeout(pollLive, 3000);
   };
   const setLive = async (on) => {
-    if (on) speak('Trainer on.', '教練已開啟。');      // this click lets the page speak later, when a tip comes
+    if (on) {
+      unlock();
+      speak('Trainer on.', '教練已開啟。');      // this click lets the page speak later, when a tip comes
+    }
     try {
       const v = await A.api('POST', '/api/live', {on});
       liveSince = -1;
@@ -987,8 +1101,86 @@
     } catch (e) {
       // this page only
     }
+    unlock();
     if (tr.say.value !== 'off') speak('Tips will be read out ' + (tr.say.value === 'match' ? 'after the match.' : 'after each game.'),
       tr.say.value === 'match' ? '比賽結束後會朗讀提示。' : '每局結束後會朗讀提示。');      // and lets the page speak later
+  });
+  const SAMPLE = ["This is how the trainer's tips will sound.", '教練的提示聽起來會是這樣。'];
+  tr.voice.addEventListener('change', () => {
+    voicePick[zh() ? 'zh' : 'en'] = tr.voice.value;
+    try {
+      localStorage.setItem(VOICE, JSON.stringify(voicePick));
+    } catch (e) {
+      // this page only
+    }
+    tr.msg.replaceChildren();
+    unlock();
+    speak(SAMPLE[0], SAMPLE[1], true);
+  });
+  tr.tryIt.addEventListener('click', () => {
+    tr.msg.replaceChildren();
+    unlock();
+    speak(SAMPLE[0], SAMPLE[1], true);
+  });
+  if (window.speechSynthesis) {
+    speechSynthesis.getVoices();      // some browsers load their voices on the first ask, and say so when they have
+    speechSynthesis.addEventListener('voiceschanged', voiceList);
+  }
+  voiceList();
+  new MutationObserver(voiceList).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
+
+  // The speech server (computer only): saved with the app's settings; the key is sent once and never shown again
+  [sp.url, sp.model, sp.voice, sp.voiceZh, sp.key].forEach((el) => el.addEventListener('input', () => (spDirty = true)));
+  const speechUi = (s) => {
+    const v = s.speech || {};
+    const was = speechOn;
+    speechOn = !!v.on;
+    speechLocal = v.local !== false;
+    sp.box.hidden = !!s.remote;
+    if (!s.remote && !spDirty && !sp.box.contains(document.activeElement)) {
+      sp.url.value = v.url || '';
+      sp.model.value = v.model || '';
+      sp.voice.value = v.voice || '';
+      sp.voiceZh.value = v.voice_zh || '';
+      sp.key.value = '';
+    }
+    sp.keySet.hidden = !v.key;
+    sp.forget.hidden = !v.on && !v.key;
+    if (was !== speechOn) voiceList();
+  };
+  const speechSave = async (body) => {
+    const s = await A.api('POST', '/api/settings', body);
+    spDirty = false;
+    render(s);
+    return s;
+  };
+  sp.save.addEventListener('click', async () => {
+    unlock(true);
+    sp.msg.replaceChildren();
+    const body = {speech_url: sp.url.value, speech_model: sp.model.value, speech_voice: sp.voice.value, speech_voice_zh: sp.voiceZh.value};
+    if (sp.key.value) body.speech_key = sp.key.value;
+    try {
+      const s = await speechSave(body);
+      if (!s.speech || !s.speech.on) return say(sp.msg, 'Saved: no speech server.', '已儲存：沒有語音伺服器。', 'ok');
+      say(sp.msg, 'Saved. Trying it…', '已儲存。試聽中…', '');
+      const z = zh();
+      await speakServer(z ? SAMPLE[1] : SAMPLE[0], z);
+      const own = String(voicePick[z ? 'zh' : 'en'] || 'auto').startsWith('v:');      // a voice of this device's picked under Voice
+      say(sp.msg, 'Saved, and it works.' + (own ? ' Pick Automatic under Voice to have the tips use it.' : ''),
+        '已儲存，可以用。' + (own ? '在「聲音」選「自動」，提示就會用它。' : ''), 'ok');
+    } catch (err) {
+      if (err.name === 'NotAllowedError') return say(sp.msg, 'Saved. Press Try it to hear it.', '已儲存。按「試聽」來聽聽看。', 'ok');
+      say(sp.msg, err.message, speechZh(err.message), 'bad');
+    }
+  });
+  sp.forget.addEventListener('click', async () => {
+    sp.msg.replaceChildren();
+    try {
+      await speechSave({speech_forget: true});
+      say(sp.msg, 'Removed. The tips use this device\'s voices again.', '已移除。提示又改用這部裝置的聲音。', 'ok');
+    } catch (err) {
+      say(sp.msg, err.message, speechZh(err.message), 'bad');
+    }
   });
   tr.every.addEventListener('change', async () => {
     tr.msg.replaceChildren();
@@ -999,13 +1191,13 @@
       say(tr.msg, err.message, machZh(err.message), 'bad');
     }
   });
-  if (window.speechSynthesis) speechSynthesis.getVoices();      // some browsers load their voices on the first ask
 
   const render = (s) => {
     last = s;
     shareUi(s);
     machineUi(s);
     briefUi(s);
+    speechUi(s);
     tr.box.hidden = !s.quest || !s.logs;
     if (document.activeElement !== tr.every && s.settings) tr.every.value = s.settings.trainer_every;
     if (!!s.trainer !== liveOn) {          // turned on or off in another tab, or on before this page opened
@@ -1026,7 +1218,7 @@
     bar.home.parentElement.hidden = bar.folder.hidden = !s.home;
     if (s.home) document.querySelectorAll('.ed-home-text').forEach((el) => (el.textContent = s.home));
     bar.phone.hidden = !!s.remote || !s.matches;      // the phone link is for a dashboard, so it waits for one
-    bar.quit.hidden = !!s.remote;
+    bar.quit.hidden = bar.restart.hidden = !!s.remote;
     if (gs) bar.imp.hidden = true;                      // the welcome page imports from its guide
     bar.version.textContent = 'elevendash ' + s.version;
     bar.shortcut.hidden = !s.shortcut;
@@ -1209,6 +1401,34 @@
     } catch (err) {
       say(bar.setMsg, err.message, err.message, 'bad');
     }
+  });
+  // Restart: the app stops and starts a new one on the same address (app.py start_again); this page waits for the
+  // new one (its /api/hello answers with another process id) and reloads, which gives it the new app's key.
+  bar.restart.addEventListener('click', async () => {
+    let old;
+    try {
+      old = (await A.api('POST', '/api/restart')).pid;
+    } catch (err) {
+      return say(bar.setMsg, err.message, machZh(err.message), 'bad');
+    }
+    clearTimeout(timer);
+    stopped = true;
+    [bar.imp, bar.files, bar.rebuild, bar.restart, bar.quit].forEach((b) => (b.disabled = true));
+    say(bar.setMsg, 'Restarting…', '正在重新啟動…', '');
+    say(bar.msg, 'Restarting the app…', '正在重新啟動程式…', '');
+    const until = Date.now() + 45000;
+    const look = async () => {
+      try {
+        const h = await (await fetch('/api/hello', {cache: 'no-store'})).json();
+        if (h.pid && h.pid !== old) return location.reload();
+      } catch (e) {
+        // not up yet
+      }
+      if (Date.now() < until) return setTimeout(look, 700);
+      say(bar.setMsg, 'The app did not start again. Open Eleven Dashboard to start it.', '程式沒有重新啟動。請開啟 Eleven 儀表板來啟動它。', 'bad');
+      say(bar.msg, 'The app has stopped.', '程式已停止。', 'bad');
+    };
+    setTimeout(look, 800);
   });
   bar.shortcut.addEventListener('click', async () => {
     try {
