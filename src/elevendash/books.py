@@ -1,8 +1,8 @@
 """Your own coaching books: searched on this computer, and passages from them put in the coaching brief.
 
-Add a book once (Settings > Your coaching books in the app, or `elevendash books add FILE`): EPUB, Markdown, plain
-text, or PDF when pypdf is installed (the Windows app has it). It is copied into the workspace's books folder and cut
-into passages that keep where they came from: chapter > section, and the printed page (PDF) or the place in the file
+Add a book once (Coaching with your own AI > Your coaching books in the app, or `elevendash books add FILE`): EPUB,
+Markdown, plain text, or PDF when pypdf is installed (the Windows app has it). It is copied into the workspace's books
+folder and cut into passages that keep where they came from: chapter > section, and the printed page (PDF) or the place in the file
 (Markdown). books/<id>/ holds the copy (source.<ext>), book.json and passages.jsonl. The dashboard sends none of it
 anywhere, and backups, exports and the repository leave the books folder out: the books stay on this computer.
 
