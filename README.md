@@ -6,16 +6,27 @@ Match analysis for **Eleven Table Tennis** on Meta Quest, from the game's own lo
 
 *The pictures on this page are of the [demo](https://glki6.github.io/elevendash/demo/), built from made-up matches.*
 
-It copies the logs off your
-headset over Wi-Fi, works out every match, game, point and shot, and writes a dashboard you can open in any browser:
-win rates by session and AI level, a session report, a point-by-point replay of every match drawn from the ball
-contacts (from above, or in 3D with a slow-motion replay of the shot that decided the point and its spin), serve and return breakdowns, a shot explorer that finds any of your shots by the ball that came at you and lists the kinds of ball you miss most and shows how your misses differ from the shots you land, rolling win rates with the range chance allows and how you play from the first match of a session to the last, your numbers over any matches you pick set against your other matches or against an earlier stretch (then and now, with the mix of balls you faced held the same), a
-picture of any match to send or post, your own notes on any match, and a training plan ranked by how many points each
-item is worth.
+It copies the logs off your headset over Wi-Fi, works out every match, game, point and shot, and writes a dashboard
+you can open in any browser. In it:
 
-No account, no hosting, no AI service: everything runs on your computer with plain Python. The app opens your
-dashboard in your browser with an **Import new logs** button, and the dashboard is also a single HTML file that works
-offline: send it to a coach or a friend, or put it on any static host. Notes you write on matches stay on your
+- win rates by session and AI level, and a report written after every session;
+- a point-by-point replay of every match drawn from the ball contacts, from above or in 3D, with a slow-motion replay
+  of the shot that decided the point and its spin;
+- serve and return breakdowns, and the patterns that win you points;
+- a shot explorer that finds any of your shots by the ball that came at you, lists the kinds of ball you miss most and
+  shows how your misses differ from the shots you land;
+- rolling win rates with the range chance allows, and how you play from the first match of a session to the last;
+- your numbers over any matches you pick, set against your other matches or against an earlier stretch (then and now,
+  with the mix of balls you faced held the same);
+- a training plan ranked by how many points each item is worth, with presets for the game's own ball machine;
+- coaching with your own AI chat: a brief of facts from your matches to paste in, a check of the plan it sends back,
+  and how that plan is going;
+- a trainer that says one thing to work on after each game while you play;
+- a picture of any match to send or post, and your own notes on any match.
+
+No account, no hosting and no AI service built in: everything runs on your computer with plain Python. The app opens
+your dashboard in your browser with an **Import new logs** button, and the dashboard is also a single HTML file that
+works offline: send it to a coach or a friend, or put it on any static host. Notes you write on matches stay on your
 computer, never in the file, so they stay behind when you send it.
 
 elevendash is built for matches against the AI. Matches against people online have a side of their own, with
@@ -56,24 +67,26 @@ Then:
    keeps only its most recent logs, and elevendash keeps a copy of every log it has seen.
 
 Once there is a dashboard, **Import new logs** and **Settings** are behind the gear button at the top right, beside
-the theme button. A dot on the gear means it has something to tell you.
-
-If a log does not read as expected after an import (a game update can change the log format), the app lists it above
-the dashboard and says why, as `elevendash build` does on the command line.
-
-**Settings** also has **Your data**. *Back up everything…* writes one file with your game logs, notes and settings
-into `backups` in your folder, to move to another computer: there, the welcome screen's *Restore from a backup…* takes
-it and builds the dashboard again. The logs in a backup hold your account tokens, so keep it on your own drives and
-never send or post it. *Export as CSV* or *JSON* writes your matches, points and shots as tables for other tools into
-`export`, with a `columns.txt` that says what each column holds: match data only, with no log lines, tokens or account
-details. Coaching with your own AI is in Coaching (see [Training plan](#training-plan)).
-
-To show a coach some of your matches and not your whole history, pick them under **Matches you pick** and press
-**Share these matches…**. It writes a dashboard file of those matches alone into `share` (see
-[Sharing the dashboard](#sharing-the-dashboard)).
+the theme button. A dot on the gear means it has something to tell you. If a log does not read as expected after an
+import (a game update can change the log format), the app lists it above the dashboard and says why, as
+`elevendash build` does on the command line.
 
 No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset another way (a USB cable, a file manager) and use
 **From files…**.
+
+**Settings › Your data** has:
+
+- *Back up everything…*: one file with your game logs, notes and settings, written into `backups` in your folder, to
+  move to another computer. There, the welcome screen's *Restore from a backup…* takes it and builds the dashboard
+  again. The logs in a backup hold your account tokens, so keep it on your own drives and never send or post it.
+- *Export as CSV* or *JSON*: your matches, points and shots as tables for other tools, in `export`, with a
+  `columns.txt` that says what each column holds. Match data only, with no log lines, tokens or account details.
+- *Export logs…* and *Report for a bug…* (see [Privacy first](#privacy-first)).
+
+To show a coach some of your matches and not your whole history, pick them under **Matches you pick** and press
+**Share these matches…**. It writes a dashboard file of those matches alone into `share` (see
+[Sharing the dashboard](#sharing-the-dashboard)). Coaching with your own AI is in Coaching (see
+[Coaching with your own AI](#coaching-with-your-own-ai)).
 
 The app is a small web server that only this computer can reach. It answers only the pages it served itself, and
 stops on its own 20 minutes after the last dashboard tab is closed; **Settings** also has **Restart the app** (the page
@@ -85,33 +98,36 @@ reloads when it is back) and **Stop the app**. Your logs and results are kept in
 With [Tailscale](https://tailscale.com) on the computer and the phone (signed in to the same account), open
 **Settings**, tick **Open on my phone** and scan the code with the phone's camera. If Windows asks whether to allow the
 app on private networks, allow it. The phone gets the same dashboard and the same Import button, from anywhere your
-phone has a connection, as long as the computer is on with the app running: tick **Start with Windows** to keep it
-running from sign-in (it doesn't open a browser tab then, and while the phone link is on it doesn't stop by itself).
-**New link** ends the old one, for a lost phone. See `SECURITY.md`.
+phone has a connection, as long as the computer is on with the app running.
+
+Tick **Start with Windows** to keep the app running from sign-in (it doesn't open a browser tab then, and while the
+phone link is on it doesn't stop by itself). **New link** ends the old one, for a lost phone. See `SECURITY.md`.
 
 ### Trainer
 
 Tick **Settings › Trainer** before you play the AI, with Eleven's File Sharing on. After each game a card says the score
-and one thing to work on from that game's points (the serve, your returns on one side, fast or slow balls), and when
-the match is over one more card gives the result, each game's score and what cost you most over the whole match.
-**Say the tips** picks what the computer or the phone reads out: **After the match** (the
-default), **After each game**, or **Never** (cards only); each computer or phone keeps its own choice.
+and one thing to work on from that game's points (the serve, your returns on one side, fast or slow balls). When the
+match is over, one more card gives the result, each game's score and what cost you most over the whole match.
 
-**Voice** picks who reads them: **Automatic** takes the most natural voice this computer or phone has, or lists
-them all to pick one, with **Try it** to hear it. Voices marked *online* send the tip's text to the browser's maker to
-be read out; the others read it on the device. Edge on Windows and phones have natural-sounding ones. For a voice of your
-own choosing, open **Speech server** under it and give the address of any server that takes OpenAI's speech requests
-(`…/v1/audio/speech`): one on your own computer such as Kokoro-FastAPI or openedai-speech, or OpenAI's own with your
-key. **Save and try** reads a sentence through it; from then on **Automatic** uses it, on the computer and your phone, and
-falls back to the device's voice if the server does not answer. Only the tip's text is sent to it. The key stays in
-`elevendash.json` on this computer: the page is told only that one is saved, and backups and bug reports leave it out.
+- **Say the tips** picks when the computer or the phone reads them out: **After the match** (the default), **After
+  each game**, or **Never** (cards only). Each computer or phone keeps its own choice.
+- **Voice** picks who reads them. **Automatic** takes the most natural voice this computer or phone has; or pick one
+  from the list, with **Try it** to hear it. Voices marked *online* send the tip's text to the browser's maker to be
+  read out; the others read it on the device. Edge on Windows and phones have natural-sounding ones.
+- **Speech server**, under Voice, is for a voice of your own choosing: give the address of any server that takes
+  OpenAI's speech requests (`…/v1/audio/speech`), one on your own computer such as Kokoro-FastAPI or openedai-speech,
+  or OpenAI's own with your key. **Save and try** reads a sentence through it. From then on **Automatic** uses it, on
+  the computer and your phone, and falls back to the device's voice if the server does not answer. Only the tip's text
+  is sent to it. The key stays in `elevendash.json` on this computer: the page is told only that one is saved, and
+  backups and bug reports leave it out.
+- **Look at the Quest's log** sets how often the app checks: every 5, 10, 20 or 30 seconds, or every minute (10 by
+  default).
 
 A tip cannot come the moment a game ends. Eleven saves its log to the headset only about every 10 seconds, each time
 with lines some 12 seconds old, so a game's end reaches the app 12 to 22 seconds after it, when the next game has often
-started; that is why it speaks after the match unless you pick otherwise. **Look at the Quest's log** sets how often
-the app checks (every 5, 10, 20 or 30 seconds, or every minute; 10 by default): more often than every 10 seconds gains
-only a few seconds. It reads the whole log only when a game could have ended, going by the score, and keeps it in
-memory, not on disk; online matches get no tips. Untick it when you stop playing.
+started; that is why it speaks after the match unless you pick otherwise, and why checking more often than every 10
+seconds gains only a few seconds. The app reads the whole log only when a game could have ended, going by the score,
+and keeps it in memory, not on disk. Online matches get no tips. Untick the Trainer when you stop playing.
 
 ### Updating
 
@@ -123,7 +139,7 @@ never touches them. To be safe, make a backup first: **Settings › Your data �
   open **Eleven Dashboard.exe**. If you unzipped it somewhere new, press **Add to Start menu and desktop** again so the
   shortcuts open the new copy.
 - **pipx:** `pipx upgrade elevendash` takes the newest code. To install one release instead,
-  `pipx install --force git+https://github.com/glki6/elevendash@v1.0.0` (any tag from the releases page).
+  `pipx install --force git+https://github.com/glki6/elevendash@v1.5.0` (any tag from the releases page).
 - **From source:** `git pull`, then `pip install -e .` in your environment.
 
 Fixes to how logs are read or numbers are worked out show up the next time the data is built: after your next
@@ -136,16 +152,26 @@ output of `Get-FileHash Eleven-Dashboard-windows.zip` in PowerShell with the che
 
 ## What it looks like
 
-The dashboard is six areas, one on screen at a time, each answering a question: **Overview** (how am I doing?),
-**Match review** (what happened?), **Progress** (am I getting better?), **Tactics** (what wins me points?),
-**Shot analysis** (how well am I hitting the ball?) and **Coaching** (what should I work on?). The bar across the top
-picks the area (on a phone it runs along the foot of the screen) and says which AI level the numbers are about. An
-area can be narrowed to one of its parts, **Jump to** lists the cards of the area on screen and takes you to one, and
-a link from one card to another brings its area with it and leaves a
-**Back** button at the foot of the screen. A point opened from any list (Find shots, patterns, records) plays in the
-replay in a window over the page you are on: close it and you are at the list again, ready for the next one. The
-area and the part are kept in the address, so the browser's Back works too. It is still one file that works offline,
-and the PDF prints every area, one after another. The cards below are a few of them.
+The dashboard is six areas, one on screen at a time, each answering a question:
+
+| Area | The question |
+|---|---|
+| **Overview** | How am I doing? |
+| **Match review** | What happened? |
+| **Progress** | Am I getting better? |
+| **Tactics** | What wins me points? |
+| **Shot analysis** | How well am I hitting the ball? |
+| **Coaching** | What should I work on? |
+
+The bar across the top picks the area (on a phone it runs along the foot of the screen) and says which AI level the
+numbers are about. An area can be narrowed to one of its parts, and **Jump to** lists the cards of the area on screen
+and takes you to one. A link from one card to another brings its area with it and leaves a **Back** button at the foot
+of the screen. A point opened from any list (Find shots, patterns, records) plays in the replay in a window over the
+page you are on: close it and you are at the list again, ready for the next one. The area and the part are kept in the
+address, so the browser's Back works too.
+
+It is still one file that works offline, and the PDF prints every area, one after another. The cards below are a few
+of them.
 
 ### Session report
 
@@ -182,56 +208,93 @@ against your average before it.
 
 ![Training plan items, each with a drill, what it is worth in points a match, and a chart of the number against its target.](pages/img/plan.png)
 
-What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your better recent matches, and the trend. An item already working is one line, its number against the target, with the rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it uses there.
+What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your
+better recent matches, and the trend. An item already working is one line, its number against the target, with the
+rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you
+the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it
+uses there. Plan history, at the end, shows session by session when each item joined the plan, whether it left, and
+whether it came back.
 
-**Ball machine training**, under the plan, is a list of those items to tick: the ones still to work on start ticked
-(or, with a plan from your own AI in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Train in game** puts the ticked items' presets in the
-game's ball machine for you (Eleven and its File Sharing on; then restart Eleven): your own presets stay, switched off,
-and **Put back** undoes it. They are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the
-first item, 14.1 … for the next), and the page lists the numbers, by item, until you put the file back. Under it, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
-Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the facts
-measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball only,
-because the game does not log your body or your bat, and your AI chooses what to work on from them. Pick its length
-first; each shows its size for your data:
+### Ball machine training
 
-| Length | What it has |
-|---|---|
-| Short | Every measure the dashboard tracks, broken down only where practice is worth points, your last five sessions. For a small model |
-| Standard (the default) | Every measure broken down by the ball that came in, what you did and how it missed, the balls you miss more than usual, your last eight sessions. For most AI chats |
-| Detailed | All of standard, plus more breakdowns (timing after the bounce, rising or falling ball, incoming speed), twenty sessions. For a large model |
+Under the plan, a list of its items to tick: the ones still to work on start ticked (or, with a plan from your own AI
+in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Train in game** puts the
+ticked items' presets in the game's ball machine for you (Eleven and its File Sharing on; then restart Eleven):
 
-**Copy the standard brief** (or whichever length you picked) copies it in one click and keeps it in `export/coaching`,
-named after your newest match and the length (`brief-2026-02-04-2150-standard.md`), with the facts it gave beside it
-(`….json`). Your AI answers with a coaching plan as JSON. Paste its whole answer into **Paste your AI's plan** and
-**Check the plan**: the dashboard checks it against the facts of the brief it answers (every number must come from a
-fact it cites, targets must start from your measured numbers, ball machine presets must exist, known technique mistakes
-such as an open bat against topspin are caught). If something is wrong you get one message to paste back to your AI,
-which sends the plan again. A plan that passes is kept (in `plans.json` in your workspace, which backups include) and
-shown under **Your plan**: what the data shows, the likely causes, what to change, drills and targets. **How it is
-going**, under it, keeps four things apart for each item of the plan: what it asked (its drills), what your logs show
-you did (ball machine practice with its presets: the only practice the game logs), whether there are enough tries to
-judge yet, and what changed in your matches (better or worse only when it is beyond chance, and whether you are at
-the target), with the number after each match as a chart and a table. A better number is never put down to the plan
-unless its practice shows in your logs. **Your earlier plans and how they went** does the same for every plan you
-kept, stopped ones too, each on the matches of its own time (`elevendash plan --history` prints it). The newest plan
-you keep also leads the Training plan: its items come first,
-never under Already working, with its targets (on the number and the chart), what it saw in your data, its cues and
-its drills, and one line saying how the dashboard on its own would rank the item (its own drill and why fold away).
-Ball machine training ticks those items, and the Overview shows the first of them, until you stop using the plan. The next brief tells your AI what the earlier plans asked for and how they went.
-The brief holds match data only (and, with your own books added, passages from them), with no log lines, tokens or account details, and nothing is sent anywhere by the dashboard. Plan history, last, shows session by session when each item joined the plan, whether it left, and whether it
-came back.
+- your own presets stay, switched off, and **Put back** undoes it;
+- the new ones are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the first item, 14.1 …
+  for the next), and the page lists the numbers, by item, until you put the file back.
 
-**Your own coaching books.** In Coaching with your own AI, open Your coaching books above Copy a brief and add
-coaching books you own, one or several at once (EPUB, PDF, Markdown or text). The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your
-workspace: never in a backup, an export or a dashboard you share. For each measure worth practising, the brief brings
-in the passages that fit it best, found on your computer by keyword search (no AI is involved), numbered B1, B2 …
-Your AI cites them by number, the check accepts only the numbers that brief gave, and Your plan and the Training plan
-show where each cited passage is in its book (chapter and page). If your AI has your books already (uploaded to a
-project or chat), pick **My AI already has my books**: the brief then holds no passages and asks your AI to cite the
-book, chapter and page itself. Pasting a brief into an AI chat sends what it holds to the company that runs that AI:
-the facts from your matches and, with books added, the passages chosen for it. Reading a PDF needs pypdf, which the
-Windows app has (from source: `pip install elevendash[books]`); a scanned PDF holds pictures of its pages, not text,
-so it cannot be read.
+### Coaching with your own AI
+
+Under Ball machine training, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
+Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the
+facts measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball
+only, because the game does not log your body or your bat, and your AI chooses what to work on from them.
+
+1. **Pick its length.** Each shows its size for your data:
+
+   | Length | What it has |
+   |---|---|
+   | Short | Every measure the dashboard tracks, broken down only where practice is worth points, your last five sessions. For a small model |
+   | Standard (the default) | Every measure broken down by the ball that came in, what you did and how it missed, the balls you miss more than usual, your last eight sessions. For most AI chats |
+   | Detailed | All of standard, plus more breakdowns (timing after the bounce, rising or falling ball, incoming speed), twenty sessions. For a large model |
+
+2. **Copy the standard brief** (or whichever length you picked) copies it in one click and keeps it in
+   `export/coaching`, named after your newest match and the length (`brief-2026-02-04-2150-standard.md`), with the
+   facts it gave beside it (`….json`). Paste it into your AI chat.
+3. Your AI answers with a coaching plan as JSON. Paste its whole answer into **Paste your AI's plan** and press
+   **Check the plan**. The dashboard checks it against the facts of the brief it answers: every number must come from
+   a fact it cites, targets must start from your measured numbers, ball machine presets must exist, and known technique
+   mistakes such as an open bat against topspin are caught. If something is wrong you get one message to paste back to
+   your AI, which sends the plan again.
+4. A plan that passes is kept (in `plans.json` in your workspace, which backups include) and shown under **Your
+   plan**: what the data shows, the likely causes, what to change, drills and targets.
+
+The newest plan you keep also leads the Training plan until you stop using it: its items come first, never under
+Already working, with its targets (on the number and the chart), what it saw in your data, its cues and its drills,
+and one line saying how the dashboard on its own would rank the item (its own drill and why fold away). Ball machine
+training ticks those items, and the Overview shows the first of them.
+
+The brief holds match data only (and, with your own books added, passages from them), with no log lines, tokens or
+account details, and nothing is sent anywhere by the dashboard. Pasting a brief into an AI chat sends what it holds to
+the company that runs that AI.
+
+### How your plan is going
+
+**How it is going**, under Your plan, keeps four things apart:
+
+- **Asked:** what the plan asked for each item, its drills and where to do them.
+- **Done:** what your logs show you did: the balls you played on the ball machine with that item's presets since the
+  plan, and how many your bat touched. This is the only practice the game logs, so drills in a match, serve practice
+  or anything off the headset cannot show here.
+- **Enough to judge:** whether a target has had enough tries since the plan to say anything yet.
+- **Measured:** whether the number is better or worse beyond chance, and whether you are at the target, with the
+  number before and since, and a chart of the number after each match (also as a table).
+
+A better number is never put down to the plan unless its practice shows in your logs, and even then only as something
+that may have helped: matches change for other reasons too.
+
+**Your earlier plans and how they went** does the same for every plan you kept, stopped ones too, each on the matches
+of its own time (up to the next plan you kept, or its stop). The next brief tells your AI what the earlier plans asked
+for, what was done and how they went. `elevendash plan --history` prints it.
+
+### Your own coaching books
+
+In Coaching with your own AI, open **Your coaching books** above Copy a brief and add coaching books you own, one or
+several at once (EPUB, PDF, Markdown or text).
+
+- The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your workspace:
+  never in a backup, an export or a dashboard you share.
+- For each measure worth practising, the brief brings in the passages that fit it best, found on your computer by
+  keyword search (no AI is involved), numbered B1, B2 … Your AI cites them by number, the check accepts only the
+  numbers that brief gave, and Your plan and the Training plan show where each cited passage is in its book (chapter
+  and page).
+- If your AI has your books already (uploaded to a project or chat), pick **My AI already has my books**: the brief
+  then holds no passages and asks your AI to cite the book, chapter and page itself.
+- With books added, the passages chosen for a brief go wherever you paste it.
+- Reading a PDF needs pypdf, which the Windows app has (from source: `pip install elevendash[books]`). A scanned PDF
+  holds pictures of its pages, not text, so it cannot be read.
 
 ### What works for you
 
@@ -241,7 +304,22 @@ The other side of the training plan: your three best serves, the stroke that win
 
 ![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
 
-The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball that came at you. For the balls you pick it also compares your strokes, sets your misses against the shots you landed, and shows what happens after you attack: how often the attack wins the point there, how often it comes back, and how those points go. A map of the far half shows where your shots land and the points you win from each part of the table, by depth, by side and by direction (cross-court or down the line). Another card answers how hard to hit: the share you land and the points you win at each speed off your bat, by whether the ball was still rising and how soon after the bounce you met it, with a speed by spin grid of what lands. And a chart follows one skill over time: for the balls you pick, the share you landed in each session, week or month with its likely range, apart from whether you won the matches. Side by side puts a shot you landed and one you missed against a similar ball on two 3D tables that play in step from the ball coming at you, your bat meeting it at the same instant on both. These views show one at a time, picked under Look at, Side by side first; the PDF prints them all.
+The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball
+that came at you. For the balls you pick it also has these views, one at a time, picked under Look at (the PDF prints
+them all):
+
+- **Side by side** (the first): a shot you landed and one you missed against a similar ball, on two 3D tables that
+  play in step from the ball coming at you, your bat meeting it at the same instant on both.
+- **Your strokes:** which stroke does best against these balls.
+- **After you attack:** how often the attack wins the point there, how often it comes back, and how those points go.
+- **Where they land:** a map of the far half with the points you win from each part of the table, by depth, by side
+  and by direction (cross-court or down the line).
+- **Speed, spin and timing:** how hard to hit. The share you land and the points you win at each speed off your bat,
+  by whether the ball was still rising and how soon after the bounce you met it, with a speed by spin grid of what
+  lands.
+- **Over time:** the share you landed in each session, week or month with its likely range, apart from whether you
+  won the matches.
+- **Misses and landed:** your misses set against the shots you landed.
 
 ### Session goals
 
@@ -321,11 +399,14 @@ elevendash redact logs/ALL-01.05.2026.6.30.00.PM.log redacted.log
 
 The copy keeps only the lines elevendash reads (match starts and ends, scores, ball contacts, the paddle hand, and
 each online match's ratings with the players' ids replaced by stand-ins), so it shows how a log reads and nothing else.
-`--game` also keeps every line about play: the game logic, ball physics, the AI, tracking, the serve and the score,
-and the ball machine; account, network, download and voice lines are left out. `--full` keeps every line. Both remove
-what they recognise as private from the lines they keep (tokens, ids, names, e-mail and network addresses, and every
-other mention of those values). `--full` is for a problem the short copy cannot show, and needs a closer read before
-you share it.
+
+- `--game` also keeps every line about play: the game logic, ball physics, the AI, tracking, the serve and the score,
+  and the ball machine; account, network, download and voice lines are left out.
+- `--full` keeps every line. It is for a problem the short copy cannot show, and needs a closer read before you share
+  it.
+
+Both remove what they recognise as private from the lines they keep (tokens, ids, names, e-mail and network
+addresses, and every other mention of those values).
 
 For several logs at once, use **Settings › Your data › Export logs…** in the app, or `elevendash export-logs`. It
 writes one zip of redacted copies to `export/logs`, with a `README.txt` that says what was kept. Pick what each copy
@@ -334,12 +415,14 @@ Eleven Dashboard with **From files…**), or every line; and all your logs (the 
 copy still holds something that should have been taken out, nothing is written.
 
 The only network requests elevendash makes go to your own Quest on your own network, and to a speech server if you set
-one for the trainer (the tip's text, nothing else). Importing is two read-only calls
-(`/getListing` and `/downloadFile`); the trainer makes the same two calls while it is on. It never
-deletes anything on the headset, and it writes there only when you
-press **Train in game** (or run `elevendash machine --put`): one file, the game's ball machine settings
-(`settings/BallLauncherSettings.json`), after a copy of the one there is kept in `backups/ball-machine`. The app's
-server listens on this computer only (127.0.0.1). See `SECURITY.md`.
+one for the trainer (the tip's text, nothing else).
+
+- Importing is two read-only calls (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it
+  is on.
+- It never deletes anything on the headset, and it writes there only when you press **Train in game** (or run
+  `elevendash machine --put`): one file, the game's ball machine settings (`settings/BallLauncherSettings.json`),
+  after a copy of the one there is kept in `backups/ball-machine`.
+- The app's server listens on this computer only (127.0.0.1). See `SECURITY.md`.
 
 ## From source
 
@@ -371,21 +454,8 @@ Then open `site/index.html`. After every session, `elevendash update` again.
 
 To get the logs over Wi-Fi: in Eleven open **Settings > Network Settings > File Sharing** and start it; it shows an
 address such as `192.168.1.20:8090`. The computer must be on the same network. The headset keeps only its most recent
-launches, so fetch after each session; elevendash keeps a copy of every log it has seen.
-
-Logs are kept compressed (`.log.xz`, about 10 times smaller, nothing lost): each copy is read back and checked
-against the log before the plain one is removed. New logs are read first and compressed after the dashboard is
-written, so an import never waits for it: the app does it in the background (Settings says so while it runs) and
-stops it whenever something else needs the logs; `elevendash update` does it last. Logs kept as `.log.gz` by 1.2 are
-repacked as `.xz` the same way. Backups and redacted copies are plain logs, as the game wrote them.
-
-A build reads only the logs that are new or have grown since the last build. What each log reads as is kept in
-`build/parsed.sqlite`, so later builds take about half the time. It holds your match data (no log lines or account
-details), so keep it private like the rest of the workspace. It is safe to delete at any time: the next build reads
-every log again. Any SQLite tool can open it: one row per log, one per match.
-
-No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB cable, a file manager) and run
-`elevendash import <folder>`.
+launches, so fetch after each session; elevendash keeps a copy of every log it has seen. No Wi-Fi sharing? Copy the
+`ALL-*.log` files off the headset any other way (USB cable, a file manager) and run `elevendash import <folder>`.
 
 | Command | What it does |
 |---|---|
@@ -394,11 +464,11 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 | `elevendash import PATH ...` | Copy logs from files or folders |
 | `elevendash build` | Turn the logs into match data (`build/`, one JSON file per dataset) |
 | `elevendash report` | Print the last session: results, notes, session and all-time win rates |
-| `elevendash site [--out FILE] [--theme dark\|light] [--lang en\|zh]` | Write the dashboard (`site/index.html`) |
-| `elevendash pdf [--out FILE] [--theme dark\|light] [--lang en\|zh]` | Print the dashboard to a PDF (needs Chrome, Edge or Chromium) |
+| `elevendash site [--out FILE] [--theme dark\|light]` | Write the dashboard (`site/index.html`) |
+| `elevendash pdf [--out FILE] [--theme dark\|light]` | Print the dashboard to a PDF (needs Chrome, Edge or Chromium) |
 | `elevendash update [--offline]` | fetch + build + report + site |
 | `elevendash app [--shortcut] [--no-browser] [--port N]` | The dashboard in your browser with an Import button; `--shortcut` adds it to the Start menu and desktop (Windows) |
-| `elevendash config [hand=auto\|right\|left] [theme=dark\|light] [lang=en\|zh]` | Show or change the workspace settings |
+| `elevendash config [hand=auto\|right\|left] [theme=dark\|light]` | Show or change the workspace settings |
 | `elevendash backup [--out FILE]` | One file with your logs, notes and settings, to move to another computer. It holds your account tokens: keep it on your own drives |
 | `elevendash restore FILE [DIR]` | Unpack a backup into a new or empty folder and build its dashboard |
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
@@ -415,6 +485,19 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset any other way (USB 
 
 Add `--nice` to any command to run it at the lowest CPU priority. Commands use the workspace in the current folder,
 or `--dir`, or `ELEVENDASH_HOME`.
+
+### What a build keeps
+
+- Logs are kept compressed (`.log.xz`, about 10 times smaller, nothing lost): each copy is read back and checked
+  against the log before the plain one is removed. New logs are read first and compressed after the dashboard is
+  written, so an import never waits for it: the app does it in the background (Settings says so while it runs) and
+  stops it whenever something else needs the logs; `elevendash update` does it last. Logs kept as `.log.gz` by 1.2 are
+  repacked as `.xz` the same way. Backups and redacted copies are plain logs, as the game wrote them.
+- A build reads only the logs that are new or have grown since the last build. What each log reads as is kept in
+  `build/parsed.sqlite`, so later builds take about half the time. Any SQLite tool can open it: one row per log, one
+  per match. The ball machine practice each log shows is kept the same way, in `build/practice.cache`.
+- These files hold your match data (no log lines or account details), so keep them private like the rest of the
+  workspace. They are safe to delete at any time: the next build reads every log again.
 
 ## Sharing the dashboard
 
@@ -441,15 +524,22 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `src/elevendash/health.py` | Warns after a build when a log does not read as expected, as after a game update that changes the log format |
 | `src/elevendash/metrics.py` | Per-player match metrics with 11hero's definitions |
 | `src/elevendash/builddata.py` | All dashboard datasets, including the written session notes and the training plan, by fixed rules |
-| `src/elevendash/web/` | The dashboard page (`index.template.html`), its small runtime, look and the d3 chart library |
-| `src/elevendash/i18n.py`, `web/zh-Hant.json` | The two languages: the page's text, chart labels and written notes, keyed by the English |
-| `src/elevendash/voice.py` | The wording for matches against people: every sentence that names the AI or an AI level, reworded by rule |
-| `src/elevendash/site.py`, `pdf.py` | The single-file dashboard and its PDF |
-| `src/elevendash/fetch.py`, `logstore.py`, `cli.py`, `workspace.py` | Getting logs, keeping them compressed, the command line, where your data lives |
+| `src/elevendash/landing.py` | How a shot ended (into the net, long, wide …), as the point replay calls it |
 | `src/elevendash/parsed.py` | What each log reads as, kept in `build/parsed.sqlite` so a build reads only new or grown logs |
+| `src/elevendash/machine.py`, `practice.py` | Ball machine presets for the training plan, and the ball machine practice read back from the logs |
+| `src/elevendash/facts.py`, `coach.py` | The coaching brief: the facts measured from your matches, each with an id, and the brief built from them |
+| `src/elevendash/checks.py`, `plans.py` | The check of your AI's plan against its brief, the plans you keep, and how each one went |
+| `src/elevendash/books.py` | Your own coaching books: cut into passages and searched on your computer |
+| `src/elevendash/trainer.py`, `speech.py` | The trainer's tips during play, and reading them through a speech server |
+| `src/elevendash/web/` | The dashboard page (`index.template.html`), its small runtime, look and the d3 chart library |
+| `src/elevendash/page.py`, `site.py`, `pdf.py` | The single-file dashboard and its PDF |
+| `src/elevendash/i18n.py`, `web/zh-Hant.json` | The page's text, chart labels and written notes, keyed by the English, with the unused Traditional Chinese |
+| `src/elevendash/voice.py` | The wording for matches against people: every sentence that names the AI or an AI level, reworded by rule |
+| `src/elevendash/fetch.py`, `logstore.py`, `cli.py`, `workspace.py` | Getting logs, keeping them compressed, the command line, where your data lives |
 | `src/elevendash/app.py`, `web/app.*`, `web/welcome.html` | The app: a local server, Import and Settings behind the dashboard's gear button, notes kept in the workspace |
-| `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
+| `src/elevendash/report.py`, `backup.py`, `export.py`, `diagnose.py`, `qr.py` | The printed session report, backups, exports, the bug report and the phone link's code |
 | `src/elevendash/sample.py`, `redact.py` | Generated logs for the demo and tests; redacted copies of real logs |
+| `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
 | `tests/` | `python -m unittest discover -s tests` |
 | `integrations/claude_dashboard/` | Keeps a hosted copy of the dashboard on claude.ai in step with a workspace (optional) |
 | `research/` | Calibration against 11hero |
@@ -467,17 +557,18 @@ off, only placeholders that do not match count as errors).
 
 ## Status
 
-Version 1.0, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus generated
-logs. The dashboard opens on your main level (the AI level with the most points in your last five sessions), and its
-findings are written from your numbers by fixed rules in `builddata.py`. Logs from other headsets, game versions and
-online matches are welcome (redacted): see `CONTRIBUTING.md`. What comes next is in [`ROADMAP.md`](ROADMAP.md).
+Version 1.5, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus
+generated logs. The dashboard opens on your main level (the AI level with the most points in your last five sessions),
+and its findings are written from your numbers by fixed rules in `builddata.py`. Logs from other headsets, game
+versions and online matches are welcome (redacted): see `CONTRIBUTING.md`. What was planned, and what is not, is in
+[`ROADMAP.md`](ROADMAP.md).
 
 ### What it has been tested on
 
 | | Tested | Should work, not yet tested |
 |---|---|---|
 | Headset | Quest 3S | Quest 2, Quest 3, Quest Pro (the same game writes the same logs) |
-| Eleven | the game as of November 2026 | later versions, until an update changes the log format; the log check warns when a log does not read as expected |
+| Eleven | the game as of early December 2026 | later versions, until an update changes the log format; the log check warns when a log does not read as expected |
 | Play | against the AI, levels 75 to 100, a few hundred matches; one real online match | lower AI levels; a season of online play |
 | Hand | right-handed | left-handed (checked only by setting `hand=left` on right-handed logs) |
 | Computer | Windows 10 (the Windows app, and Python 3.12); the tests also run on Windows and Linux with Python 3.10 and 3.12 | Windows 11; macOS and Linux with pipx |
@@ -495,8 +586,10 @@ online matches are welcome (redacted): see `CONTRIBUTING.md`. What comes next is
   dashboard say how many were left out.
 - **Shots hit after the ball was already dead** are counted as shots, as 11hero appears to count them.
 - **Chance.** A change is called clear when chance alone would show one that large about one time in ten, so about one
-  clear change in ten is still luck. Points within one match are treated as separate tries, which makes the ranges a
-  little too narrow.
+  clear change in ten is still luck. How your plan is going is stricter: about one time in twenty. Points within one
+  match are treated as separate tries, which makes the ranges a little too narrow.
+- **Practice.** The logs show only practice on the game's ball machine, and only with the presets the dashboard put
+  there for an item: other practice cannot count towards a plan.
 - **The 2D replay** draws the ball in straight lines between the contacts the game logged; the 3D view's curves are
   worked out from the logged speeds, not measured.
 - **Links to "Matches you pick"** refer to matches by their place in your history, so importing an older log later can
