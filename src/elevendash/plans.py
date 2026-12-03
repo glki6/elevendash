@@ -11,6 +11,10 @@ The way round (the Coaching area, app.py /api/coach and /api/plan):
 4. A plan that passes, or one the player keeps anyway, is kept in plans.json in the workspace (backups take it, like
    notes.json) with the moment its data ended and the metrics then. The next brief says what happened since
    (history): each target measured again on the matches played after it.
+4b. The follow-up (track, history) keeps four things apart: what the plan asked (its drills), what the logs show was
+   done (ball machine practice of its items, practice.py: the only practice the logs show), what changed in the
+   matches (better or worse only beyond chance), and whether there are enough tries to judge at all. A change is
+   never put down to the plan unless its practice shows in the logs (reading).
 5. The newest plan still used steers the dashboard page: to_build() writes it into build/ai_plan.json (each build,
    and when a plan is kept or stopped), and the Training plan shows its cues, drills and targets on the items it
    works on, which Train in game then picks.
@@ -23,12 +27,13 @@ import math
 import os
 import re
 
-from . import books, checks, facts
+from . import books, checks, facts, practice
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
 PAGE = 'ai_plan'            # build/ai_plan.json: the plan in use, as rows for the dashboard page
 LAST = 3                   # earlier plans a brief tells the AI about
+PRACTISED = 20             # ball machine balls of a focus's presets that count as having practised it (one set)
 
 # What the AI is told. The rules are the ones the coaching tests used for a coach that chooses its own focus from the
 # measured facts (rule 11), with technique cues the player can feel (rules 9 and 10).
@@ -58,7 +63,9 @@ many tries before judging) and by (when to judge).
 6. sources: cite passage ids (e.g. "B3") only where a passage actually supports the point. Do not invent what a book \
 says. If no passages are given, cite none and coach from your own knowledge, unless the Books part \
 below says you have the player's books yourself: then cite them as it says.
-7. If EARLIER PLANS are listed, say whether to keep, progress, or change each, from what happened.
+7. If EARLIER PLANS are listed, say whether to keep, progress, or change each, from what happened. A number that \
+moved is not proof that a plan worked: credit a plan only where the EARLIER PLANS show its practice was done (the \
+logs show ball machine practice only), and say nothing of a target with too few tries yet.
 8. Write to the player as "you", plainly and briefly. No generic advice that would fit any player.
 9. In the INVESTIGATIONS, each landed-vs-missed median carries a word for how different the two groups really are. \
 Treat "no real difference" and "small difference" as no evidence for a cause, however the medians look; build causes \
@@ -283,37 +290,157 @@ def _z(p1, n1, p0, n0):
     return (a - b) / se
 
 
-def judge(t, rows, rec):
-    """A target measured on the matches after the plan, at its level. A verdict only once its min_tries are played;
-    better or worse only beyond chance (two-proportion z test, |z| >= 1.96), else no clear change."""
+def judge(t, rows, rec, upto=None):
+    """A target measured on the matches after the plan (up to the moment `upto`, if given), at its level. evidence:
+    'none' (not played), 'too few' (fewer than its min_tries: no verdict) or 'enough'. Then change: better or worse
+    only beyond chance (two-proportion z test, |z| >= 1.96), else no clear change; and at_target, whether the
+    number is at or past the target. status says both: 'reached' (at the target and better beyond chance), 'at
+    target, not clearly better' (at it, but within chance of before), 'better, target not reached', 'worse', 'no
+    clear change'; or 'not played yet', 'too few tries yet'. None of it says why the number moved (reading)."""
     m = str(t.get('metric', '')).replace('M-', '')
     if m not in facts.METRICS:
         return {'metric': m, 'status': 'unknown metric'}
     lower = facts.METRICS[m].get('lower_is_better', False)
-    then_pct, then_n = rec['metrics_then'].get(m, [t.get('now_pct'), 0])
-    pct, n = facts.measure(rows, m, level=rec['level'], after=rec['created'])
+    then = (rec.get('metrics_then') if isinstance(rec.get('metrics_then'), dict) else {}).get(m)
+    then_pct, then_n = then if isinstance(then, list) and len(then) == 2 else [t.get('now_pct'), 0]
+    if not isinstance(then_pct, (int, float)) or isinstance(then_pct, bool):
+        then_pct, then_n = None, 0
+    if not isinstance(then_n, int) or isinstance(then_n, bool) or then_n < 0:
+        then_n = 0
+    pct, n = facts.measure(rows, m, level=rec.get('level'), after=_moment(rec.get('created')), upto=upto)
     need = tries(t.get('min_tries'))
     out = {'metric': m, 'label': facts.METRICS[m]['label'], 'then_pct': then_pct, 'then_tries': then_n,
            'target_pct': t.get('target_pct'), 'min_tries': need, 'after_pct': pct, 'after_tries': n,
-           'lower_is_better': lower}
+           'lower_is_better': lower, 'evidence': 'none', 'change': None, 'at_target': None}
     if not n:
         out['status'] = 'not played yet'
         return out
     z = _z(pct, n, then_pct, then_n) if then_n and then_pct is not None else 0.0
     out['z'] = round(-z if lower else z, 2)        # positive = better
-    tgt = t.get('target_pct')
-    reached = isinstance(tgt, (int, float)) and (pct <= tgt if lower else pct >= tgt)
     if n < need:
-        out['status'] = 'too few tries yet'
-    elif reached:
-        out['status'] = 'reached'
-    elif out['z'] >= 1.96:
-        out['status'] = 'better, target not reached'
-    elif out['z'] <= -1.96:
+        out.update(evidence='too few', status='too few tries yet')
+        return out
+    tgt = t.get('target_pct')
+    out['evidence'] = 'enough'
+    out['at_target'] = isinstance(tgt, (int, float)) and not isinstance(tgt, bool) and (pct <= tgt if lower else pct >= tgt)
+    out['change'] = 'better' if out['z'] >= 1.96 else 'worse' if out['z'] <= -1.96 else 'no clear change'
+    if out['change'] == 'worse':
         out['status'] = 'worse'
+    elif out['at_target']:
+        out['status'] = 'reached' if out['change'] == 'better' else 'at target, not clearly better'
     else:
-        out['status'] = 'no clear change'
+        out['status'] = 'better, target not reached' if out['change'] == 'better' else 'no clear change'
     return out
+
+
+MODES = {'ball_machine': 'on the ball machine', 'ai_match': 'in a match against the AI', 'serve_practice': 'serve practice',
+         'shadow': 'shadow play', 'other': 'other'}
+
+
+def asked(rec, f):
+    """What a focus of a plan asked the player to practise: {'item', 'title' (the Training plan item's), 'keys' (the
+    Training plan items it is about), 'drills': [{'name', 'mode'}], 'machine' (the names of its ball machine
+    drills)}."""
+    items = rec.get('items') if isinstance(rec.get('items'), dict) else {}
+    pid = item_id(f.get('plan_item'))
+    item = items.get(pid) if isinstance(items.get(pid), dict) else {}
+    keys = [item['key']] if isinstance(item.get('key'), str) else []
+    drills = [{'name': _s(d.get('name'), 120), 'mode': _s(d.get('mode'), 40).lower().replace(' ', '_') or 'other'}
+              for d in _objs(f.get('drills')) if _s(d.get('name'))]
+    return {'item': pid, 'title': _s(item.get('title'), 200) or _s(f.get('title'), 200), 'keys': keys, 'drills': drills,
+            'machine': [d['name'] for d in drills if d['mode'] == 'ball_machine']}
+
+
+def done(ask, prows, after=None, upto=None):
+    """What the logs show of that practice between after and upto (match keys; None: open): the ball machine balls
+    of the dashboard's presets for the focus's items (practice.item_of), the balls of them the bat touched, the days,
+    and every other ball machine ball in that time. read False: no build has read the logs for practice yet.
+    Nothing else the player practises shows in the logs."""
+    if prows is None:
+        return {'read': False}
+    balls = touched = other = 0
+    days = set()
+    for r in prows:
+        start = r.get('start')
+        if not isinstance(start, str) or (after and start <= after) or (upto and start > upto):
+            continue
+        for p in _objs(r.get('presets')):
+            n = p.get('balls') if isinstance(p.get('balls'), int) else 0
+            got = practice.item_of(p.get('name')) if p.get('ours') else None
+            if got and set(got[0]) & set(ask['keys']):
+                balls += n
+                touched += p.get('touched') if isinstance(p.get('touched'), int) else 0
+                days.add(start[:10])
+            else:
+                other += n
+        other += r.get('unknown') if isinstance(r.get('unknown'), int) else 0
+    return {'read': True, 'balls': balls, 'touched': touched, 'days': sorted(days), 'other_balls': other}
+
+
+def _n(n, one, many=None):
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
+def asked_text(ask):
+    """'Slow-ball blocks (on the ball machine); Play the AI (in a match against the AI).'"""
+    if not ask['drills']:
+        return 'No drills.'
+    return '; '.join(f"{d['name']} ({MODES.get(d['mode'], d['mode'].replace('_', ' '))})" for d in ask['drills']) + '.'
+
+
+def done_text(d, when='since the plan', ask=None):
+    """What the logs show was practised, in a sentence or two."""
+    if not d.get('read'):
+        return 'Your logs are read for ball machine practice at the next import or rebuild.'
+    if d['balls']:
+        out = (f"{_n(d['balls'], 'ball')} on the ball machine with its presets {when}, on {_n(len(d['days']), 'day')}; "
+               f"your bat touched {d['touched']:,}.")
+    elif ask is not None and not ask['machine']:
+        out = 'Its drills are not on the ball machine, and your logs show only ball machine practice.'
+    else:
+        out = f'No ball machine practice of it {when}.'
+    if d['other_balls']:
+        out += f" {_n(d['other_balls'], 'other ball')} on the ball machine, not counted for it."
+    return out
+
+
+def practice_state(ask, d):
+    """'done' (at least PRACTISED balls of its presets on the ball machine), 'too little', 'not found' (it asked for
+    ball machine drills and none show), 'not visible' (no ball machine drill: the logs cannot show the rest), or
+    'not read' (no build has read the logs for practice yet)."""
+    if not d.get('read'):
+        return 'not read'
+    if d['balls'] >= PRACTISED:
+        return 'done'
+    if d['balls']:
+        return 'too little'
+    return 'not found' if ask['machine'] else 'not visible'
+
+
+def reading(t, ask, d, when='since the plan'):
+    """What a target's numbers can and cannot say about the plan, given the practice the logs show: None while there
+    are too few tries (the evidence says it); otherwise one sentence that never puts a change down to the plan
+    unless its practice shows in the logs, and even then only as a possibility."""
+    if t.get('evidence') != 'enough':
+        return None
+    moved = t.get('change') == 'better' or t.get('status') == 'at target, not clearly better'
+    state = practice_state(ask, d)
+    if state == 'not read':
+        return ('Its practice has not been read from your logs yet, so the change is not put down to the plan.' if moved
+                else "Its practice has not been read from your logs yet.")
+    if state == 'done':
+        return ('You practised it on the ball machine, so the plan may have helped; matches change for other reasons '
+                'too.' if moved else 'You practised it on the ball machine, and it does not show in your matches yet.')
+    if state == 'too little':
+        few = (f"Only {_n(d['balls'], 'ball')} of its ball machine practice {'shows' if d['balls'] == 1 else 'show'} in "
+               f"your logs {when}, too few to count as doing it")
+        return few + (', so the change is not put down to the plan.' if moved else '.')
+    if state == 'not found':
+        return (f'Its ball machine practice does not show in your logs {when}, so the change is not put down to the plan.'
+                if moved else f'Its ball machine practice does not show in your logs {when}.')
+    return ('Its drills are not on the ball machine, so your logs cannot show whether you did them: the change is not '
+            'put down to the plan.' if moved else
+            'Its drills are not on the ball machine, so your logs cannot show whether you did them.')
 
 
 def follow_up(rec, rows):
@@ -322,9 +449,95 @@ def follow_up(rec, rows):
             for t in _objs(f.get('targets'))]
 
 
-def history(records, rows, last=LAST):
-    """The H facts for the next brief (facts.pack(history=...)): what each of the last few plans asked for, and how
-    its targets went since. Plans no longer used are left out."""
+def _moment(v):
+    """A moment as matches are keyed ('YYYY-MM-DD HH:MM:SS'), from one kept with a T ('2026-12-03T21:47:00')."""
+    return str(v).replace('T', ' ')[:19] if isinstance(v, str) and v.strip() else None
+
+
+def period(records, rec):
+    """A plan's own time: from the data its brief had up to the data of the next plan kept, or up to when it was
+    stopped, whichever came first; the plan in use now (the newest still used) runs on (as the brief's H facts count
+    it). Returns (upto, why): upto None for the plan in use; why 'stopped' when it was stopped before the next plan
+    was kept, else the next plan's id."""
+    used = active(records)
+    if used and rec is used[-1]:
+        return None, None
+    later = records[records.index(rec) + 1:] if rec in records else []
+    nxt = later[0] if later else None
+    nxt_at, stop = (_moment(nxt.get('created')) if nxt is not None else None), _moment(rec.get('withdrawn'))
+    ends = [m for m in (nxt_at, stop) if m]
+    if not ends:
+        return None, None
+    kept = _moment(nxt.get('saved_at')) if nxt is not None else None
+    why = 'stopped' if stop and (not nxt_at or not kept or stop <= kept) else str(nxt.get('id', ''))
+    return min(ends), why
+
+
+def runs(t, rows):
+    """A target's measure since the plan as it stood after each match (rows already in the plan's time and at its
+    level): [{'match', 'date', 'pct', 'tries'}], oldest first, counting every try up to that match; matches without a
+    try at it left out. The last one is what judge measures."""
+    m = str(t.get('metric', '')).replace('M-', '')
+    if m not in facts.METRICS:
+        return []
+    by = {}
+    for r in rows:
+        by.setdefault(r.get('match'), []).append(r)
+    hits = tries = 0
+    out = []
+    for key in sorted(k for k in by if isinstance(k, str)):
+        h, n = facts.tally(by[key], m)
+        if not n:
+            continue
+        hits, tries = hits + h, tries + n
+        out.append({'match': key, 'date': by[key][0].get('date'), 'pct': round(100 * hits / tries, 1), 'tries': tries})
+    return out
+
+
+def track(records, rows, prows=None):
+    """Every plan kept, newest first, with how it went in its own time (period), four things kept apart: what each
+    focus asked (asked) and what the logs show of that practice in that time (done, from prows: practice.rows), and
+    each target judged on the matches at its level in that time (judge: evidence, change, at_target), with its
+    measure after each match (runs) and what it can say about the plan (reading). Also how many matches that was,
+    and how many at other levels (which no target counts). For the follow-up on the page: the brief's H facts
+    (history) judge every still-used plan on all the matches since it instead; for the plan in use the two are the
+    same."""
+    used = active(records)
+    newest = used[-1] if used else None
+    out = []
+    for rec in reversed(records):
+        upto, why = period(records, rec)
+        after = _moment(rec.get('created'))
+        when = 'since the plan' if rec is newest else 'in its time'
+        mine = facts.select(rows, {'after': after, 'upto': upto})
+        at = [r for r in mine if r.get('level') == rec.get('level')]
+        played = sorted({r['date'] for r in at if r.get('date')})
+        targets, work = [], []
+        for f in focus(rec.get('plan')):
+            ask = asked(rec, f)
+            d = done(ask, prows, after, upto)
+            state = practice_state(ask, d)
+            work.append(dict(ask, **d, state=state, asked_text=asked_text(ask), done_text=done_text(d, when, ask)))
+            for t in _objs(f.get('targets')):
+                j = judge(t, at, rec, upto)
+                targets.append(dict(j, focus=ask['item'], by=_s(t.get('by'), 120), runs=runs(t, at), practice=state,
+                                    reading=reading(j, ask, d, when)))
+        out.append(dict(rec, used=not rec.get('withdrawn'), newest=rec is newest, upto=upto, ended_by=why,
+                        matches=len({r['match'] for r in at}),
+                        other_matches=len({r['match'] for r in mine if r.get('level') != rec.get('level')}),
+                        first=played[0] if played else None, last=played[-1] if played else None, targets=targets,
+                        work=work))
+    return out
+
+
+PRACTICE_SAYS = {'done': 'done', 'too little': 'too little to count', 'not found': 'none in the logs',
+                 'not visible': 'not visible in the logs (no ball machine drill)', 'not read': 'not read from the logs yet'}
+
+
+def history(records, rows, last=LAST, prows=None):
+    """The H facts for the next brief (facts.pack(history=...)): what each of the last few plans asked for, the
+    practice of it the logs show since, and how its targets went since, with whether the practice behind each was
+    done. Plans no longer used are left out."""
     out = []
 
     def add(text):
@@ -336,13 +549,32 @@ def history(records, rows, last=LAST):
         add(f"{rec['id']} (data until {rec['created']}) worked on "
             + ', '.join(f"{item_id(f.get('plan_item'))} {_s(f.get('title'), WHOLE)}".strip() for f in fs)
             + (f'. Cues: {cues}' if cues else '') + (f'. Drills: {drills}' if drills else '') + '.')
+        state = {}
+        for f in fs:
+            ask = asked(rec, f)
+            d = done(ask, prows, _moment(rec.get('created')))
+            state[ask['item']] = practice_state(ask, d)
+            txt = f"{rec['id']} {ask['item']} practice asked: {asked_text(ask)} Ball machine practice of it in the logs since: "
+            if not d['read']:
+                txt += 'not read yet.'
+            elif d['balls']:
+                txt += (f"{d['balls']} balls from the dashboard's presets for it on {len(d['days'])} day(s), the bat "
+                        f"touched {d['touched']}.")
+            else:
+                txt += 'none.'
+            if d.get('other_balls'):
+                txt += f" Other ball machine balls since: {d['other_balls']}."
+            add(txt + f" Practice: {PRACTICE_SAYS[state[ask['item']]]}.")
         for t in follow_up(rec, rows):
             if 'after_tries' not in t:
                 continue
             txt = (f"{rec['id']} target {t['metric']} ({t['label']}): was {t['then_pct']}% of {t['then_tries']}, target "
                    f"{t['target_pct']}% judged after {t['min_tries']} tries. Since then: ")
             txt += f"{t['after_pct']}% of {t['after_tries']} tries at level {rec['level']}" if t['after_tries'] else 'no tries'
-            add(txt + f": {t['status']}.")
+            txt += f": {t['status']}"
+            if t.get('evidence') == 'enough':
+                txt += f"; practice behind it: {PRACTICE_SAYS.get(state.get(t.get('focus')), 'unknown')}"
+            add(txt + '.')
     return out
 
 

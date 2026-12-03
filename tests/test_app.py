@@ -260,8 +260,8 @@ class AppServer(unittest.TestCase):
         shutil.rmtree(folder, ignore_errors=True)
         code, v = self.call('GET', '/api/coach')
         self.assertEqual(code, 200)
-        self.assertEqual(sorted(v), ['brief', 'length', 'lengths', 'plans', 'sizes'])
-        self.assertEqual((v['length'], v['lengths'], v['plans']), ('standard', ['short', 'standard', 'detailed'], []))
+        self.assertEqual(sorted(v), ['brief', 'history', 'length', 'lengths', 'plans', 'sizes'])
+        self.assertEqual((v['length'], v['lengths'], v['plans'], v['history']), ('standard', ['short', 'standard', 'detailed'], [], []))
         b = v['brief']
         self.assertTrue(b['text'].startswith('# Table tennis coaching brief (standard)'))
         self.assertEqual((b['length'], b['saved'], b['new']), ('standard', False, False))
@@ -309,7 +309,7 @@ class AppServer(unittest.TestCase):
             self.assertEqual(self.call('POST', '/api/plan', {'text': ''})[0], 400)
             self.assertEqual(self.call('POST', '/api/plan', {'text': '   '})[0], 400)
             self.assertEqual(self.call('POST', '/api/plan', {})[0], 400)
-            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': []})
+            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': [], 'history': []})
             # no brief kept yet: the plan has nothing to be checked against
             code, r = self.call('POST', '/api/plan', {'text': '{"a": 1}'})
             self.assertEqual(code, 400)
@@ -330,11 +330,14 @@ class AppServer(unittest.TestCase):
             self.assertTrue(r['fix'].startswith('The dashboard checked your plan'))
             self.assertEqual(r['note'], '')
             self.assertFalse(os.path.exists(store))
-            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': []})
+            self.assertEqual(self.call('GET', '/api/plan')[1], {'plans': [], 'history': []})
             # unless the player asks to keep it
             code, r = self.call('POST', '/api/plan', {'text': fenced(bad), 'keep': True})
             self.assertEqual((code, r['ok'], r['kept']), (200, False, 'R1'))
-            self.assertEqual(self.call('POST', '/api/plan/withdraw', {'id': 'R1'})[1], {'plans': [], 'page': []})
+            # stopped, it leaves the plans used, and stays in the history as stopped
+            r = self.call('POST', '/api/plan/withdraw', {'id': 'R1'})[1]
+            self.assertEqual((r['plans'], r['page']), ([], []))
+            self.assertEqual([(h['id'], h['used'], h['newest'], h['ended_by']) for h in r['history']], [('R1', False, False, 'stopped')])
             self.wait()
             # valid JSON of another shape is answered with what to fix, never a dropped connection
             for edit in (lambda rx: rx['focus'][0].update(observations='You miss a lot.'),
@@ -362,7 +365,14 @@ class AppServer(unittest.TestCase):
             p = listed['plans'][0]
             self.assertEqual((p['brief'], p['ok']), (name, True))
             self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', 'steady', 'not played yet')])
+            # the follow-up: R2 in use, nothing played since; R1 before it, stopped
+            h = listed['history']
+            self.assertEqual([(x['id'], x['used'], x['newest']) for x in h], [('R2', True, True), ('R1', False, False)])
+            self.assertEqual((h[0]['upto'], h[0]['matches'], h[0]['first']), (None, 0, None))
+            self.assertEqual([(t['focus'], t['metric'], t['status'], t['runs']) for t in h[0]['targets']],
+                             [('P1', 'steady', 'not played yet', [])])
             self.assertEqual(self.call('GET', '/api/coach')[1]['plans'][0]['id'], 'R2')
+            self.assertEqual([x['id'] for x in self.call('GET', '/api/coach')[1]['history']], ['R2', 'R1'])
             self.assertIn('EARLIER PLANS AND WHAT HAPPENED SINCE', self.call('GET', '/api/coach')[1]['brief']['text'])
             # the same plan pasted again is the plan kept, not a copy
             self.wait()
