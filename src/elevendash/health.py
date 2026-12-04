@@ -6,7 +6,11 @@ what a misread looks like and says so. The limits sit far from anything in the l
 matches: none is reported), so a warning means the log is unlike those, not that a number moved a little.
 
 check_log(path, matches) returns the problems of one log as short sentences; nothing here raises or stops a build.
-Each sentence is English and carries the same sentence in Traditional Chinese (.zh), which the app shows.
+Each sentence is English; the older ones also carry the same sentence in Traditional Chinese (.zh), unused while the
+app is English only.
+
+Online, some game versions have been seen to count every point twice (a second, shotless point right after each real
+one, at the same score). follow_on() finds that, and points lost between two others, from the scores alone.
 """
 
 # Lines the reader depends on, counted in the raw log.
@@ -40,6 +44,27 @@ def _finished(game):
     return max(a, b) >= 11 and abs(a - b) >= 2
 
 
+def follow_on(games):
+    """Whether each point's score follows on from the point before it, within each game: (still, still_bare, jumps).
+    still: points after which the score did not change, so the same point was counted twice (a score line read
+    twice); still_bare: how many of those have no shots; jumps: places where the score moved on by more than the
+    point before it won, so points between them were not read. Any game length."""
+    still = still_bare = jumps = 0
+    for g in games:
+        ps = g['points']
+        for a, b in zip(ps, ps[1:]):
+            if a.get('score') is None or b.get('score') is None:
+                continue
+            if list(b['score']) == list(a['score']):
+                still += 1
+                still_bare += not a['hits']
+                continue
+            want = list(a['score'])
+            want[0 if a['winner'] == 'A' else 1] += 1
+            jumps += list(b['score']) != want
+    return still, still_bare, jumps
+
+
 def check_log(path, matches):
     """What looks wrong in one log, given what extract_log made of it. An empty list for a log that reads as usual."""
     from .logstore import open_text
@@ -61,7 +86,16 @@ def check_log(path, matches):
             found.append(note(f'{len(matches)} matches were found but no points, though it holds {n[CONTACT]} ball contacts',
                               f'找到 {len(matches)} 場比賽，但沒有任何一分，雖然裡面有 {n[CONTACT]} 次擊球'))
         return found
-    bare = sum(1 for p in points if not p['hits'])
+    still, still_bare, jumps = follow_on(games)
+    if still >= 2:
+        shots = (' (none of them has a shot)' if still_bare == still else f' ({still_bare} of them have no shots)'
+                 if still_bare else '')
+        found.append(Note(f'{still} points did not change the score{shots}, so they look counted twice: the point '
+                          'totals and game scores of its matches are too high'))
+    if jumps >= 2:
+        found.append(Note(f'the score jumps {jumps} times from one point to the next, so points between them were '
+                          'not read'))
+    bare = sum(1 for p in points if not p['hits']) - still_bare     # the ones counted twice are said above
     if len(points) >= 20 and bare > 0.2 * len(points):
         found.append(note(f'{bare} of {len(points)} points have no shots', f'{len(points)} 分之中有 {bare} 分沒有任何擊球'))
     if hits >= 50 and n[AFTER_HIT] < 0.3 * hits:
