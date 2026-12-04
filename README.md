@@ -139,7 +139,7 @@ never touches them. To be safe, make a backup first: **Settings â€º Your data â€
   open **Eleven Dashboard.exe**. If you unzipped it somewhere new, press **Add to Start menu and desktop** again so the
   shortcuts open the new copy.
 - **pipx:** `pipx upgrade elevendash` takes the newest code. To install one release instead,
-  `pipx install --force git+https://github.com/glki6/elevendash@v1.5.0` (any tag from the releases page).
+  `pipx install --force git+https://github.com/glki6/elevendash@v1.6.0` (any tag from the releases page).
 - **From source:** `git pull`, then `pip install -e .` in your environment.
 
 Fixes to how logs are read or numbers are worked out show up the next time the data is built: after your next
@@ -574,7 +574,7 @@ off, only placeholders that do not match count as errors).
 
 ## Status
 
-Version 1.5, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus
+Version 1.6, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus
 generated logs. The dashboard opens on your main level (the AI level with the most points in your last five sessions),
 and its findings are written from your numbers by fixed rules in `builddata.py`. Logs from other headsets, game
 versions and online matches are welcome (redacted): see `CONTRIBUTING.md`. What was planned, and what is not, is in
