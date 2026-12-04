@@ -19,7 +19,8 @@ The way round (the Coaching area, app.py /api/coach and /api/plan):
    and when a plan is kept or stopped), and the Training plan shows its cues, drills and targets on the items it
    works on, which Train in game then picks.
 
-No AI runs in the dashboard and nothing is sent anywhere: the player copies and pastes.
+No AI runs in the dashboard: the player copies and pastes, or connects their own AI (model.py, Ask my AI), which
+is sent the same brief and fix message and whose answer goes through the same check.
 """
 import datetime
 import json
