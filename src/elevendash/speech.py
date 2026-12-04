@@ -57,6 +57,12 @@ def is_local(url):
         host = (urllib.parse.urlsplit(endpoint(url)).hostname or '').lower()
     except ValueError:
         return False
+    return local_host(host)
+
+
+def local_host(host):
+    """is_local for a host name or address alone (the AI connection asks the same)."""
+    host = (host or '').lower()
     if not host:
         return False
     try:
@@ -65,8 +71,10 @@ def is_local(url):
         return host == 'localhost' or '.' not in host or host.endswith(LOCAL_ENDINGS)
 
 
-def clean(body):
-    """The speech settings in a settings request: {key: value} to save. An empty key box keeps the key saved."""
+def clean(body, before=None):
+    """The speech settings in a settings request: {key: value} to save. An empty key box keeps the key saved, unless
+    the address now points at another server (before: the settings saved till now): a key is never sent to a server
+    it was not given for."""
     out = {}
     for k, most in FIELDS.items():
         if k not in body:
@@ -82,9 +90,19 @@ def clean(body):
         if k == 'speech_key' and not v:
             continue
         out[k] = v
+    if 'speech_url' in out and 'speech_key' not in out and before and before.get('speech_key') \
+            and host_of(out['speech_url']) != host_of(before.get('speech_url') or ''):
+        out['speech_key'] = ''
     if body.get('speech_forget'):              # Remove: every speech setting, the key too
         out = {k: '' for k in FIELDS}
     return out
+
+
+def host_of(url):
+    try:
+        return urllib.parse.urlsplit(endpoint(url)).netloc if url else ''
+    except ValueError:
+        return ''
 
 
 def view(config, remote=False):

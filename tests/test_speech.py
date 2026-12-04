@@ -84,6 +84,13 @@ class Addresses(unittest.TestCase):
         self.assertEqual(speech.clean({'speech_key': 'sk-123'}), {'speech_key': 'sk-123'})
         self.assertEqual(speech.clean({'speech_forget': True}), {k: '' for k in speech.FIELDS})
         self.assertEqual(speech.clean({'hand': 'left'}), {})
+        # a key is never sent to a server it was not given for: another host with the key box empty drops it
+        saved = {'speech_url': 'http://pc:8880/v1', 'speech_key': 'sk-123'}
+        self.assertEqual(speech.clean({'speech_url': 'http://pc:8880/v1/audio/speech', 'speech_key': ''}, saved), {'speech_url': 'http://pc:8880/v1/audio/speech'})
+        self.assertEqual(speech.clean({'speech_url': 'https://api.example.com/v1', 'speech_key': ''}, saved),
+                         {'speech_url': 'https://api.example.com/v1', 'speech_key': ''})
+        self.assertEqual(speech.clean({'speech_url': 'https://api.example.com/v1', 'speech_key': 'k2'}, saved)['speech_key'], 'k2')
+        self.assertEqual(speech.clean({'speech_voice': 'nova'}, saved), {'speech_voice': 'nova'})
         for bad in ({'speech_url': 'ftp://h'}, {'speech_voice': 'a\nb'}, {'speech_model': 'x' * 81}, {'speech_voice': 3}):
             with self.assertRaises(ValueError, msg=str(bad)):
                 speech.clean(bad)
@@ -204,6 +211,11 @@ class InTheApp(unittest.TestCase):
         self.call('POST', '/api/settings', {'speech_url': self.fake.url, 'speech_voice': 'af_bella'})
         self.assertEqual(self.ws.config().get('speech_key'), 'sk-app-test-key')
         self.assertEqual(self.call('POST', '/api/settings', {'speech_url': 'ftp://nope'})[0], 400)
+        # pointed at another server with the key box empty: the key is dropped, not sent there
+        self.call('POST', '/api/settings', {'speech_url': 'http://localhost:9/v1'})
+        self.assertFalse(self.ws.config().get('speech_key'))
+        self.call('POST', '/api/settings', {'speech_url': self.fake.url, 'speech_key': 'sk-app-test-key'})
+        self.assertEqual(self.ws.config().get('speech_key'), 'sk-app-test-key')
 
     def test_2_phone_speaks_but_sets_nothing(self):
         code, _, data = self.call('GET', '/api/status', phone=True)
@@ -214,6 +226,19 @@ class InTheApp(unittest.TestCase):
             self.assertEqual(self.call('POST', '/api/settings', body, phone=True)[0], 403, body)
         self.assertEqual(self.call('POST', '/api/restart', phone=True)[0], 403)
         self.assertNotEqual(self.ws.config().get('speech_url'), 'http://10.9.8.7/v1')
+        # a server that does not answer: the computer is told where, the phone is not
+        gone = FakeSpeech()
+        url, host = gone.url, gone.url.split('/')[2]
+        gone.close()
+        self.ws.set(speech_url=url)
+        try:
+            code, _, data = self.call('POST', '/api/speak', {'text': 'Aim higher.'}, phone=True)
+            self.assertEqual(code, 502)
+            self.assertEqual(json.loads(data)['error'], 'The speech server does not answer. Is it running?')
+            code, _, data = self.call('POST', '/api/speak', {'text': 'Aim higher.'})
+            self.assertIn(host, json.loads(data)['error'])
+        finally:
+            self.ws.set(speech_url=self.fake.url)
 
     def test_3_key_left_out_of_backups_and_reports(self):
         path, _ = backup.make(self.ws, os.path.join(self.tmp.name, 'b.zip'))

@@ -7,7 +7,8 @@ The new logs are compressed after that, in the background at the lowest priority
 waits for it; anything that reads the logs stops it first (logs_held).
 Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
 press Train in game or Put back, the game's ball machine file written back there (see machine_put); and, if you set
-a speech server for the trainer, the tips' text sent to it to be read out (speech.py).
+a speech server for the trainer, the tips' text sent to it to be read out (speech.py); and, if you connect your own AI
+for coaching, the brief (and the fix message, when its answer needs one) sent to it (model.py).
 
 The server answers only this computer, only pages it served itself (a per-run key in the page; requests from other
 websites are refused), and stops on its own a while after the last dashboard tab is closed. Starting it again while it
@@ -36,8 +37,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, plans,
-               practice, qr, report, speech, trainer, workspace)
+from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, model,
+               plans, practice, qr, report, speech, trainer, workspace)
 from .page import CHINESE, LANGS, THEMES, shown_lang
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -57,6 +58,8 @@ REPORT = '.import.json'        # in the workspace: the logs the last build could
 INCOMING = '.incoming'         # uploaded logs wait here until the import job copies them in
 BOOK_UPLOAD = '.upload'        # in the books folder: an uploaded book waits here until the book job reads it in
 APP_NAME = 'Eleven Dashboard'
+ASK_FIXES = 1                  # Ask my AI: how many times the fix message goes back to the AI before the player sees it
+ASK_DATA_WAIT = 600            # seconds an answer waits for an import to end before it is checked
 SETTINGS = {'hand': ('auto', 'right', 'left'), 'theme': THEMES, 'lang': LANGS,
             'trainer_every': trainer.EVERY}       # how often the trainer looks at the Quest's log, in seconds
 
@@ -125,6 +128,10 @@ LOG_TIME = re.compile(r'^ALL-(\d{2})\.(\d{2})\.(\d{4})\.(\d{1,2})\.(\d{2})\.(\d{
 LOG_JOBS = ('quest', 'files', 'rebuild', 'restore', 'logs')     # jobs that read or write the logs folder
 
 
+class AskStopped(Exception):
+    """Ask my AI was stopped while it waited (App.ask_stop)."""
+
+
 def _sentence(text):
     """'that is not a backup' -> 'That is not a backup.'"""
     t = text.strip()
@@ -186,6 +193,9 @@ class App:
         self.restart = False         # Restart the app: run() starts a new one once this one has let go of its port
         self.machine_lock = threading.Lock()
         self.plan_lock = threading.Lock()       # plans.json: one write at a time
+        # Ask my AI (model.py): the brief sent to the player's own AI in the background, its answer checked (ask_start)
+        self.ask_lock = threading.Lock()
+        self.asking = {'busy': False, 'stage': '', 'seq': 0, 'run': 0, 'started': 0.0, 'length': '', 'result': None}
         # compressing the logs in the background (pack_soon); held by whatever reads the logs meanwhile (logs_held)
         self.pack_lock = threading.Lock()
         self.pack_stop = threading.Event()
@@ -422,11 +432,12 @@ class App:
         return {'plans': [dict(r, progress=plans.follow_up(r, rows)) for r in reversed(recs)],
                 'history': plans.track(every, rows, practice.rows(self.ws.build) if ready else None)}
 
-    def check_plan(self, body):
+    def check_plan(self, body, sent=None):
         """An AI's answer pasted back: read, checked against the kept brief it names (else the newest kept brief),
         and kept when it passes, or when the player asks to keep it anyway (keep: true). Returns plans.check's
         {'ok', 'errors', 'warnings', 'notes', 'fix', 'plan'} with the brief it was checked against, a note when that
-        was not the brief it named, and kept: the new plan's id or None."""
+        was not the brief it named, and kept: the new plan's id or None. sent: the brief the app itself sent the AI
+        (Ask my AI), which is the one it answers whatever it names."""
         self._coach_ready()
         text = body.get('text')
         if not isinstance(text, str) or not text.strip():
@@ -437,6 +448,12 @@ class App:
             named, readable = None, False
         b = coach.kept(self.ws.root, named) if isinstance(named, str) else None
         note = ''
+        if sent is not None and (b is None or b['brief'] != sent):
+            b = coach.kept(self.ws.root, sent)
+            if b is None:
+                raise ValueError('the brief sent to your AI is no longer kept')
+            if isinstance(named, str) and named != sent:
+                note = f"The plan names the brief {named[:60]}, but it was sent {sent}, so it was checked against that."
         if b is None:
             b = coach.kept(self.ws.root)
             if b is None:
@@ -470,6 +487,96 @@ class App:
         view = self.plans_view()
         view['page'] = self._plan_page()
         return view
+
+    # ---- Ask my AI: the brief sent to the player's own AI, connected in Coaching (model.py) ----------------------
+    def ask_start(self, length=None):
+        """Send the brief, at the length picked, to the AI connected in Coaching with your own AI, in the background:
+        kept first, as Copy keeps it; the answer checked as if pasted (check_plan) and kept when it passes. When it
+        does not, the fix message goes back to the AI once, in the same conversation, as the player would paste it.
+        False when an ask is running already."""
+        if not self.ws.config().get('ai_url'):
+            raise ValueError('connect your AI first: Coaching with your own AI › Connect your AI, on the computer')
+        self._coach_ready()
+        length = length if length in coach.LENGTHS else coach.LENGTH
+        with self.ask_lock:
+            if self.asking['busy']:
+                return False
+            self.asking['run'] += 1
+            self.asking.update(busy=True, stage='brief', result=None, started=time.time(), length=length)
+            run = self.asking['run']
+        threading.Thread(target=self._ask, args=(run, length), daemon=True, name='elevendash-ask').start()
+        return True
+
+    def _ask(self, run, length):
+        def stage(s):           # stopped meanwhile (ask_stop): no further request, and nothing kept
+            with self.ask_lock:
+                if self.asking['run'] != run:
+                    raise AskStopped
+                self.asking['stage'] = s
+
+        def check(answer):
+            for _ in range(ASK_DATA_WAIT):      # an import started meanwhile: check once it is done
+                if not self.data_busy():
+                    break
+                time.sleep(1)
+            stage('checking')
+            return self.check_plan({'text': answer}, sent=b['name'])
+        result = {'error': 'Asking your AI stopped unexpectedly'}
+        try:
+            b = self.coach_brief(keep=True, length=length)
+            answer, rounds, got = model.conversation(self.ws.config(), b['text'], check, ASK_FIXES, stage)
+            got.update(answer=answer, rounds=rounds, sent=b['name'])
+            result = got
+        except AskStopped:
+            return
+        except model.ModelError as e:
+            result = {'error': str(e)}
+        except (ValueError, OSError) as e:
+            result = {'error': _sentence(str(e))}
+        except Exception as e:      # noqa: BLE001 (the page must hear that it ended, whatever happened)
+            result = {'error': f'Asking your AI went wrong ({type(e).__name__})'}
+        finally:
+            with self.ask_lock:
+                if self.asking['run'] == run:   # not stopped meanwhile
+                    self.asking.update(busy=False, stage='', result=result)
+                    self.asking['seq'] += 1
+
+    def ask_stop(self):
+        """Stop waiting for the AI: the page is free again at once, and whatever it answers later is dropped."""
+        with self.ask_lock:
+            if self.asking['busy']:
+                self.asking['run'] += 1
+                self.asking.update(busy=False, stage='', result={'stopped': True})
+                self.asking['seq'] += 1
+        return self.ask_view()
+
+    def ask_view(self, result=True, remote=False):
+        """Where an ask is: {'busy', 'stage', 'seq', 'seconds', 'length'} and, unless result=False, the last one's
+        result: check_plan's, with the AI's 'answer', 'rounds' (1, or 2 after a fix) and the brief 'sent'; or
+        {'error'}; or {'stopped': True}. The phone is not told the AI's address, in an error either."""
+        with self.ask_lock:
+            a = self.asking
+            v = {'busy': a['busy'], 'stage': a['stage'], 'seq': a['seq'], 'length': a['length'],
+                 'seconds': round(time.time() - a['started']) if a['busy'] else 0}
+            if result:
+                v['result'] = a['result']
+        r = v.get('result')
+        if remote and isinstance(r, dict) and r.get('error'):
+            host, e = model.host_of(self.ws.config().get('ai_url')), r['error']
+            if host:
+                e = e.replace(f' at {host}', '').replace(host, 'it')
+            # the address it had when it failed, if it was changed since
+            v['result'] = dict(r, error=self.hide(re.sub(r'^(Your AI|The server) at \S+', r'\1', e, count=1)))
+        return v
+
+    def ai_try(self):
+        """Save and try: a one-line question to the AI connected, to show the address, the model and the key work."""
+        if not self.ws.config().get('ai_url'):
+            raise ValueError('enter the address of your AI first')
+        try:
+            return {'ok': True, 'reply': model.check(self.ws.config())}
+        except model.ModelError as e:
+            return {'ok': False, 'error': str(e)}
 
     def _plan_page(self):
         """After a plan is kept or stopped: the newest plan still used goes into build/ai_plan.json and the saved
@@ -760,7 +867,8 @@ class App:
         v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), 'logs': cli.log_count(self.ws),
                   'built': self.built(), 'matches': self.match_count(), 'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
                   'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
-                  'trainer': self.trainer.on, 'packing': self.packing, 'speech': speech.view(c, remote)})
+                  'trainer': self.trainer.on, 'packing': self.packing, 'speech': speech.view(c, remote),
+                  'ai': model.view(c, remote), 'ask': self.ask_view(result=False)})
         if not remote:            # where things are on the computer is the computer's business
             v.update({'home': self.ws.root, 'shortcut': os.name == 'nt'})
             return v
@@ -791,8 +899,9 @@ class App:
                 if body[k] not in choices:
                     raise ValueError(f'{k} must be one of {", ".join(choices)}')
                 new[k] = body[k]
-        new.update(speech.clean(body))
         before = self.ws.config()
+        new.update(speech.clean(body, before))
+        new.update(model.clean(body, before))
         self.ws.set(**new)
         if 'trainer_every' in new:
             self.trainer.wake.set()        # its next wait is the new one
@@ -911,7 +1020,7 @@ class App:
         while True:
             time.sleep(15)
             # with the phone link on, the app stays up: the phone may ask at any time
-            if (self.idle_exit and not self.job.busy and not self.packing and not self.phone_server
+            if (self.idle_exit and not self.job.busy and not self.packing and not self.phone_server and not self.asking['busy']
                     and time.monotonic() - self.seen > self.idle_exit):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
@@ -1167,7 +1276,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, {'ok': True})
             if path == '/api/settings' and m == 'POST':
                 body = self._body(4096)
-                if self.remote and any(k in body for k in ('quest', 'speech_forget', *speech.FIELDS)):      # the phone never points the computer at another address
+                if self.remote and any(k in body for k in ('quest', 'speech_forget', *speech.FIELDS, 'ai_forget', *model.FIELDS)):      # the phone never points the computer at another address
                     return self._send(403, {'error': 'only on the computer itself'})
                 job = app.save_settings(body)
                 return self._send(200, dict(app.status(self.remote), started=job))
@@ -1181,7 +1290,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 app.write_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
             if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/restart', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
-                        '/api/share', '/api/machine', '/api/logs', '/api/books', '/api/books/add') and self.remote:
+                        '/api/share', '/api/machine', '/api/logs', '/api/books', '/api/books/add', '/api/ai/try') and self.remote:
                 return self._send(403, {'error': 'only on the computer itself'})
             if path == '/api/quit' and m == 'POST':
                 if app.job.busy:
@@ -1201,7 +1310,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try:
                     sound, ctype = speech.speak(app.ws.config(), body.get('text'), 'zh' if body.get('lang') == 'zh' else 'en')
                 except speech.SpeechError as e:
-                    return self._send(502, {'error': str(e)})
+                    why = str(e)
+                    if self.remote:                         # the phone is not told the server's address
+                        why = re.sub(r'^The speech server at \S+', 'The speech server', why, count=1)
+                    return self._send(502, {'error': why})
                 return self._send(200, sound, ctype)
             if path == '/api/shortcut' and m == 'POST':
                 return self._send(200, {'made': make_shortcuts(app.ws.root)})
@@ -1234,6 +1346,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, app.check_plan(self._body(1 << 20)))
             if path == '/api/plan/withdraw' and m == 'POST':
                 return self._send(200, app.withdraw_plan(self._body(4096).get('id')))
+            if path == '/api/ask' and m == 'POST':      # Ask my AI: the brief sent to the AI connected, in the background
+                started = app.ask_start(self._body(4096).get('length'))
+                return self._send(202 if started else 409, app.ask_view(remote=self.remote))
+            if path == '/api/ask' and m == 'GET':       # where it is, and the last one's answer checked
+                return self._send(200, app.ask_view(remote=self.remote))
+            if path == '/api/ask/stop' and m == 'POST':
+                app.ask_stop()
+                return self._send(200, app.ask_view(remote=self.remote))
+            if path == '/api/ai/try' and m == 'POST':   # Save and try, in Connect your AI
+                return self._send(200, app.ai_try())
             if path == '/api/live' and m == 'GET':
                 try:
                     since = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('since', ['0'])[0])

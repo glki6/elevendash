@@ -251,14 +251,28 @@ only, because the game does not log your body or your bat, and your AI chooses w
 4. A plan that passes is kept (in `plans.json` in your workspace, which backups include) and shown under **Your
    plan**: what the data shows, the likely causes, what to change, drills and targets.
 
+**Ask my AI** saves the two pastes. Open **Connect your AI** under the Copy button, give the address of any server
+that takes OpenAI's chat requests (`…/v1/chat/completions`), on your own computer (Ollama, LM Studio, llama.cpp's
+server) or online with its key (OpenAI, OpenRouter, Groq and others), and press **Save and try**. **Ask my AI** then
+sits beside Copy: it keeps the brief as Copy does, sends it to your AI and checks the answer as if you had pasted it.
+When the answer does not pass, the fix message goes back to your AI once, in the same conversation. A plan that
+passes is kept; one that still does not goes into the paste box with its problems, to correct and check, ask again,
+or keep anyway. A model on your own computer can take minutes over a long brief: **Stop waiting** lets it go. It also
+needs a context length that holds the brief and its answer, about 1.5 tokens a word (some 18,000 tokens for
+Standard): some servers start at 4,096 tokens and cut the rest without saying, and Ask my AI tells you when it sees
+that. From the command line: `elevendash ask`.
+
 The newest plan you keep also leads the Training plan until you stop using it: its items come first, never under
 Already working, with its targets (on the number and the chart), what it saw in your data, its cues and its drills,
 and one line saying how the dashboard on its own would rank the item (its own drill and why fold away). Ball machine
 training ticks those items, and the Overview shows the first of them.
 
 The brief holds match data only (and, with your own books added, passages from them), with no log lines, tokens or
-account details, and nothing is sent anywhere by the dashboard. Pasting a brief into an AI chat sends what it holds to
-the company that runs that AI.
+account details. The dashboard sends it nowhere unless you connect your AI: then **Ask my AI** sends the brief, and
+the fix message when there is one, to the address you gave, and nothing else. Pasting a brief into an AI chat, or
+asking an AI that runs online, sends what it holds to the company that runs that AI; when the address you gave may be
+online, a line under **Ask my AI** says so. The AI's key, if it needs one, stays on your computer, is left out of
+backups and bug reports, and is dropped when you point the address at another server.
 
 ### How your plan is going
 
@@ -414,8 +428,9 @@ keeps: game lines (the default), the dashboard's data only (enough for someone t
 Eleven Dashboard with **From files…**), or every line; and all your logs (the default) or the ones you tick. If a
 copy still holds something that should have been taken out, nothing is written.
 
-The only network requests elevendash makes go to your own Quest on your own network, and to a speech server if you set
-one for the trainer (the tip's text, nothing else).
+The only network requests elevendash makes go to your own Quest on your own network, to a speech server if you set
+one for the trainer (the tip's text, nothing else), and to your own AI if you connect one for coaching (the brief and
+the fix message, nothing else).
 
 - Importing is two read-only calls (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it
   is on.
@@ -474,6 +489,7 @@ launches, so fetch after each session; elevendash keeps a copy of every log it h
 | `elevendash export [--format csv\|json] [--out DIR]` | Matches, points and shots as tables for other tools (`export/`, with `columns.txt`). Match data only |
 | `elevendash coach [--length short\|standard\|detailed] [--out FILE\|-]` | A coaching brief to paste into your own AI chat (standard unless you pick another length), kept in `export/coaching` with the facts it gave, named after your newest match and the length (`--out` writes where you say, not kept; `-` prints it). Match data only, and passages from your own books if you added some |
 | `elevendash plan [FILE\|-] [--keep]` | Checks your AI's answer to a kept brief (from a file, or pasted into the input) and keeps the plan if it passes (`--keep`: even if not), for the Training plan and `machine` to follow; if not, prints the message to paste back to your AI |
+| `elevendash ask [--length short\|standard\|detailed] [--url URL] [--model NAME]` | Sends a brief to your own AI (the one connected in the app, or `--url`, with a key in `ELEVENDASH_AI_KEY` if it needs one), checks its answer and keeps the plan if it passes; if not, sends the fix message once, and leaves an answer that still does not pass in `export/coaching` for `elevendash plan` |
 | `elevendash plan --history` | Every plan you kept, stopped ones too: what it asked, the ball machine practice of it your logs show, and how each target went in the plan's own time |
 | `elevendash books [add FILE\|remove ID\|edit ID\|mode passages\|own\|search QUERY]` | Your own coaching books for the brief: list them, add one (EPUB, PDF, Markdown or text; `--title`, `--author`, `--lang`), correct or remove one, search them, or `mode own` when your AI has them already. Kept in `books/` on your computer, never in backups, exports or shared dashboards |
 | `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
@@ -529,6 +545,7 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `src/elevendash/machine.py`, `practice.py` | Ball machine presets for the training plan, and the ball machine practice read back from the logs |
 | `src/elevendash/facts.py`, `coach.py` | The coaching brief: the facts measured from your matches, each with an id, and the brief built from them |
 | `src/elevendash/checks.py`, `plans.py` | The check of your AI's plan against its brief, the plans you keep, and how each one went |
+| `src/elevendash/model.py` | Ask my AI: the brief sent to your own AI (any OpenAI-style chat server), the fix message once |
 | `src/elevendash/books.py` | Your own coaching books: cut into passages and searched on your computer |
 | `src/elevendash/trainer.py`, `speech.py` | The trainer's tips during play, and reading them through a speech server |
 | `src/elevendash/web/` | The dashboard page (`index.template.html`), its small runtime, look and the d3 chart library |

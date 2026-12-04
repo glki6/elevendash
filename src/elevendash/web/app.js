@@ -1174,6 +1174,7 @@
     brief.text.textContent = b.text || '';
     if (brief.folder) brief.folder.hidden = !b.saved;
     brief.copy.disabled = brief.busy || brief.loading;
+    if (last) brief.askUi(last);
     const now = JSON.stringify([v.plans || [], v.history || []]);
     if (now !== brief.plansSeen) {
       brief.plansSeen = now;
@@ -1184,7 +1185,7 @@
   };
   const briefLoad = async () => {
     const length = brief.length, ask = ++brief.asked;
-    brief.loading = brief.copy.disabled = true;
+    brief.loading = brief.copy.disabled = brief.askBtn.disabled = true;
     try {
       const v = await A.api('GET', '/api/coach?length=' + encodeURIComponent(length));
       if (ask !== brief.asked) return;         // another length was picked meanwhile: its answer is the one to show
@@ -1204,6 +1205,7 @@
     if (!host || !s.built) return;
     if (brief) {
       if (!brief.v && !brief.busy && !s.busy) briefLoad();       // asked during an import: ask again once it is done
+      brief.askUi(s);
       return;
     }
     const noapp = document.getElementById('brief-noapp');
@@ -1249,7 +1251,17 @@
     copy.disabled = true;
     copyLabel.textContent = `Copy the ${LENGTHS[length][0].toLowerCase()} brief`;
     copy.append(copyLabel);
-    row.append(copy);
+    // Ask my AI: the brief sent to the AI connected below (model.py), and its answer checked here as if pasted
+    const askBtn = el('button', 'ed-app-btn', 'Ask my AI'), askStop = el('button', 'ed-app-link', 'Stop waiting');
+    askBtn.type = askStop.type = 'button';
+    askBtn.id = 'ed-brief-ask';
+    askStop.id = 'ed-brief-ask-stop';
+    askBtn.hidden = askStop.hidden = true;
+    // said by the button too (the Connect fold is shut, and the phone has none): the phone hears only local or not
+    const askOnline = el('p', 'ed-brief-state ed-ask-online');
+    askOnline.id = 'ed-ask-online';
+    askOnline.hidden = true;
+    row.append(copy, askBtn, askStop);
     let folder = null;
     if (!s.remote) {          // where it is kept is the computer's business
       folder = el('button', 'ed-app-link', 'Open the folder');
@@ -1273,7 +1285,93 @@
       if (bk.head) bk.head.hidden = true;          // the fold's own line says it
       step1.append(fold);
     }
-    step1.append(pick, state, shelf, row, msg, read);
+    step1.append(pick, state, shelf, row, askOnline, msg, read);
+    // Connect your AI (on the computer only): any OpenAI-style chat server, on this computer or online. Saved with
+    // the app's settings; the key is sent once and never shown again. New text here is English only.
+    let ai = null;
+    if (!s.remote) {
+      const input = (type, hint, size) => {
+        const i = el('input');
+        i.type = type;
+        i.setAttribute('autocomplete', 'off');
+        i.spellcheck = false;
+        if (hint) i.placeholder = hint;
+        if (size) i.size = size;
+        return i;
+      };
+      const field = (label, box, cls, extra) => {
+        const l = el('label', 'ed-app-field' + (cls ? ' ' + cls : ''));
+        l.append(el('span', '', label), box);
+        if (extra) l.append(extra);
+        return l;
+      };
+      const fold = el('details', 'ed-brief-read ed-speech ed-ai'), set = el('div', 'ed-app-set ed-speech-set'),
+        actions = el('div', 'ed-app-actions');
+      ai = {fold, url: input('text', 'http://127.0.0.1:11434/v1'), model: input('text', 'its name', 16), key: input('password', '', 16),
+        keySet: el('small', '', 'A key is saved: type another to replace it'), save: el('button', 'ed-app-btn ed-app-main', 'Save and try'),
+        forget: el('button', 'ed-app-link', 'Remove'), msg: el('span', 'ed-app-msg'), online: el('small', 'ed-ai-online'), dirty: false};
+      fold.id = 'ed-ai';
+      ai.url.id = 'ed-ai-url';
+      ai.model.id = 'ed-ai-model';
+      ai.key.id = 'ed-ai-key';
+      ai.url.setAttribute('inputmode', 'url');
+      ai.save.type = ai.forget.type = 'button';
+      ai.save.id = 'ed-ai-save';
+      ai.forget.id = 'ed-ai-forget';
+      ai.keySet.hidden = ai.forget.hidden = ai.online.hidden = true;
+      ai.msg.setAttribute('role', 'status');
+      actions.append(ai.save, ai.forget);
+      set.append(field('Address', ai.url, 'ed-app-wide'), field('Model', ai.model), field('Key, if it needs one', ai.key, '', ai.keySet), actions);
+      fold.append(el('summary', '', 'Connect your AI'), set, ai.msg, ai.online, el('small', '',
+        'To send the brief from here instead of copying it: any server that takes OpenAI\'s chat requests ' +
+        '(…/v1/chat/completions). Ollama, LM Studio and llama.cpp\'s server run a model on your own computer; online ones ' +
+        '(OpenAI, OpenRouter, Groq and others) need a key. Once it is saved, Ask my AI sends it the brief and, when its ' +
+        'answer does not pass the checks, the fix message once: the same text you would paste. A model on your own ' +
+        'computer needs a context length that holds the brief and its answer, about 1.5 tokens a word (some 18,000 ' +
+        'for Standard); some servers start at 4,096 and cut the rest without saying, and Ask my AI tells you when it ' +
+        'sees that. The key stays on this computer and is left out of backups and bug reports.'));
+      [ai.url, ai.model, ai.key].forEach((x) => x.addEventListener('input', () => (ai.dirty = true)));
+      const aiSave = async (body) => {
+        const st = await A.api('POST', '/api/settings', body);
+        ai.dirty = false;
+        render(st);
+        return st;
+      };
+      ai.save.addEventListener('click', async () => {
+        const body = {ai_url: ai.url.value, ai_model: ai.model.value};
+        if (ai.key.value) body.ai_key = ai.key.value;
+        ai.save.disabled = true;
+        ai.msg.replaceChildren();
+        try {
+          const st = await aiSave(body);
+          ai.key.value = '';          // saved: the box says a key is kept, and never shows it again
+          if (!st.ai || !st.ai.on) {
+            sayEn(ai.msg, 'Saved: no AI connected.', 'ok');
+          } else {
+            sayEn(ai.msg, 'Saved. Asking it to say ready (loading a model can take a minute)…');
+            const r = await A.api('POST', '/api/ai/try');
+            if (r.ok) sayEn(ai.msg, `Saved, and it answers ("${txt(r.reply)}"). Ask my AI is beside Copy, above.`, 'ok');
+            else sayEn(ai.msg, `Saved, but it did not work: ${txt(r.error)}`, 'bad');
+          }
+        } catch (err) {
+          sayEn(ai.msg, err.message, 'bad');
+        }
+        ai.save.disabled = false;
+      });
+      ai.forget.addEventListener('click', async () => {
+        ai.msg.replaceChildren();
+        try {
+          await aiSave({ai_forget: true});
+          ai.url.value = ai.model.value = ai.key.value = '';      // the boxes keep what was typed while focus is in them
+          msg.replaceChildren();          // what the last ask said is about an AI no longer connected
+          msg.className = 'ed-app-msg';
+          sayEn(ai.msg, 'Removed. Copy and paste the brief as before.', 'ok');
+        } catch (err) {
+          sayEn(ai.msg, err.message, 'bad');
+        }
+      });
+      step1.append(fold);
+    }
 
     // step 2: the AI's answer pasted back
     const paste = el('textarea', 'ed-plan-paste'), prow = el('div', 'ed-machine-row'),
@@ -1299,7 +1397,8 @@
     box.append(step1, step2, step3);
     host.append(box);
     brief = {box, sizes, state, books: shelf, remote: !!s.remote, copy, copyLabel, folder, msg, read, text, length, v: null, busy: false, loading: false,
-      asked: 0, plans: [], history: [], watch: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false};
+      asked: 0, plans: [], history: [], watch: [], plansSeen: null, plansBox, planMsg: pmsg, planBusy: false,
+      askBtn, askStop, askOnline, askSeq: null, askSeen: false, askUi: () => {}};
     planShow();
 
     const checkState = () => {
@@ -1313,8 +1412,9 @@
       getSelection().selectAllChildren(pre);
       sayEn(out, 'This browser would not copy it: the text is selected, so press Ctrl+C.', 'bad');
     };
-    const kept = (r) => {
+    const kept = (r, asked) => {
       let t = `It passes the checks and is kept as ${r.kept}.`;
+      if (asked) t = `Your AI's plan passes the checks${r.rounds > 1 ? ' after one fix' : ''} and is kept as ${r.kept}.`;
       if (r.ok === false) t = `Kept as ${r.kept}, although it did not pass the checks.`;
       const n = arr(r.warnings).length;
       if (r.ok !== false && n) t += ` The checks left ${plural(n, 'note', 'notes')} on it: see below.`;
@@ -1341,19 +1441,34 @@
       checkState();
       if (!r) return;
       if (r.kept) return kept(r);
+      problems(r, false);
+    };
+    // a plan that did not pass: its problems, and what to do next. asked: it came from Ask my AI, which sent the fix
+    // message itself, so its answer is put in the box to edit, and the next step is to ask again rather than paste.
+    const problems = (r, asked) => {
       pmsg.replaceChildren();
       pmsg.className = 'ed-app-msg';
       res.replaceChildren();
-      const errs = arr(r.errors).map(txt).filter(Boolean);
-      res.append(el('p', 'ed-app-msg bad', `${plural(errs.length, 'problem', 'problems')}: the plan does not match the facts in the brief yet. ` +
-        'Copy the message below, paste it back to your AI, and paste its new answer here.'));
-      const fixRow = el('div', 'ed-machine-row'), fixBtn = el('button', 'ed-app-btn', 'Copy the fix message'),
-        fixMsg = el('span', 'ed-app-msg'), fix = el('pre', 'ed-brief-text');
-      fixBtn.type = 'button';
-      fix.textContent = txt(r.fix);
-      fix.tabIndex = 0;
-      fixBtn.addEventListener('click', () => copyOrSelect(txt(r.fix), fix, fixMsg, 'Copied. Paste it into your AI chat.'));
-      fixRow.append(fixBtn);
+      const errs = arr(r.errors).map(txt).filter(Boolean), n = plural(errs.length, 'problem', 'problems');
+      res.append(el('p', 'ed-app-msg bad', asked
+        ? `${n}: your AI's plan does not match the facts in the brief${r.rounds > 1 ? ', even after the fix message went back to it once' : ''}. ` +
+          'Its answer is in the box above: correct it there and press Check the plan, ask your AI again, or keep it anyway.'
+        : `${n}: the plan does not match the facts in the brief yet. ` +
+          'Copy the message below, paste it back to your AI, and paste its new answer here.'));
+      const fixRow = el('div', 'ed-machine-row'), fixMsg = el('span', 'ed-app-msg'), fix = el('pre', 'ed-brief-text');
+      if (asked) {
+        const again = el('button', 'ed-app-btn', 'Ask again');
+        again.type = 'button';
+        again.addEventListener('click', () => askGo());
+        fixRow.append(again);
+      } else {
+        const fixBtn = el('button', 'ed-app-btn', 'Copy the fix message');
+        fixBtn.type = 'button';
+        fix.textContent = txt(r.fix);
+        fix.tabIndex = 0;
+        fixBtn.addEventListener('click', () => copyOrSelect(txt(r.fix), fix, fixMsg, 'Copied. Paste it into your AI chat.'));
+        fixRow.append(fixBtn);
+      }
       if (r.plan !== null && r.plan !== undefined) {
         const anyway = el('button', 'ed-app-link', 'Keep it anyway');
         anyway.type = 'button';
@@ -1365,7 +1480,8 @@
         });
         fixRow.append(anyway);
       }
-      res.append(fixRow, fixMsg, fix);
+      res.append(fixRow, fixMsg);
+      if (!asked) res.append(fix);
       if (errs.length) res.append(detailsOf('The problems', listOf(errs)));
       if (txt(r.note)) res.append(el('p', 'ed-plan-sub', txt(r.note)));
     };
@@ -1401,7 +1517,95 @@
       brief.busy = false;
       copy.disabled = !brief.v || brief.loading;
     });
+
+    // Ask my AI: started here, followed through the status (s.ask: busy, stage, seq, seconds), its result fetched once
+    // it ends. A page opened while one runs follows it too, and shows its result.
+    const took = (n) => (n >= 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n} s`);
+    const askSay = (a) => {
+      const t = {brief: 'Getting the brief ready…', checking: 'Checking its answer…',
+        asking: `Waiting for your AI's answer (${took(a.seconds || 0)}). A model on your own computer can take minutes.`,
+        fixing: `Its answer did not pass the checks, so the fix message went back to it. Waiting for its new answer (${took(a.seconds || 0)}).`}[a.stage];
+      if (t) sayEn(msg, t);
+    };
+    const askGo = async () => {
+      if (!brief.v || brief.loading || brief.busy || askBtn.disabled) return;
+      askBtn.disabled = true;
+      msg.replaceChildren();
+      msg.className = 'ed-app-msg';
+      pmsg.replaceChildren();
+      res.replaceChildren();
+      try {
+        const a = await A.api('POST', '/api/ask', {length: brief.length});
+        brief.askSeen = true;
+        if (a.busy) askSay(a);
+      } catch (err) {
+        sayEn(msg, err.message, 'bad');
+        askBtn.disabled = false;
+        return;
+      }
+      poll();
+    };
+    const askDone = async () => {
+      brief.askSeen = false;
+      let a;
+      try {
+        a = await A.api('GET', '/api/ask');
+      } catch (err) {
+        return sayEn(msg, err.message, 'bad');
+      }
+      const r = obj(a.result);
+      if (r.stopped) return sayEn(msg, 'Stopped waiting for your AI.');
+      if (txt(r.error)) return sayEn(msg, txt(r.error), 'bad');
+      if (!r.answer) return;
+      sayEn(msg, `Sent the brief, kept as ${txt(r.sent)}, to your AI${r.rounds > 1 ? ', then the fix message' : ''}. Its answer is checked below.`, 'ok');
+      if (r.kept) return kept(r, true);
+      paste.value = txt(r.answer);
+      checkState();
+      problems(r, true);
+    };
+    askBtn.addEventListener('click', () => askGo());
+    askStop.addEventListener('click', async () => {
+      askStop.disabled = true;
+      try {
+        await A.api('POST', '/api/ask/stop');
+      } catch (err) {
+        sayEn(msg, err.message, 'bad');
+      }
+      askStop.disabled = false;
+      poll();
+    });
+    brief.askUi = (st) => {
+      const a = obj(st.ask), v = obj(st.ai);
+      askBtn.hidden = !v.on && !a.busy;
+      askBtn.disabled = !!a.busy || !!st.busy || !brief.v || brief.loading || brief.busy;
+      askStop.hidden = !a.busy;
+      askOnline.hidden = !v.on || v.local !== false;
+      askOnline.textContent = askOnline.hidden ? '' : 'Your AI may be online: Ask my AI sends it the brief, with your match ' +
+        'figures and any passages from your books in it.';
+      if (a.busy) {
+        brief.askSeen = true;
+        askSay(a);
+      }
+      if (brief.askSeq === null) brief.askSeq = a.seq;
+      else if (a.seq !== brief.askSeq) {
+        brief.askSeq = a.seq;
+        if (brief.askSeen) askDone();
+      }
+      if (ai) {
+        if (!ai.dirty && !ai.fold.contains(document.activeElement)) {
+          ai.url.value = v.url || '';
+          ai.model.value = v.model || '';
+          ai.key.value = '';
+        }
+        ai.keySet.hidden = !v.key;
+        ai.forget.hidden = !v.on && !v.key;
+        ai.online.hidden = !v.on || v.local !== false;
+        ai.online.textContent = ai.online.hidden ? '' : `This address may be on the internet: Ask my AI sends ${v.host || 'it'} the brief, ` +
+          'with your match figures and any passages from your books in it.';
+      }
+    };
     if (!s.busy) briefLoad();
+    brief.askUi(s);
   };
 
   // Your coaching books (on the computer only; books.py), folded above Copy a brief in Coaching with your own AI: the
@@ -2024,7 +2228,7 @@
       const s = await A.api('GET', '/api/status');
       stopped = false;
       render(s);
-      timer = setTimeout(poll, s.busy ? 800 : s.packing ? 4000 : 30000);
+      timer = setTimeout(poll, s.busy ? 800 : s.ask && s.ask.busy ? 1000 : s.packing ? 4000 : 30000);
     } catch (e) {
       if (!stopped) {
         stopped = true;

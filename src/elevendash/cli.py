@@ -412,6 +412,59 @@ def do_plan_history(ws, say=print):
     return 0
 
 
+def do_ask(ws, a, say=print):
+    """elevendash ask: the brief kept and sent to the player's own AI (model.py), its answer checked and kept when it
+    passes; when it does not, the fix message goes back to it once. The AI connected in the app, or --url/--model."""
+    from . import coach, model, plans
+    need_data(ws)
+    c = dict(ws.config())
+    if a.url:
+        c.update(ai_url=a.url, ai_key='')
+    if a.model:
+        c['ai_model'] = a.model
+    if os.environ.get('ELEVENDASH_AI_KEY'):
+        c['ai_key'] = os.environ['ELEVENDASH_AI_KEY']
+    if not c.get('ai_url'):
+        say('No AI is connected: connect it in the app (Coaching with your own AI › Connect your AI), or give --url.')
+        return 2
+    try:
+        model.endpoint(c['ai_url'])
+    except ValueError as e:
+        say(f'elevendash ask: {e}')
+        return 2
+    got = coach.latest(ws.root, ws.build, keep=True, length=a.length)
+    b = coach.kept(ws.root, got['name'])
+    where = model.host_of(c['ai_url']) + ('' if model.is_local(c['ai_url']) else ', which may be online')
+    say(f'Brief, {a.length}, kept as {got["name"]} ({got["words"]:,} words): sending it to your AI at {where}.')
+    stages = {'fixing': 'It did not pass the checks: sending it the fix message.', 'asking': 'Waiting for its answer...'}
+    try:
+        answer, rounds, res = model.conversation(c, got['text'], lambda t: plans.check(t, b), 1,
+                                                 lambda st: stages.get(st) and say(stages[st]))
+    except model.ModelError as e:
+        say(str(e))
+        return 1
+    say('Its plan passes the checks' + (' after one fix.' if rounds > 1 else '.') if res['ok'] else
+        f'Its plan has {len(res["errors"])} problem(s)' + (' even after the fix message.' if rounds > 1 else '.'))
+    for w in res['warnings']:
+        say('  warning: ' + w)
+    if res['ok']:
+        rec = plans.keep(ws.root, res['plan'], b, res)
+        say(f'Kept as {rec["id"]} in {plans.FILE}.')
+        try:
+            plans.to_build(ws.root, ws.build)
+            say('The Training plan shows it once the dashboard is drawn again (elevendash site).')
+        except Exception as e:      # the plan is kept; the next build tries the page again
+            say(f'It could not be added to the dashboard now ({type(e).__name__}); the next build tries again.')
+        return 0
+    for e in res['errors']:
+        say('  ' + e)
+    path = os.path.join(ws.root, coach.FOLDER, got['name'] + '-answer.md')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(answer)
+    say(f'Its answer is in {path}: correct it and run elevendash plan on it (--keep keeps it as it is), or ask again.')
+    return 1
+
+
 def do_books(ws, a):
     """elevendash books [list | add FILE | remove ID | edit ID | mode passages|own | search QUERY]."""
     from . import books
@@ -501,6 +554,12 @@ def main(argv=None):
                    help='short (for a small model), standard (the default) or detailed (for a large model)')
     p.add_argument('--out', help='the file to write (default: export/coaching, named after your newest match and the '
                                  'length, kept so that elevendash plan can check the answer; - prints it)')
+    p = sub.add_parser('ask', help='send a coaching brief to your own AI, connected in the app, and check and keep its plan')
+    p.add_argument('--length', choices=('short', 'standard', 'detailed'), default='standard',
+                   help='short (for a small model), standard (the default) or detailed (for a large model)')
+    p.add_argument('--url', help="your AI's address for this time only (default: the one connected in the app), e.g. "
+                                 'http://127.0.0.1:11434/v1; a key, if it needs one, in ELEVENDASH_AI_KEY')
+    p.add_argument('--model', help="the model's name, for this time only")
     p = sub.add_parser('books', help='your own coaching books, for passages in the coaching brief (they stay on this computer)')
     bs = p.add_subparsers(dest='books_cmd')
     bs.add_parser('list', help='the books added (the default)')
@@ -692,6 +751,8 @@ def main(argv=None):
                 print(got['fix'])
                 return 1
             return 0
+        if a.cmd == 'ask':
+            return do_ask(ws, a)
         if a.cmd == 'books':
             return do_books(ws, a)
         if a.cmd == 'share':

@@ -121,6 +121,10 @@ html[lang="zh-Hant"] .ed-share span[data-l=zh]{display:inline}
 .ed-speech .ed-app-msg{display:block;margin-top:8px;overflow-wrap:anywhere}
 .ed-speech .ed-app-msg:empty{display:none}
 .ed-speech>small{display:block;margin-top:8px}
+.ed-ai .ed-ai-online{color:var(--color-bad)}
+.ed-ai small[hidden]{display:none}
+.ed-brief-state.ed-ask-online{color:var(--color-bad);font-size:13px}
+.ed-ask-online[hidden]{display:none}
 .ed-share.ed-brief{gap:10px}
 .ed-brief-len{justify-self:stretch;min-width:0;margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;max-width:100ch}
 .ed-brief-len[hidden]{display:none}
