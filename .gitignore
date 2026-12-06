@@ -1,0 +1,68 @@
+# A workspace (your data) can sit inside the repository: none of it is ever committed.
+elevendash.json
+elevendash.json.*.tmp
+# Game logs hold account tokens, location and device ids. They never leave your computer.
+logs/
+*.log
+*.log.gz
+*.log.gz.part
+*.log.xz
+*.log.xz.part
+# What each log reads as (build/parsed.sqlite): your match data
+*.sqlite
+*.sqlite-journal
+# Built from the logs
+build/
+site/
+reels/
+reports/
+videos.json
+# elevendash demo
+elevendash-demo/
+demo-workspace/
+# A hosted copy of the dashboard (integrations/claude_dashboard) keeps its state here
+claude/
+
+# Another site's data about a real match (opponent included), kept locally for calibration
+11hero-match-*
+parse-response.json
+
+# Your own list of words that must never be pushed, read by tools/prepush/check.py
+private-words.txt
+
+# Google client file and token live in %USERPROFILE%\.eleven-youtube, never here
+client_secret*.json
+token*.json
+.env
+
+# Environments, caches, packaging, media
+.venv/
+venv/
+__pycache__/
+*.egg-info/
+dist/
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.pdf
+
+# Your own coaching books and the passages cut from them (elevendash books): they stay on your computer
+books/
+*.epub
+
+# The app (elevendash app): your match notes, the running app's port, logs on their way in
+notes.json
+plans.json
+.app.json
+.incoming/
+.import.json
+# a backup holds the game logs (account tokens); exports and shared dashboards hold your match data
+backups/
+elevendash-backup-*.zip
+.restore.zip*
+export/
+share/
+diagnose/
+.share-*/
+packaging/windows/out/

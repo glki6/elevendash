@@ -1,0 +1,185 @@
+<header class="ed-app" id="ed-app">
+  <div class="ed-app-row">
+    <span class="ed-app-name"><span data-l="en">Eleven Dashboard</span><span data-l="zh" lang="zh-Hant">Eleven 儀表板</span></span>
+    <button type="button" class="ed-app-btn ed-app-main" id="ed-import"><span data-l="en">Import new logs</span><span data-l="zh" lang="zh-Hant">匯入新記錄</span></button>
+    <button type="button" class="ed-app-btn" id="ed-files"><span data-l="en">From files…</span><span data-l="zh" lang="zh-Hant">從檔案匯入…</span></button>
+    <input type="file" id="ed-file-input" multiple accept=".log" hidden>
+    <span class="ed-app-msg" id="ed-msg" role="status" aria-live="polite"></span>
+    <button type="button" class="ed-app-btn ed-app-quiet" id="ed-set-btn" aria-expanded="false" aria-controls="ed-set"><span data-l="en">Settings</span><span data-l="zh" lang="zh-Hant">設定</span></button>
+  </div>
+  <div class="ed-app-panel ed-app-trainer" id="ed-trainer" hidden>
+    <label class="ed-app-check"><input type="checkbox" id="ed-trainer-on"> <span><span data-l="en">Trainer: tips from your matches against the AI</span><span data-l="zh" lang="zh-Hant">教練：根據你和 AI 的比賽給提示</span></span></label>
+    <div class="ed-app-set ed-trainer-set">
+      <label class="ed-app-field"><span><span data-l="en">Say the tips</span><span data-l="zh" lang="zh-Hant">朗讀提示</span></span>
+        <select id="ed-trainer-say">
+          <option value="match" data-zh="比賽結束後">After the match</option>
+          <option value="game" data-zh="每局結束後">After each game</option>
+          <option value="off" data-zh="不朗讀，只顯示">Never: on screen only</option>
+        </select>
+      </label>
+      <label class="ed-app-field"><span><span data-l="en">Look at the Quest's log</span><span data-l="zh" lang="zh-Hant">查看頭戴裝置的記錄</span></span>
+        <select id="ed-trainer-every">
+          <option value="5" data-zh="每 5 秒">Every 5 seconds</option>
+          <option value="10" data-zh="每 10 秒">Every 10 seconds</option>
+          <option value="20" data-zh="每 20 秒">Every 20 seconds</option>
+          <option value="30" data-zh="每 30 秒">Every 30 seconds</option>
+          <option value="60" data-zh="每分鐘">Every minute</option>
+        </select>
+      </label>
+      <label class="ed-app-field ed-voice-field"><span><span data-l="en">Voice</span><span data-l="zh" lang="zh-Hant">聲音</span></span>
+        <select id="ed-trainer-voice"></select>
+      </label>
+      <button type="button" class="ed-app-link ed-voice-try" id="ed-trainer-try"><span data-l="en">Try it</span><span data-l="zh" lang="zh-Hant">試聽</span></button>
+    </div>
+    <small><span data-l="en">A tip after each game against the AI and one for the whole match, on a card at the bottom of this page and read out by this computer or phone as set above. Eleven and its File Sharing must be on. Eleven saves its log to the headset only about every 10 seconds, with lines some 12 seconds old, so a tip comes 12 to 22 seconds after a game, when the next game has often started: so by default it speaks after the match. Each look reads the whole log (File Sharing cannot send just the new part); looking more often than every 10 seconds gains only a few seconds. Online matches get no tips.</span><span data-l="zh" lang="zh-Hant">每打完一局對 AI 的比賽給一個提示，整場比賽結束時再給一個，顯示在此頁底部的卡片上，並依上面的設定由這部電腦或手機朗讀。Eleven 和它的檔案分享必須開著。Eleven 大約每 10 秒才把記錄存到頭戴裝置一次，而且存的是約 12 秒前的內容，所以提示會在一局結束後 12 到 22 秒才出現，那時下一局常常已經開始：因此預設在比賽結束後才朗讀。每次查看都會讀整份記錄（檔案分享無法只傳新增的部分）；比每 10 秒更常查看，只會快幾秒。線上比賽不給提示。</span></small>
+    <small><span data-l="en">Voice is this device's choice. Voices marked online send the tip's text to the browser's maker to be read out; the others read it on this device. Edge on Windows and phones have natural-sounding ones.</span><span data-l="zh" lang="zh-Hant">聲音是這部裝置自己的選擇。標著「線上」的聲音會把提示的文字傳給瀏覽器的開發商來朗讀；其他的在這部裝置上朗讀。Windows 上的 Edge 和手機都有聽起來自然的聲音。</span></small>
+    <span class="ed-app-msg" id="ed-trainer-msg" role="status"></span>
+    <details class="ed-brief-read ed-speech" id="ed-speech" hidden>
+      <summary><span data-l="en">Speech server</span><span data-l="zh" lang="zh-Hant">語音伺服器</span></summary>
+      <div class="ed-app-set ed-speech-set">
+        <label class="ed-app-field ed-app-wide"><span><span data-l="en">Address</span><span data-l="zh" lang="zh-Hant">位址</span></span>
+          <input type="text" id="ed-speech-url" placeholder="http://127.0.0.1:8880/v1" autocomplete="off" spellcheck="false" inputmode="url"></label>
+        <label class="ed-app-field"><span><span data-l="en">Model</span><span data-l="zh" lang="zh-Hant">模型</span></span>
+          <input type="text" id="ed-speech-model" placeholder="tts-1" autocomplete="off" spellcheck="false" size="12"></label>
+        <label class="ed-app-field"><span><span data-l="en">Voice</span><span data-l="zh" lang="zh-Hant">聲音</span></span>
+          <input type="text" id="ed-speech-voice" placeholder="alloy" autocomplete="off" spellcheck="false" size="12"></label>
+        <label class="ed-app-field"><span><span data-l="en">Voice for Chinese</span><span data-l="zh" lang="zh-Hant">中文的聲音</span></span>
+          <input type="text" id="ed-speech-voice-zh" autocomplete="off" spellcheck="false" size="12">
+          <small><span data-l="en">Empty: the same voice</span><span data-l="zh" lang="zh-Hant">留空：用同一個聲音</span></small></label>
+        <label class="ed-app-field"><span><span data-l="en">Key, if it needs one</span><span data-l="zh" lang="zh-Hant">金鑰（需要時才填）</span></span>
+          <input type="password" id="ed-speech-key" autocomplete="off" spellcheck="false" size="16">
+          <small id="ed-speech-keyset" hidden><span data-l="en">A key is saved: type another to replace it</span><span data-l="zh" lang="zh-Hant">已儲存金鑰：輸入新的可取代</span></small></label>
+        <div class="ed-app-actions">
+          <button type="button" class="ed-app-btn ed-app-main" id="ed-speech-save"><span data-l="en">Save and try</span><span data-l="zh" lang="zh-Hant">儲存並試聽</span></button>
+          <button type="button" class="ed-app-link" id="ed-speech-forget" hidden><span data-l="en">Remove</span><span data-l="zh" lang="zh-Hant">移除</span></button>
+        </div>
+      </div>
+      <span class="ed-app-msg" id="ed-speech-msg" role="status"></span>
+      <small><span data-l="en">For a voice of your choosing: any server that takes OpenAI's speech requests (…/v1/audio/speech), on this computer, your network or online. Kokoro-FastAPI and openedai-speech run on your own computer; OpenAI's own needs a key. Once it is saved, Automatic under Voice uses it, on this computer and your phone. Only the tip's text is sent to it. The key stays on this computer and is left out of backups and bug reports.</span><span data-l="zh" lang="zh-Hant">想用自己選的聲音：任何接受 OpenAI 語音請求（…/v1/audio/speech）的伺服器都可以，在這部電腦、你的網路或線上都行。Kokoro-FastAPI 和 openedai-speech 在你自己的電腦上執行；OpenAI 自己的需要金鑰。儲存後，「聲音」裡的「自動」就會用它，這部電腦和你的手機都是。只會傳送提示的文字給它。金鑰只留在這部電腦上，備份和問題回報都不會包含。</span></small>
+    </details>
+  </div>
+  <div class="ed-app-panel" id="ed-help" hidden>
+    <div data-l="en">
+      <p><strong>The Quest did not answer.</strong> On the headset, open Eleven, then <b>Settings › Network Settings › File Sharing</b>, and start it. Keep the game open, on the same Wi-Fi as this computer, and press Import new logs again. If the address it shows has changed, enter it in Settings.</p>
+    </div>
+    <div data-l="zh" lang="zh-Hant">
+      <p><strong>頭戴裝置沒有回應。</strong>在頭戴裝置上開啟 Eleven，前往<b>設定 › 網路設定 › 檔案分享</b>並啟動。讓遊戲保持開啟，與這部電腦連上同一個 Wi-Fi，再按一次「匯入新記錄」。如果顯示的位址變了，請在「設定」中更新。</p>
+    </div>
+  </div>
+  <div class="ed-app-panel ed-app-report" id="ed-report" hidden>
+    <p><strong id="ed-report-head"></strong></p>
+    <ul id="ed-report-list"></ul>
+    <p><span data-l="en">A game update may have changed the log format, so numbers from these logs may be wrong or missing. The rest of the dashboard is unaffected. Please report it at <a href="https://github.com/glki6/elevendash/issues" target="_blank" rel="noopener">github.com/glki6/elevendash/issues</a>. Never attach a log as it is: it holds your account tokens. <code>elevendash redact LOG OUT</code> writes a copy without them.</span><span data-l="zh" lang="zh-Hant">遊戲更新可能改變了記錄的格式，所以這些記錄的數字可能有錯或缺漏。儀表板的其他部分不受影響。請到 <a href="https://github.com/glki6/elevendash/issues" target="_blank" rel="noopener">github.com/glki6/elevendash/issues</a> 回報。切勿直接附上記錄檔：裡面有你的帳號權杖。<code>elevendash redact LOG OUT</code> 會寫出一份不含權杖的副本。</span></p>
+    <button type="button" class="ed-app-link" id="ed-report-hide"><span data-l="en">Hide</span><span data-l="zh" lang="zh-Hant">隱藏</span></button>
+  </div>
+  <form class="ed-app-panel ed-app-set" id="ed-set" hidden>
+    <label class="ed-app-field ed-app-wide">
+      <span><span data-l="en">Quest address</span><span data-l="zh" lang="zh-Hant">頭戴裝置位址</span></span>
+      <input type="text" id="ed-quest" name="quest" placeholder="192.168.1.20:8090" autocomplete="off" spellcheck="false" inputmode="url">
+      <small><span data-l="en">Eleven shows it under Settings › Network Settings › File Sharing.</span><span data-l="zh" lang="zh-Hant">Eleven 會在「設定 › 網路設定 › 檔案分享」中顯示。</span></small>
+    </label>
+    <label class="ed-app-field">
+      <span><span data-l="en">Paddle hand</span><span data-l="zh" lang="zh-Hant">持拍手</span></span>
+      <select id="ed-hand" name="hand">
+        <option value="auto" data-zh="自動">Auto</option>
+        <option value="right" data-zh="右手">Right</option>
+        <option value="left" data-zh="左手">Left</option>
+      </select>
+    </label>
+    <label class="ed-app-field">
+      <span><span data-l="en">Theme it opens in</span><span data-l="zh" lang="zh-Hant">開啟時的主題</span></span>
+      <select id="ed-theme" name="theme">
+        <option value="dark" data-zh="深色">Dark</option>
+        <option value="light" data-zh="淺色">Light</option>
+      </select>
+    </label>
+    <label class="ed-app-field" id="ed-lang-field" hidden>
+      <span><span data-l="en">Language it opens in</span><span data-l="zh" lang="zh-Hant">開啟時的語言</span></span>
+      <select id="ed-lang" name="lang">
+        <option value="en">English</option>
+        <option value="zh">繁體中文</option>
+      </select>
+    </label>
+    <div class="ed-app-actions">
+      <button type="submit" class="ed-app-btn ed-app-main"><span data-l="en">Save</span><span data-l="zh" lang="zh-Hant">儲存</span></button>
+      <span class="ed-app-msg" id="ed-set-msg" role="status"></span>
+    </div>
+    <div class="ed-app-foot">
+      <span><span data-l="en">Your logs and results:</span><span data-l="zh" lang="zh-Hant">你的記錄與結果：</span> <code id="ed-home"></code></span>
+      <button type="button" class="ed-app-link" id="ed-folder"><span data-l="en">Open folder</span><span data-l="zh" lang="zh-Hant">開啟資料夾</span></button>
+      <button type="button" class="ed-app-link" id="ed-shortcut" hidden><span data-l="en">Add to Start menu and desktop</span><span data-l="zh" lang="zh-Hant">加到開始功能表和桌面</span></button>
+      <button type="button" class="ed-app-link" id="ed-rebuild"><span data-l="en">Rebuild from the logs</span><span data-l="zh" lang="zh-Hant">從記錄重新建立</span></button>
+      <button type="button" class="ed-app-link" id="ed-restart" hidden><span data-l="en">Restart the app</span><span data-l="zh" lang="zh-Hant">重新啟動程式</span></button>
+      <button type="button" class="ed-app-link" id="ed-quit" hidden><span data-l="en">Stop the app</span><span data-l="zh" lang="zh-Hant">結束程式</span></button>
+      <span class="ed-app-dim" id="ed-version"></span>
+    </div>
+    <div class="ed-app-data" id="ed-mine" hidden>
+      <div class="ed-app-data-btns">
+        <b><span data-l="en">Your data</span><span data-l="zh" lang="zh-Hant">你的資料</span></b>
+        <button type="button" class="ed-app-link" id="ed-backup"><span data-l="en">Back up everything…</span><span data-l="zh" lang="zh-Hant">備份全部資料…</span></button>
+        <button type="button" class="ed-app-link" id="ed-export-csv"><span data-l="en">Export as CSV</span><span data-l="zh" lang="zh-Hant">匯出為 CSV</span></button>
+        <button type="button" class="ed-app-link" id="ed-export-json"><span data-l="en">Export as JSON</span><span data-l="zh" lang="zh-Hant">匯出為 JSON</span></button>
+        <button type="button" class="ed-app-link" id="ed-logs-btn" aria-expanded="false" aria-controls="ed-logs"><span data-l="en">Export logs…</span><span data-l="zh" lang="zh-Hant">匯出記錄…</span></button>
+        <button type="button" class="ed-app-link" id="ed-diagnose"><span data-l="en">Report for a bug…</span><span data-l="zh" lang="zh-Hant">問題回報用的報告…</span></button>
+      </div>
+      <div class="ed-logs" id="ed-logs" hidden>
+        <fieldset class="ed-brief-len">
+          <legend><span data-l="en">What the logs keep</span><span data-l="zh" lang="zh-Hant">記錄保留的內容</span></legend>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="game" checked><span class="ed-brief-opt-text"><b><span data-l="en">Game lines</span><span data-l="zh" lang="zh-Hant">比賽的行</span></b><small><span data-l="en">Every line about play: the ball and its hits, the serve and the score, the AI, tracking, the ball machine. For analysis in other tools.</span><span data-l="zh" lang="zh-Hant">所有跟比賽有關的行：球與擊球、發球與比分、AI、追蹤、發球機。給其他分析工具用。</span></small></span></label>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="dashboard"><span class="ed-brief-opt-text"><b><span data-l="en">Dashboard data only</span><span data-l="zh" lang="zh-Hant">只有儀表板資料</span></b><small><span data-l="en">Only what Eleven Dashboard reads. For someone to import into their Eleven Dashboard.</span><span data-l="zh" lang="zh-Hant">只有 Eleven Dashboard 會讀的內容。給別人匯入他們的 Eleven Dashboard。</span></small></span></label>
+          <label class="ed-brief-opt"><input type="radio" name="ed-logs-keep" value="full"><span class="ed-brief-opt-text"><b><span data-l="en">Everything</span><span data-l="zh" lang="zh-Hant">全部</span></b><small><span data-l="en">Every line, still without tokens, names, ids or addresses. For a problem in lines the dashboard does not read. Read it before you send it.</span><span data-l="zh" lang="zh-Hant">每一行都保留，但權杖、名稱、編號和位址一樣拿掉。用於儀表板沒讀的那些行出問題時。傳送前請先看一遍。</span></small></span></label>
+        </fieldset>
+        <fieldset class="ed-logs-which">
+          <legend><span data-l="en">Which logs</span><span data-l="zh" lang="zh-Hant">哪些記錄</span></legend>
+          <label class="ed-app-check"><input type="radio" name="ed-logs-which" value="all" checked> <span id="ed-logs-all"><span data-l="en">All logs</span><span data-l="zh" lang="zh-Hant">全部記錄</span></span></label>
+          <label class="ed-app-check"><input type="radio" name="ed-logs-which" value="pick"> <span><span data-l="en">Choose logs</span><span data-l="zh" lang="zh-Hant">選擇記錄</span></span></label>
+          <div class="ed-logs-list" id="ed-logs-list" hidden></div>
+        </fieldset>
+        <div class="ed-logs-go">
+          <button type="button" class="ed-app-btn ed-app-main" id="ed-logs-go"><span data-l="en">Export</span><span data-l="zh" lang="zh-Hant">匯出</span></button>
+          <button type="button" class="ed-app-link" id="ed-logs-cancel"><span data-l="en">Cancel</span><span data-l="zh" lang="zh-Hant">取消</span></button>
+        </div>
+        <small><span data-l="en">Each way, your account tokens and the names and ids of players, places and network addresses are taken out. The zip goes in export\logs, with a note on what it keeps.</span><span data-l="zh" lang="zh-Hant">不論哪一種，你的帳號權杖，以及玩家的名稱與編號、地點和網路位址都會拿掉。壓縮檔放在 export\logs，附有說明保留了哪些內容。</span></small>
+        <span class="ed-app-msg" id="ed-logs-msg" role="status"></span>
+      </div>
+      <small><span data-l="en">A backup is one file with your game logs, notes and settings, to move to another computer: on the new one, the welcome screen restores it. The logs hold your Eleven and Meta account tokens, so keep the file on your own drives and never send or post it. An export is matches, points and shots as tables for other tools: match data only, with no log lines, tokens or account details. The coaching brief is now in Coaching, under the training plan. The report for a bug holds versions, counts and the problems found in reading your logs, with nothing private: paste it into a bug report.</span><span data-l="zh" lang="zh-Hant">備份是一個檔案，裡面有你的遊戲記錄、筆記和設定，用來搬到另一部電腦：在新電腦上，歡迎畫面可以把它還原。記錄含有你的 Eleven 與 Meta 帳號權杖，所以這個檔案只能放在自己的磁碟上，切勿傳送或張貼。匯出是把比賽、每一分和每一板寫成表格，給其他工具使用：只有比賽資料，沒有記錄原文、權杖或帳號資料。訓練簡報現在在「指導」區，訓練計劃下方。問題回報用的報告只有版本、數量和讀取記錄時發現的問題，沒有任何私人資料：把它貼到問題回報裡即可。</span></small>
+      <span class="ed-app-msg" id="ed-mine-msg" role="status"></span>
+    </div>
+    <!-- Your coaching books: app.js moves this into Coaching with your own AI, folded above Copy a brief -->
+    <div class="ed-app-data ed-books" id="ed-books" hidden>
+      <div class="ed-app-data-btns">
+        <b id="ed-books-head">Your coaching books</b>
+        <button type="button" class="ed-app-link" id="ed-books-add">Add books…</button>
+        <input type="file" id="ed-books-input" accept=".epub,.pdf,.md,.markdown,.txt" multiple hidden>
+      </div>
+      <p class="ed-books-none" id="ed-books-none">No books added. Add coaching books you own, one or several at once, and the coaching brief brings in the passages that fit your weak spots, for your AI to cite.</p>
+      <ul class="ed-books-list" id="ed-books-list" hidden></ul>
+      <fieldset class="ed-brief-len ed-books-mode" id="ed-books-mode">
+        <legend>Your books in the coaching brief</legend>
+        <label class="ed-brief-opt"><input type="radio" name="ed-books-mode" value="passages"><span class="ed-brief-opt-text"><b>Passages from my books</b><small>Found on this computer: the brief holds the passages that fit your weak spots, and your AI cites them by number.</small></span></label>
+        <label class="ed-brief-opt"><input type="radio" name="ed-books-mode" value="own"><span class="ed-brief-opt-text"><b>My AI already has my books</b><small>For an AI that has your books already, uploaded to a project or chat: the brief holds no passages and asks it to cite the book, chapter and page.</small></span></label>
+      </fieldset>
+      <small>EPUB, PDF, Markdown or text, up to <span id="ed-books-most">200</span> MB each. Your books and the passages cut from them stay on this computer: they are never in a backup, an export or a dashboard you share. A brief you copy holds the passages chosen for it, so pasting it into your AI sends those passages to its maker, as it does your match facts.</small>
+      <small id="ed-books-pdf" hidden>Reading PDF books needs the pypdf package, which this copy of the app does not have: <code>pip install pypdf</code> in its Python, or add the book as EPUB or text.</small>
+      <span class="ed-app-msg" id="ed-books-msg" role="status"></span>
+    </div>
+    <div class="ed-app-phone" id="ed-phone" hidden>
+      <div class="ed-app-phone-text">
+        <label class="ed-app-check"><input type="checkbox" id="ed-phone-on"> <span><span data-l="en">Open on my phone</span><span data-l="zh" lang="zh-Hant">在手機上開啟</span></span></label>
+        <small><span data-l="en">Through Tailscale: only your own devices, signed in to your tailnet, can reach it. Windows may ask whether to allow the app on private networks; allow it.</span><span data-l="zh" lang="zh-Hant">透過 Tailscale：只有登入你 tailnet 的自己裝置能連上。Windows 可能會詢問是否允許此程式使用私人網路，請允許。</span></small>
+        <div id="ed-phone-body" hidden>
+          <p class="ed-app-phone-steps"><span data-l="en">Scan the code with your phone's camera (Tailscale on), or open this link on it:</span><span data-l="zh" lang="zh-Hant">用手機相機掃描條碼（開著 Tailscale），或在手機上開啟這個連結：</span></p>
+          <code id="ed-phone-url"></code>
+          <div class="ed-app-phone-btns">
+            <button type="button" class="ed-app-link" id="ed-phone-copy"><span data-l="en">Copy link</span><span data-l="zh" lang="zh-Hant">複製連結</span></button>
+            <button type="button" class="ed-app-link" id="ed-phone-new"><span data-l="en">New link (the old one stops working)</span><span data-l="zh" lang="zh-Hant">新連結（舊的會失效）</span></button>
+          </div>
+          <label class="ed-app-check" id="ed-phone-startup-row" hidden><input type="checkbox" id="ed-phone-startup"> <span><span data-l="en">Start with Windows, so the phone link works whenever this computer is on</span><span data-l="zh" lang="zh-Hant">隨 Windows 啟動，電腦開著時手機連結就能用</span></span></label>
+        </div>
+        <span class="ed-app-msg" id="ed-phone-msg" role="status"></span>
+      </div>
+      <div class="ed-app-qr" id="ed-phone-qr" hidden></div>
+    </div>
+  </form>
+  <pre class="ed-app-log" id="ed-log" hidden></pre>
+</header>
