@@ -17,7 +17,7 @@ from . import health, i18n, logstore, names, parsed
 from . import kinds as ball_kinds         # "kinds" is a local name in places below
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
-from .machine import preset as machine_preset
+from .machine import preset as machine_preset, spread as machine_spread
 from .metrics import player_metrics, match_metrics, metric_sums, from_sums
 from .landing import GAP, call as landing_call
 
@@ -881,11 +881,19 @@ if scope_ms:
     # (machine.py). The balls are split by spin kind as everywhere else on the page (names.py: heavy backspin, light
     # backspin, topspin, heavy topspin; one preset between kinds would throw neither), and each kind that is at least
     # MACHINE_SHARE of the item's balls, with MACHINE_MIN balls or more, gets a preset: each setting the median over its
-    # balls, its spread half the width of their middle half (the machine adds up to the spread either way at random).
+    # balls, its spread half the width of their middle half, halved again for rally balls (machine.spread; the
+    # machine adds up to the spread either way at random).
     # The game runs several presets in turn, or shuffled. Rally balls come as often as the AI's do in your rallies (the
     # median time between two of its shots); serves every 2 s. The machine adds about MACHINE_ADDS seconds of its own to
     # the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26, 0.94 gave
     # 1.14), so 'every' is the setting that gives that time between balls.
+    # The machine draws each setting on its own, evenly within its spread (the logged launches of the dashboard's
+    # presets: quartiles at half the spread either way, no correlation between settings), while the AI's settings go
+    # together (where it aims follows where it stands). Drawn on their own, the full width of a rally ball's middle half
+    # puts a good share of the machine's balls off the table or into the net, where the balls it comes from had all
+    # landed (the flight model of the logs, measured on one player's presets and practice, 2026-12-10), and half of it
+    # keeps nearly all of them on. So a rally ball's spread is machine.RALLY_SPREAD of that half-width. Serves keep it
+    # whole: the flight model reads a serve's two bounces too poorly to say.
     MACHINE_MIN, MACHINE_SHARE, MACHINE_SERVE_EVERY, MACHINE_ADDS = 20, 0.15, 2.0, 0.2
     MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
     MACHINE_BALL = {'easy': 'easy', 'steady': 'easy', 'fast': 'fast', 'bh': 'bh', 'fh': 'fh'}
@@ -938,7 +946,7 @@ if scope_ms:
             for f, nd in MACHINE_FIELDS:
                 xs = sorted(b[f] for b in bs)
                 row[f] = round(quantile(xs, 0.5), nd) + 0.0
-                row[f + 'Spread'] = round((quantile(xs, 0.75) - quantile(xs, 0.25)) / 2, nd) + 0.0
+                row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), key), nd) + 0.0
             plan_machine.append(row)
     write('plan_machine', plan_machine)
 

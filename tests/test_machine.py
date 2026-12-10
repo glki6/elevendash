@@ -153,6 +153,15 @@ class File(unittest.TestCase):
         again, info2 = machine.merge(text, PLAN, ROWS, today='2026-12-02')
         self.assertEqual((info2['removed'], info2['kept'], len(machine.read(again)['shots']['data'])), (3, 2, 5))
 
+    def test_spread(self):
+        # the machine draws each setting on its own, so a rally ball's spread is half the half-width of the AI's middle
+        # half; a serve's stays whole
+        self.assertEqual(machine.spread(1.0, 3.0, 'bh'), 1.0)
+        self.assertEqual(machine.spread(1.0, 3.0, 'fh'), 1.0)
+        for item in ('easy', 'steady', 'fast'):
+            self.assertEqual(machine.spread(1.0, 3.0, item), 0.5)
+        self.assertEqual(machine.RALLY_SPREAD, 0.5)
+
     def test_drills_kept_in_step(self):
         # the newer layout: the plain machine as a drill listing every preset with its switch, the game's lists of saved
         # shots, and a drill of the player's own that holds one of the dashboard's presets from before

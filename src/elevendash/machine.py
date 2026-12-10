@@ -218,6 +218,17 @@ def _drills_in_step(v, removed):
     plain['shots'] += [{'shotKey': k, 'isActive': p.get('isActive', 'False')} for k, p in data.items() if k not in listed]
 
 
+RALLY_SPREAD = 0.5      # a rally ball preset's spread, as a share of the half-width of the AI's middle half
+
+
+def spread(q1, q3, item):
+    """A preset setting's spread from the quartiles of the AI's balls for a plan item: half the width of their middle
+    half, and RALLY_SPREAD of that for a rally ball. The machine draws each setting on its own, while the AI's settings
+    go together, so the full width sends rally balls off the table (builddata, plan_machine). The serve items (bh,
+    fh) keep it whole."""
+    return (q3 - q1) / 2 * (1.0 if item in ('bh', 'fh') else RALLY_SPREAD)
+
+
 def preset(pos, vel, rr):
     """The ball machine settings that launch this ball, or None.
 
