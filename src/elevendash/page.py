@@ -116,7 +116,7 @@ def fill(collect=None, strict=False):
     them = ''.join(f'<span data-showif data-ds="matches" data-k="{{M}}" data-f="vs" data-eq="{eq}"{" hidden" if eq != "AI" else ""}>{w}</span>'
                    for eq, w in (('AI', 'AI'), ('Online', 'Opponent')))
     html = html.replace('{{METRICS_MATCH}}', metric_rows([('You', 'matches', '{M}', 'you_'), (them, 'matches', '{M}', 'ai_'),
-                                                          ('Level avg', 'levels', '{ML}', 'you_')]))
+                                                          ('Your level average', 'levels', '{ML}', 'you_')]))
     html = html.replace('{{METRICS_PICK}}', metric_rows([('You', 'pick', '', 'you_'), ('AI', 'pick', '', 'ai_'),
                                                          ('Your other matches', 'pick', '', 'ref_')]))
     assert '{{' not in html, 'unfilled placeholder in the page template'

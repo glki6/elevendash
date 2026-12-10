@@ -66,7 +66,8 @@ Where two pull against each other, the earlier one wins.
 
 - Width adds columns (one, two, then four); no half-empty card in a row.
 - Tables are allowed to be dense; prose is not. A table wider than its card scrolls inside the card, never the page.
-- Empty and thin data say so in words ("12 shots so far; 30 are needed"), never as a chart of two points.
+- Empty and thin data say so in words ("12 shots so far; 30 are needed"), never as a chart of two points: a line
+  chart of fewer than three points is left out and its sentence stays.
 
 ### 4. Analytical accuracy
 
@@ -76,7 +77,9 @@ Where two pull against each other, the earlier one wins.
   the page.
 - Each headline number has one baseline, named beside it. A rate over a small base shows the count, greyed, not a
   bare percentage.
-- Bars start at zero. Rate axes step in 5 or 10 points. Missing values are gaps and read "–".
+- Bars and areas start at zero. Any other rate axis steps in 10 points (5 when the values span under 20, 20 when steps
+  of 10 would draw more than six lines), shows at least 20 points and stays within 0 to 100 (`ER.rateAxis`). Missing
+  values are gaps and read "–".
 
 ### 5. Discoverability
 
@@ -95,7 +98,8 @@ Where two pull against each other, the earlier one wins.
   against both themes' surfaces before they ship.
 - The same control looks and behaves the same in every card: level, period, show more, sort.
 - Motion only shows a change of state, is over in about a quarter of a second (a bar may take half a second to
-  fill), and respects the reduced-motion setting.
+  fill), and respects the reduced-motion setting. Controls keep to two timings: 150 ms for a colour, 220 ms for a
+  movement.
 
 ## Fixed
 
@@ -187,6 +191,33 @@ Three concepts were drawn on the six areas and the rules above, and reviewed on 
   heading, part buttons) are built from the controls the page already had.
 - **The PDF** shows every area in turn, each starting a page, with the bar's name and scope at the top and no
   buttons.
+
+### Refined in place (2026-12)
+
+The owner kept this board over four new directions; it was refined inside its look instead:
+- **Focus follows the reader.** A jump (Jump to, a "→" link) puts the focus on the heading it went to; Back gives it
+  to the control that jumped; the replay window hands it back to what opened it. A ring shows for the keyboard
+  only. Jump to takes arrows, Home, End and Escape; the replay's shots are one Tab stop with up and down; the area
+  tabs and the dock take left, right, Home and End; a click on a replay row's cell puts the focus on its shot.
+- **Nothing moves the page that the reader did not ask to move.** No page-wide `scroll-padding` (Chromium scrolls on
+  any focus inside the sticky bar with it); a control the keyboard brings under the bar or dock is nudged out.
+- **A press answers at once**: a fill while held, no movement, so it shows with reduced motion too. Hover only where
+  there is hover.
+- **Touch**: under `pointer: coarse` every control is 44 px tall, or sits in a row that is (a row that opens the
+  same thing is the target). A mouse keeps the compact sizes.
+- **Wrapping**: `text-wrap-style: pretty`, never the `text-wrap` shorthand, which would undo `nowrap`.
+- **Charts by keyboard and touch.** A chart is one Tab stop while it has points; left, right, Home and End step
+  through them, show the tip and read it out, and Enter on a point bar opens that point. On a phone a tap keeps a
+  tip until the next tap; a swipe leaves none.
+- **One way for each thing** (the owner kept all of these, 2026-12-09): every "go to a card" link has the arrow look
+  of "All findings →"; each tab group slides one highlight to the pressed tab (not in the PDF); one axis rule and two
+  timings (above).
+- **Says what it is.** The online side has its own scope line, like the AI side. "Shot metrics ..., as 11hero.com
+  counts them" and "Your level average" (online: "Your online average") in place of "11hero metrics" and "Level avg".
+  The line under an area's name is a 21 px lede, smaller than the section headings it introduces.
+- **No dead ends in Find shots.** Each option says how many shots it would leave with the other filters as they are,
+  and one that would leave none is greyed out. If the shots still run out, the empty court goes and the message holds
+  "Clear the filters". A filter change glides to its new numbers like a level change.
 
 ### Not done yet
 
