@@ -17,10 +17,14 @@ import os
 import statistics
 from collections import Counter, defaultdict
 
+from . import names
+
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
-               'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz']      # builddata.SHOT_FIELDS, after the point id
-INT = {'n', 'ok', 'speed', 'top', 'win', 'cx', 'cy', 'inSpeed', 'inTop', 'bx', 'bz', 'since', 'up', 'cz', 'lx', 'lz'}
-SHOT_NAME = {'S': 'serve', 'D': 'drive', 'L': 'slow loop', 'F': 'fast loop', 'P': 'push', 'C': 'chop', 'X': 'not reached'}
+               'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz', 'kind', 'sd', 'inSd', 'sk']      # builddata.SHOT_FIELDS, after the point id
+INT = {'n', 'ok', 'speed', 'top', 'win', 'cx', 'cy', 'inSpeed', 'inTop', 'bx', 'bz', 'since', 'up', 'cz', 'lx', 'lz', 'sd', 'inSd'}
+# the stroke letters of builddata.SHOT_CODE (names.STROKES); X is a ball the player never touched, - a hit the log has no
+# state after
+SHOT_NAME = {'S': 'serve', 'D': 'drive', 'L': 'loop', 'P': 'push', 'C': 'chop', 'X': 'not reached', '-': 'not measured'}
 # builddata.landing_call splits a ball that did not get over the net into n (into it), h (onto the player's own half)
 # and s (down off the table on their side without touching the net); the facts name the three apart, as the
 # dashboard's Shot analysis does (tested 2026-12-03: plans as good as with one merged 'net' kind, and fewer of them
@@ -32,16 +36,37 @@ MISS_LEGEND = ("HOW A MISS ENDED: into the net (it touched the net and came down
                "table (it bounced on the player's own half); short of the net (it came down off the table on the "
                "player's side without touching the net); long or wide (it crossed the net and missed the table); not "
                "reached (no bat contact). The two net-share measures count the first three together.")
+# what the spin names mean (names.py; research/DEFINITIONS.md), for the player's AI: the kinds are named off the bat,
+# and what a ball carries when it reaches the receiver's bat is not the same
+SPIN_LEGEND = ("HOW SPIN IS NAMED (spin_in, serves): by the spin as the ball left the hitter's bat, judged against its "
+               "speed. Heavy backspin keeps backspin through a bounce, so a rally ball of that kind reaches the bat with "
+               "backspin; light backspin is turned into light topspin by the bounce; topspin lands below rolling; heavy "
+               "topspin lands rolling or faster and kicks on. A serve is named by the spin the server put on it, but it "
+               "bounces on the server's own half first, which takes most of its backspin: in the logs measured, every backspin "
+               "serve (cut down to about -0.5 of rolling off the bat) met the receiver's bat with topspin; a harder cut "
+               "may keep some. Strokes are named from the ball too: push or chop = backspin off the bat (push met over "
+               "the table), loop = heavy topspin, drive = other topspin.")
 
 
 def _miss(code, default=None):
     return MISS_NAME.get(code or 'u', code if default is None else default)
 
 
-SPIN_NAME = {'t': 'topspin', 'n': 'little spin', 'b': 'backspin'}
+SPIN_NAME = dict(names.KIND_NAME)       # B heavy backspin, b light backspin, t topspin, T heavy topspin
 SIDE_NAME = {'B': 'backhand side', 'F': 'forehand side', 'M': 'middle', '-': 'unknown side'}
-DEPTH_NAME = {'s': 'short (<0.5 m from net)', 'h': 'half-long (0.5-1 m)', 'l': 'long (>1 m)', '-': 'unknown depth'}
-PACE, HARD, SPIN_T = 10.0, 12.0, 20       # builddata: m/s, m/s, r/s
+# sidespin by how far it bends the ball over the table's length (names.curve): light from a ball's width, heavy from
+# half a bat's width; the ball that came in your view (cls), your own shot as you see it (sk)
+CURVE_NAME = {'b': 'light sidespin curving toward your backhand side', 'B': 'heavy sidespin curving toward your backhand side',
+              'f': 'light sidespin curving toward your forehand side', 'F': 'heavy sidespin curving toward your forehand side',
+              'n': 'no sidespin', '-': 'unknown sidespin'}
+MY_CURVE_NAME = {'l': 'light sidespin curving to your left', 'L': 'heavy sidespin curving to your left',
+                 'r': 'light sidespin curving to your right', 'R': 'heavy sidespin curving to your right',
+                 'n': 'no sidespin', '-': 'unknown sidespin'}
+_L = names.LENGTH_THIRD
+DEPTH_NAME = {'s': f'short (under {_L:.2f} m from net)', 'h': f'middle ({_L:.2f}-{2 * _L:.2f} m)',
+              'l': f'long (over {2 * _L:.2f} m)', '-': 'unknown depth'}      # thirds of a half table, names.depth_of
+FAST = names.FAST                 # m/s, the pace filter
+TIME_MS = tuple(round(e * 1000) for e in names.TIME_EDGES)      # 'since' is in ms
 
 
 def _rows(build, name):
@@ -84,8 +109,8 @@ def shots(build):
                     r[k] = r[k] / 10
             if r.get('up') is not None:
                 r['up'] = r['up'] / 10
-            cls = r.get('cls') or '----'
-            r['spinIn'], r['side'], r['depth'], r['paceIn'] = (cls + '----')[:4]
+            cls = r.get('cls') or '-----'
+            r['spinIn'], r['side'], r['depth'], r['paceIn'], r['curveIn'] = (cls + '-----')[:5]
             out.append(r)
     return out
 
@@ -123,7 +148,7 @@ def _match(r, f):
             if (r.get('n') or 0) < 3 if want else (r.get('n') or 0) >= 3:
                 return False
         else:
-            v = r.get({'spin_in': 'spinIn', 'pace_in': 'paceIn', 'in_shot': 'inShot'}.get(k, k))
+            v = r.get({'spin_in': 'spinIn', 'pace_in': 'paceIn', 'in_shot': 'inShot', 'curve_in': 'curveIn', 'curve': 'sk'}.get(k, k))
             if isinstance(want, (list, tuple, set)):
                 if v not in want:
                     return False
@@ -137,14 +162,13 @@ def select(rows, filt):
 
 
 def _band(v, edges, unit):
-    if v is None:
+    """The name of the band v falls in (names.band gives its index), with its numbers."""
+    i = names.band(v, edges)
+    if i is None:
         return 'unknown'
-    lo = None
-    for e in edges:
-        if v < e:
-            return f'under {e}{unit}' if lo is None else f'{lo}-{e}{unit}'
-        lo = e
-    return f'{lo}{unit} or more'
+    if i == 0:
+        return f'under {edges[0]}{unit}'
+    return f'{edges[i - 1]}{unit} or more' if i == len(edges) else f'{edges[i - 1]}-{edges[i]}{unit}'
 
 
 GROUPS = {
@@ -152,12 +176,14 @@ GROUPS = {
     'spin_in': lambda r: SPIN_NAME.get(r['spinIn'], 'unknown spin'),
     'side': lambda r: SIDE_NAME.get(r['side'], r['side']),
     'depth': lambda r: DEPTH_NAME.get(r['depth'], r['depth']),
-    'pace_in': lambda r: 'incoming fast (10 m/s or more)' if r['paceIn'] == 'f' else 'incoming slow (under 10 m/s)' if r['paceIn'] == 's' else 'unknown',
-    'speed_band': lambda r: _band(r.get('speed'), (8, 10, 12, 14), ' m/s'),
-    'in_speed_band': lambda r: _band(r.get('inSpeed'), (6, 8, 10, 12), ' m/s'),
+    'curve_in': lambda r: CURVE_NAME.get(r['curveIn'], 'unknown sidespin'),
+    'curve': lambda r: MY_CURVE_NAME.get(r.get('sk') or '-', 'unknown sidespin'),
+    'pace_in': lambda r: f'incoming fast ({FAST} m/s or more)' if r['paceIn'] == 'f' else f'incoming slow (under {FAST} m/s)' if r['paceIn'] == 's' else 'unknown',
+    'speed_band': lambda r: _band(r.get('speed'), names.SPEED_EDGES, ' m/s'),
+    'in_speed_band': lambda r: _band(r.get('inSpeed'), names.SPEED_EDGES, ' m/s'),
     'miss': lambda r: 'landed' if r['ok'] else _miss(r.get('miss')),
     'rise': lambda r: {'r': 'still rising at contact', 'f': 'already falling at contact'}.get(r.get('rise'), 'unknown'),
-    'timing_band': lambda r: _band(r.get('since'), (150, 250, 350, 450), ' ms after bounce'),
+    'timing_band': lambda r: _band(r.get('since'), TIME_MS, ' ms after bounce'),
     'role': lambda r: {'S': 'serve', 'R': 'return', 'A': 'rally shot'}.get(r['role'], r['role']),
     'date': lambda r: r['date'],
     'level': lambda r: f"level {r['level']}",
@@ -257,37 +283,37 @@ def _rate(rs, num):
     return (round(100 * sum(1 for r in rs if num(r)) / len(rs), 1), len(rs)) if rs else (None, 0)
 
 
-HIT = ['S', 'D', 'L', 'F', 'P', 'C']     # shots the player actually hit (X: a ball they never touched)
+HIT = ['S', 'D', 'L', 'P', 'C', '-']     # shots the player actually hit, '-' one the log has no state after (X: never touched)
 METRICS = {
     # the plan's six (the plan counts only balls the player touched), with builddata's definitions
     'fh': {'label': "Returns landed when the AI serves to the middle or your forehand side", 'plan': True,
            'filter': {'role': 'R', 'n': 2, 'side': ['F', 'M', '-'], 'shot': HIT}, 'value': 'landed'},
-    'easy': {'label': "Rally shots hit at 10 m/s or more when the AI's ball comes in under 10 m/s", 'plan': True,
-             'filter': {'rally': True, 'in_speed_max': PACE, 'shot': HIT}, 'value': 'pace'},
-    'steady': {'label': "Rally shots landed when the AI's ball comes in under 10 m/s", 'plan': True,
-               'filter': {'rally': True, 'in_speed_max': PACE, 'shot': HIT}, 'value': 'landed'},
-    'fast': {'label': "Rally shots landed when the AI's ball arrives at 10 m/s or more", 'plan': True,
-             'filter': {'rally': True, 'in_speed_min': PACE, 'shot': HIT}, 'value': 'landed'},
+    'easy': {'label': f"Rally shots hit at {FAST} m/s or more when the AI's ball comes in under {FAST} m/s", 'plan': True,
+             'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'pace'},
+    'steady': {'label': f"Rally shots landed when the AI's ball comes in under {FAST} m/s", 'plan': True,
+               'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'landed'},
+    'fast': {'label': f"Rally shots landed when the AI's ball arrives at {FAST} m/s or more", 'plan': True,
+             'filter': {'rally': True, 'in_speed_min': FAST, 'shot': HIT}, 'value': 'landed'},
     'bh': {'label': 'Points won when the AI serves to your backhand side', 'plan': True,
            'filter': {'role': 'R', 'n': 2, 'side': 'B', 'shot': HIT}, 'value': 'point_won'},
-    'serve': {'label': 'Serves hit with topspin', 'plan': True, 'filter': {'role': 'S'}, 'value': 'topspin'},
+    'serve': {'label': 'Serves hit with heavy topspin', 'plan': True, 'filter': {'role': 'S'}, 'value': 'topspin'},
     # more, for narrower targets
     'bh_return_landed': {'label': 'Returns landed when the AI serves to your backhand side', 'filter': {'role': 'R', 'n': 2, 'side': 'B'}, 'value': 'landed'},
-    'return_vs_backspin_landed': {'label': 'Returns landed against backspin serves', 'filter': {'role': 'R', 'n': 2, 'spin_in': 'b'}, 'value': 'landed'},
-    'return_vs_topspin_landed': {'label': 'Returns landed against topspin serves', 'filter': {'role': 'R', 'n': 2, 'spin_in': 't'}, 'value': 'landed'},
+    'return_vs_backspin_landed': {'label': 'Returns landed against backspin serves (heavy or light)', 'filter': {'role': 'R', 'n': 2, 'spin_in': ['B', 'b']}, 'value': 'landed'},
+    'return_vs_topspin_landed': {'label': 'Returns landed against topspin serves (heavy or not)', 'filter': {'role': 'R', 'n': 2, 'spin_in': ['t', 'T']}, 'value': 'landed'},
     'return_net_share': {'label': 'Returns that did not get over the net (share of all returns)', 'filter': {'role': 'R', 'n': 2}, 'value': 'net', 'lower_is_better': True},
     'return_long_share': {'label': 'Returns that went long (share of all returns)', 'filter': {'role': 'R', 'n': 2}, 'value': 'long', 'lower_is_better': True},
     'third_ball_landed': {'label': 'Third balls landed (your shot after your serve and their return)', 'filter': {'n': 3}, 'value': 'landed'},
     'rally_landed': {'label': 'All rally shots landed', 'filter': {'rally': True}, 'value': 'landed'},
     'rally_net_share': {'label': 'Rally shots that did not get over the net (share of all rally shots)', 'filter': {'rally': True}, 'value': 'net', 'lower_is_better': True},
     'rally_long_share': {'label': 'Rally shots that went long (share of all rally shots)', 'filter': {'rally': True}, 'value': 'long', 'lower_is_better': True},
-    'fast_ball_reached': {'label': "Fast balls (10 m/s or more) you got your bat to", 'filter': {'rally': True, 'in_speed_min': PACE}, 'value': 'reached'},
+    'fast_ball_reached': {'label': f"Fast balls ({FAST} m/s or more) you got your bat to", 'filter': {'rally': True, 'in_speed_min': FAST}, 'value': 'reached'},
     'serve_landed': {'label': 'Serves landed', 'filter': {'role': 'S'}, 'value': 'landed'},
 }
 VALUES = {
     'landed': lambda r: r['ok'] == 1,
-    'pace': lambda r: (r.get('speed') or 0) >= PACE,
-    'topspin': lambda r: (r.get('top') or 0) > SPIN_T,
+    'pace': lambda r: (r.get('speed') or 0) >= FAST,
+    'topspin': lambda r: r.get('kind') == 'T',      # id kept for saved specs: it means heavy topspin (names.spin_kind)
     'net': lambda r: not r['ok'] and r.get('miss') in NOT_OVER,
     'long': lambda r: not r['ok'] and r.get('miss') == 'l',
     'reached': lambda r: r.get('miss') != 'x',
@@ -320,9 +346,9 @@ def measure(rows, key_or_spec, since=None, until=None, level=None, after=None, u
 INVESTIGATE = {     # for each plan item: which shots, and the breakdowns worth reading
     'fh': ({'role': 'R', 'n': 2, 'side': ['F', 'M']}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
     'bh': ({'role': 'R', 'n': 2, 'side': 'B'}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
-    'easy': ({'rally': True, 'in_speed_max': PACE}, ['shot', 'spin_in', 'speed_band', 'side', 'miss']),
-    'steady': ({'rally': True, 'in_speed_max': PACE}, ['shot', 'speed_band', 'spin_in', 'side', 'miss']),
-    'fast': ({'rally': True, 'in_speed_min': PACE}, ['side', 'shot', 'timing_band', 'miss', 'spin_in']),
+    'easy': ({'rally': True, 'in_speed_max': FAST}, ['shot', 'spin_in', 'speed_band', 'side', 'miss']),
+    'steady': ({'rally': True, 'in_speed_max': FAST}, ['shot', 'speed_band', 'spin_in', 'side', 'miss']),
+    'fast': ({'rally': True, 'in_speed_min': FAST}, ['side', 'shot', 'timing_band', 'miss', 'spin_in']),
     'serve': ({'role': 'S'}, ['depth', 'miss']),
 }
 
@@ -479,7 +505,7 @@ def text(p):
     out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
            f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
-           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, '',
+           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '',
            'MEASURES (recent window): now, what your better recent matches reached, before, and what closing '
            'the gap would be worth in points a match:']
     for e in p['plan']:
@@ -508,7 +534,7 @@ def text(p):
         line = f"[{m['id']}] {m['label']}: {m['now_pct']}% of {m['tries']}" + (' (lower is better)' if m['lower_is_better'] else '')
         e = plan.get(k)
         if e and (e['now_pct'], e['tries']) != (m['now_pct'], m['tries']):
-            line += (f"; the MEASURES list shows {e['now_pct']}% of {e['tries']} (balls at exactly 10 m/s or 20 r/s "
+            line += (f"; the MEASURES list shows {e['now_pct']}% of {e['tries']} (balls at exactly {FAST} m/s "
                      f"are rounded the other way there; either value is fine for now_pct)")
         out.append(line)
     out += ['', 'RECENT SESSIONS:']

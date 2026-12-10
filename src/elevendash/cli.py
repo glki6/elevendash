@@ -403,6 +403,9 @@ def do_plan_history(ws, say=print):
             if t.get('status') == 'unknown metric':
                 say(f"  {t.get('metric')}: not a measure the dashboard knows.")
                 continue
+            if t.get('status') == 'measure changed':
+                say(f"  {t.get('label') or t.get('metric')}: measured another way since this plan was kept, so not compared.")
+                continue
             then = f"{t['then_pct']}% of {t['then_tries']:,} tries" if t.get('then_pct') is not None else 'no figure'
             since = f"{t['after_pct']}% of {t['after_tries']:,} tries" if t['after_tries'] else 'no tries'
             say(f"  {t['label']}: before {then}, {'since' if h['newest'] else 'in its time'} {since}, target "

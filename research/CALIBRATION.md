@@ -38,6 +38,11 @@ when it is present.
   The other five (shares of points won by the winning shot) differ because 11hero adds an empty 42nd point, won by the
   logging player; scored on the same 41 points, all 42 metrics agree.
 
+## Where these rules are used
+Only for the 11hero metrics (`extract.shot_type`, `metrics.SPIN_T`), so that table keeps matching 11hero.com. Every
+other name on the dashboard (spin kinds, strokes, depths, bands) is the dashboard's own, from `names.py`, and set
+from the game's physics and the table rather than from this one match: see `DEFINITIONS.md`.
+
 ## Limits
 - Against the AI both sides are local: one day's log held 2,156 hits (1,155 the player's, 1,001 the AI's).
 - One online match is a small sample, both for the 20 r/s and 1.35 m cut-offs (which fit it exactly) and for the

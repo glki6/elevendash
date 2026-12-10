@@ -28,7 +28,7 @@ import math
 import os
 import re
 
-from . import books, checks, facts, practice
+from . import books, checks, facts, names, practice
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
@@ -205,6 +205,7 @@ def keep(root, rx, brief, result):
     n = max([int(r['id'][1:]) for r in recs if re.fullmatch(r'R\d+', str(r.get('id')))] + [0]) + 1
     refs = {p.get('id'): p.get('ref') for p in _objs(brief.get('passages')) if isinstance(p.get('ref'), str)}
     rec = {'id': f'R{n}', 'created': pack['data_until'], 'saved_at': datetime.datetime.now().isoformat(timespec='seconds'),
+           'names': names.VERSION,       # the ball names its numbers were taken under (RENAMED_V2)
            'brief': brief['brief'], 'length': pack.get('length'), 'level': pack['player']['level'],
            'items': {e['id']: {'key': e['key'], 'title': e['title']} for e in pack['plan']},
            'labels': {k: m['label'] for k, m in pack['metrics'].items()},
@@ -283,6 +284,11 @@ def tries(v, default=100):
 
 
 # ---------------------------------------------------------------- what happened since --------------------------------
+# Measures whose meaning changed with the ball names of version 2 (names.py, 2026-12): a plan kept before then took
+# its number under the old names, so that number and one taken now are not compared (status 'measure changed').
+RENAMED_V2 = {'serve', 'return_vs_backspin_landed', 'return_vs_topspin_landed'}
+
+
 def _z(p1, n1, p0, n0):
     """z of the change from p0 (n0 tries) to p1 (n1 tries), percentages in."""
     a, b = p1 / 100, p0 / 100
@@ -301,6 +307,8 @@ def judge(t, rows, rec, upto=None):
     m = str(t.get('metric', '')).replace('M-', '')
     if m not in facts.METRICS:
         return {'metric': m, 'status': 'unknown metric'}
+    if m in RENAMED_V2 and not (isinstance(rec.get('names'), int) and rec['names'] >= 2):
+        return {'metric': m, 'label': facts.METRICS[m]['label'], 'status': 'measure changed'}
     lower = facts.METRICS[m].get('lower_is_better', False)
     then = (rec.get('metrics_then') if isinstance(rec.get('metrics_then'), dict) else {}).get(m)
     then_pct, then_n = then if isinstance(then, list) and len(then) == 2 else [t.get('now_pct'), 0]
@@ -608,7 +616,7 @@ def page_rows(rec, rows):
         for d in drills:            # a preset is named P<n>-<kind> in the brief (facts.py): the item's key and the kind
             m = re.fullmatch(r'(P\d+)-(\w+)', d['preset'])
             d['preset_key'] = (items.get(m.group(1)) or {}).get('key') if m else None
-            d['preset_kind'] = m.group(2) if m else ''      # the kind without spaces: littlespin is "little spin"
+            d['preset_kind'] = m.group(2) if m else ''      # the kind without spaces: lightbackspin is "light backspin"
         targets = [dict(judge(t, rows, rec), by=_s(t.get('by'), 120)) for t in _objs(f.get('targets'))]
         out.append({'plan': rec['id'], 'created': rec.get('created'), 'brief': rec.get('brief'), 'level': rec.get('level'),
                     'ok': bool(rec.get('ok')), 'n': len(out) + 1, 'item': pid, 'key': (items.get(pid) or {}).get('key'),

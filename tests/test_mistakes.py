@@ -66,11 +66,12 @@ class Mistakes(unittest.TestCase):
     def test_labels(self):
         mk = self.mk
         self.assertEqual(mk.label(('A', 't', 'B', 'f')), 'Fast topspin to your backhand side')
-        self.assertEqual(mk.label(('A', 'n', 'M', 's')), 'Slower ball with little spin to the middle')
-        self.assertEqual(mk.label(('R', 'n', 'F', 'h')), 'Returning a half-long no-spin serve to your forehand side')
+        self.assertEqual(mk.label(('A', 'b', 'M', 's')), 'Slower light backspin to the middle')
+        self.assertEqual(mk.label(('R', 'B', 'F', 'h')), 'Returning a middle-third heavy backspin serve to your forehand side')
         self.assertIsNone(mk.group_of({'role': 'S', 'cls': ''}))
-        self.assertIsNone(mk.group_of({'role': 'A', 'cls': 't-hf'}))
-        self.assertEqual(mk.group_of({'role': 'R', 'cls': 'bBsf'}), ('R', 'b', 'B', 's'))
+        self.assertIsNone(mk.group_of({'role': 'A', 'cls': 't-hfn'}))
+        self.assertIsNone(mk.group_of({'role': 'A', 'cls': '-Mhfn'}))      # no state after the hit: no spin kind
+        self.assertEqual(mk.group_of({'role': 'R', 'cls': 'bBsfn'}), ('R', 'b', 'B', 's'))
         self.assertEqual(mk.spread(list(range(10)), 4), [0, 3, 6, 9])
         self.assertEqual(mk.spread([1, 2], 4), [1, 2])
 

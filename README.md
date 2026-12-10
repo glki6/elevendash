@@ -319,7 +319,12 @@ The other side of the training plan: your three best serves, the stroke that win
 ![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
 
 The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball
-that came at you. For the balls you pick it also has these views, one at a time, picked under Look at (the PDF prints
+that came at you: its spin, sidespin, side, depth and speed, and the stroke that sent it, and by your own stroke and
+sidespin. Sidespin is light or heavy by how far it bends the ball, apart from topspin and backspin, so a side-top loop
+counts as both. Chops and pushes (any ball
+hit with backspin) are grouped by how heavy their backspin is, not split further by side or speed, so a weakness
+against them shows up. Other balls are also split by the way their sidespin curves them. Every name is a rule on the ball as it left the bat, the same for both players, set by the
+game's physics and the table: see `research/DEFINITIONS.md`. For the balls you pick it also has these views, one at a time, picked under Look at (the PDF prints
 them all):
 
 - **Side by side** (the first): a shot you landed and one you missed against a similar ball, on two 3D tables that
@@ -357,7 +362,7 @@ Rolling win rates with the range chance allows, so a lucky week does not look li
 
 ![Points won by the side the serve comes to, the serves you miss and the hardest serve to face, then a bar for each kind of serve showing how its points ended.](pages/img/serves.png)
 
-Where points on each serve end: by the side, spin and depth of the serve, for the AI's serves and your own. Below that, the first shots of a point as one pattern (your serve, the ball that came back and your third ball; or the AI's serve, your return, its next ball and your fourth), with the points you win from each pattern against your average, and its points one click from the replay.
+Where points on each serve end: by the side, spin, depth and sidespin of the serve, for the AI's serves and your own. Below that, the first shots of a point as one pattern (your serve, the ball that came back and your third ball; or the AI's serve, your return, its next ball and your fourth), with the points you win from each pattern against your average, and its points one click from the replay.
 
 ### Online matches and ratings
 
@@ -539,6 +544,7 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `src/elevendash/extract.py` | Log to matches, games, points, ball contacts (bat, table, net, floor) |
 | `src/elevendash/health.py` | Warns after a build when a log does not read as expected, as after a game update that changes the log format |
 | `src/elevendash/metrics.py` | Per-player match metrics with 11hero's definitions |
+| `src/elevendash/names.py` | Every rule that names a ball or a shot (spin kinds, strokes, thirds of the table, bands): `research/DEFINITIONS.md` |
 | `src/elevendash/builddata.py` | All dashboard datasets, including the written session notes and the training plan, by fixed rules |
 | `src/elevendash/landing.py` | How a shot ended (into the net, long, wide …), as the point replay calls it |
 | `src/elevendash/parsed.py` | What each log reads as, kept in `build/parsed.sqlite` so a build reads only new or grown logs |
@@ -559,7 +565,7 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
 | `tests/` | `python -m unittest discover -s tests` |
 | `integrations/claude_dashboard/` | Keeps a hosted copy of the dashboard on claude.ai in step with a workspace (optional) |
-| `research/` | Calibration against 11hero |
+| `research/` | Calibration against 11hero; how balls and shots are named |
 | `tools/pagetest/` | Opens a built dashboard in headless Chrome and Firefox and checks that it works: `python tools/pagetest/run.py site/index.html` |
 | `tools/prepush/`, `tools/hooks/` | A check, run by git before every push, that nothing private from your workspace is about to be published |
 | `tools/fxtest/` | Scroll tests in a private headless Firefox |

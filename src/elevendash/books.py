@@ -1210,13 +1210,18 @@ TOPICS = {
     'fast': ['blocking a fast topspin attack', 'returning fast balls: short stroke and racket angle against speed'],
     'serve': ['serving with topspin and placing the serve deep', 'serve practice for placement and spin'],
 }
-SPIN_WORD = {'topspin': 'topspin', 'backspin': 'backspin', 'little spin': 'no-spin'}
+SPIN_WORD = {'heavy topspin': 'topspin', 'topspin': 'topspin', 'light backspin': 'backspin', 'heavy backspin': 'backspin'}      # facts.SPIN_NAME
 NOT_OVER = tuple(facts.MISS_NAME[c] for c in facts.NOT_OVER)      # the misses that did not get over the net
 SKIP = re.compile(r'(?i)^(glossary|glosario|index|índice|contents|contenido|bibliograf)')   # match every question, answer none
 
 
-def _top(groups):
-    return max(groups, key=lambda k: groups[k].get('n', 0)) if groups else None
+def _top_spin(groups):
+    """The word (topspin or backspin) for the incoming balls the investigation measured most; kinds count together."""
+    n = {}
+    for k, g in (groups or {}).items():
+        if k in SPIN_WORD:
+            n[SPIN_WORD[k]] = n.get(SPIN_WORD[k], 0) + g.get('n', 0)
+    return max(n, key=n.get) if n else None
 
 
 def queries(item, pack):
@@ -1228,7 +1233,7 @@ def queries(item, pack):
     if not inv:
         return list(TOPICS.get(k, [item.get('title') or k or 'table tennis technique']))
     b, s = inv.get('breakdowns') or {}, inv.get('overall') or {}
-    spin = SPIN_WORD.get(_top(b.get('spin_in') or {}), 'topspin')
+    spin = _top_spin(b.get('spin_in')) or 'topspin'
     side = 'backhand' if k == 'bh' else 'forehand'
     if k in ('fh', 'bh'):
         stroke = f'{side} loop'

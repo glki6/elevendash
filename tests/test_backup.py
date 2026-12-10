@@ -129,7 +129,7 @@ class Export(unittest.TestCase):
             shots = list(csv.DictReader(f))
         self.assertEqual(len(shots), got['rows']['shots'])
         keys = {r['key'] for r in self.rows('matches')}
-        self.assertTrue(all(r['match'] in keys and r['shot'] in 'SDLFPCX' and r['role'] in 'SRA' for r in shots))
+        self.assertTrue(all(r['match'] in keys and r['shot'] in 'SDLPCX-' and r['role'] in 'SRA' for r in shots))
         fast = [float(r['speed']) for r in shots if r['speed']]
         self.assertTrue(0 < max(fast) < 40, max(fast))          # metres a second, not tenths
         with open(os.path.join(out, 'matches.csv'), encoding='utf-8', newline='') as f:

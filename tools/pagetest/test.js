@@ -492,10 +492,11 @@
       await wait(150);
     }
 
-    // 4. shot explorer: each kind of ball's two buttons pick exactly its balls
+    // 4. shot explorer: each kind of ball's two buttons pick exactly its balls (its sidespin too); again on the online side
     q('#shots').scrollIntoView();
     await until(() => qa('.er-sxlist tbody tr').length);
-    let groups = 0;
+    const kindsMatch = async () => {
+    let groups = 0, sided = 0;
     const wrong = [];
     for (const scope of ['recent', 'all']) {
       const b = q(`#sx-scope [data-scope="${scope}"]`);
@@ -505,6 +506,7 @@
       const gs = ER.shots.groups();
       const lis = qa('.er-sxgroups > li:not(.er-muted)');
       if (lis.length !== gs.length) wrong.push(scope + ': ' + lis.length + ' rows for ' + gs.length + ' kinds');
+      sided += gs.filter((g) => g.curve === 'bB' || g.curve === 'fF').length;
       for (let i = 0; i < Math.min(gs.length, lis.length); i++) {
         lis[i].querySelectorAll('button')[0].click();
         await wait(40);
@@ -519,15 +521,49 @@
         if (!ok) wrong.push(scope + ' ' + (i + 1));
       }
     }
-    check('shot explorer: kinds of ball match their filters', wrong.length === 0, groups + ' checked' + (wrong.length ? '; wrong: ' + wrong.join(', ') : ''));
     q('#sx-clear').click();
     await wait(120);
-
+    return {groups, sided, wrong};
+    };
+    {
+      const k = await kindsMatch();
+      check('shot explorer: kinds of ball match their filters', k.wrong.length === 0,
+        k.groups + ' checked, ' + k.sided + ' by sidespin' + (k.wrong.length ? '; wrong: ' + k.wrong.join(', ') : ''));
+    }
+    {
+      // Their stroke: chops and pushes on their own (any ball sent with backspin), and with Drive or loop every rally ball
+      const sel = q('#sx-came'), role = q('#sx-role');
+      if (!sel) {
+        check('shot explorer: Their stroke picks chops and pushes, and with Drive or loop makes up every rally ball', false, 'no Their stroke filter');
+      } else {
+        const set = async (el, v) => { el.value = v; el.dispatchEvent(new Event('change')); await wait(60); };
+        await set(role, 'A');
+        const base0 = ER.shots.chosen().base, all = base0.length;
+        const none = base0.filter((r) => r.inShot === '-').length;       // the log has no state after their hit: no stroke
+        await set(sel, 'CP');
+        const cp = ER.shots.chosen().base;
+        const rows = qa('.er-sxlist tbody tr');
+        const said = rows.length > 0 && rows.every((tr) => /Chop|Push/.test(tr.children[2].textContent));
+        // a goal on the balls picked keeps the stroke too (else it would count every rally ball)
+        const goalOpt = q('#goal-measure option[value="ball"]');
+        const goal = !!goalOpt && /Chop or push/.test(goalOpt.textContent);
+        await set(sel, 'DL');
+        const rest = ER.shots.chosen().base;
+        const opts = [...sel.options].map((o) => o.value).join(',');
+        check('shot explorer: Their stroke picks chops and pushes, and with Drive or loop makes up every rally ball',
+          opts === ',DL,D,L,CP' && cp.length > 0 && cp.every((r) => r.inShot === 'C' || r.inShot === 'P') && said && goal
+          && rest.every((r) => !!r.inShot && 'DL'.includes(r.inShot)) && cp.length + rest.length + none === all,
+          cp.length + ' chops and pushes + ' + rest.length + ' others + ' + none + ' not measured of ' + all + ' rally balls' + (said ? '' : '; the list does not say Chop or Push')
+          + (goal ? '' : '; a goal on these balls leaves the stroke out'));
+        q('#sx-clear').click();
+        await wait(120);
+      }
+    }
     // 4b. after you attack: the lines add up, and a line lists exactly its attacks
     {
       const s0 = ER.shots.chosen(), c = ER.shots.attackSum(s0);
       const sums = c.out + c.backWon + c.backLost + c.miss === c.n && c.ok + c.nmiss + c.nx === c.back && c.n === s0.attacks.length;
-      const fair = s0.attacks.every((a) => a.r.role !== 'S' && a.r.speed >= 10 && 'DLF'.includes(a.r.shot))
+      const fair = s0.attacks.every((a) => a.r.role !== 'S' && a.r.speed >= ER.defs().fast && 'DL'.includes(a.r.shot))
         && new Set(s0.attacks.map((a) => a.r.pt)).size === c.n;
       check('after you attack: the lines add up', sums && fair, c.n + ' points');
       const bars = qa('[data-draw="sx-attack"] .er-sxpick');
@@ -576,8 +612,9 @@
     {
       const s0 = ER.shots.chosen(), c = ER.shots.hitSum(s0);
       const sum = (g, vs) => vs.reduce((a, v) => a + c.get(g + ':' + v).n, 0);
-      const cells = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3, 4].map((y) => '' + x + y));
-      const adds = c.n === s0.hits.length && sum('spd', [0, 1, 2, 3, 4, 5]) === c.n && sum('cell', cells) === c.n && sum('rise', ['r', 'f']) <= c.n
+      const cells = [0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2, 3].map((y) => '' + x + y));
+      const unmeasured = s0.hits.filter((r) => r.kind === '-').length;       // no spin kind: in no cell of the map
+      const adds = c.n === s0.hits.length && sum('spd', [0, 1, 2, 3, 4, 5]) === c.n && sum('cell', cells) === c.n - unmeasured && sum('rise', ['r', 'f']) <= c.n
         && sum('since', [0, 1, 2, 3, 4]) <= c.n && c.ok === s0.hits.filter((r) => r.ok).length && s0.hits.every((r) => r.shot !== 'X' && r.role !== 'S');
       check('speed, spin and timing: the bands add up', adds, c.n + ' shots');
       const picks = qa('[data-draw="sx-hit-rows"] .er-sxpick');
@@ -666,6 +703,56 @@
         check('side by side: two tables in step', atStart && two && tied && fair && opened && closed, list.length + ' pairs' + (atStart ? '' : '; not open at the start') + (two ? '' : '; not drawn') + (tied ? '' : '; clocks apart') + (opened ? '' : '; its point did not open') + (closed ? '' : '; not closed'));
       }
     }
+
+    {
+      // spin kinds and sidespin are the build's (names.py): the page reads its numbers from the definitions dataset,
+      // any backspin is light and heavy together, and sidespin is a filter of its own. After side by side: a filter
+      // that picks nothing closes the pair of tables
+      const set = async (el, v) => { el.value = v; el.dispatchEvent(new Event('change')); await wait(60); };
+      const spin = q('#sx-spin'), curve = q('#sx-curve');
+      const fromData = !!ER.defs && ER.defs() !== ER.DEFS_DEFAULT && ER.defs().version === 2;
+      if (!spin || !curve) {
+        check('shot explorer: spin kinds and sidespin come from the build', false, 'no spin or sidespin filter');
+      } else {
+        await set(spin, 'bB');
+        const both = ER.shots.chosen().base;
+        await set(spin, 'b');
+        const light = ER.shots.chosen().base.length;
+        await set(spin, 'B');
+        const heavy = ER.shots.chosen().base.length;
+        await set(spin, '');
+        // the sidespin filter picks exactly the balls whose class says sidespin (the demo has some: test_build pins it;
+        // the game's AI puts none on the ball, so on a player's AI side this can be 0)
+        // light (lower case) and heavy (upper case) sidespin, by how far it bends the ball: the ball that came in your
+        // view, and your own shot as you see it
+        const base0 = ER.shots.chosen().base;
+        const want = base0.filter((r) => 'bBfF'.includes(r.cls[4])).length, wantHeavy = base0.filter((r) => 'BF'.includes(r.cls[4])).length;
+        const mine = q('#sx-mycurve'), wantMine = base0.filter((r) => 'LR'.includes(r.sk)).length;
+        const copts = [...curve.options].map((o) => o.value).join(',');
+        const mopts = mine ? [...mine.options].map((o) => o.value).join(',') : '';
+        await set(curve, 'bBfF');
+        const sided = ER.shots.chosen().base;
+        await set(curve, 'BF');
+        const heavySide = ER.shots.chosen().base.length;
+        await set(curve, '');
+        let mineHeavy = -1;
+        if (mine) {
+          await set(mine, 'LR');
+          mineHeavy = ER.shots.chosen().base.filter((r) => 'LR'.includes(r.sk)).length === ER.shots.chosen().base.length
+            ? ER.shots.chosen().base.length : -2;
+          await set(mine, '');
+        }
+        check('shot explorer: spin kinds and sidespin come from the build',
+          fromData && both.every((r) => 'bB'.includes(r.cls[0])) && light + heavy === both.length
+          && copts === ',n,bBfF,bf,BF,bB,fF' && mopts === ',n,lrLR,lr,LR,lL,rR'
+          && sided.every((r) => 'bBfF'.includes(r.cls[4])) && sided.length === want && heavySide === wantHeavy && mineHeavy === wantMine,
+          `${both.length} backspin balls (${light} light, ${heavy} heavy), ${sided.length} of ${want} with sidespin (${heavySide} heavy), `
+          + `${mineHeavy} of your shots with heavy sidespin` + (fromData ? '' : '; definitions not read from the data'));
+        q('#sx-clear').click();
+        await wait(120);
+      }
+    }
+
 
     // 4c. patterns that win points: every pattern holds its points, a row lists them, and the way back leads to the card
     {
@@ -928,6 +1015,15 @@
       }
       check('online: nothing failed to load', qa('.er-fail').length === 0, qa('.er-fail').length);
       check('online: nothing hidden shows', showing().length === 0, showing().slice(0, 3).map((e) => e.className || e.id || e.tagName).join(', '));
+      {
+        // the online misses list: each kind of ball, by the way its sidespin curves too, picks exactly its balls
+        ER.go({area: 'shots', part: 'explorer'});
+        await wait(300);
+        await until(() => qa('.er-sxlist tbody tr').length, 8000);
+        const k = await kindsMatch();
+        check('online: kinds of ball match their filters', k.wrong.length === 0,
+          k.groups + ' checked, ' + k.sided + ' by sidespin' + (k.wrong.length ? '; wrong: ' + k.wrong.join(', ') : ''));
+      }
       // what may still name the AI or a level: the way back, the drills against the AI, and a standard you reached
       const kept = ['AI matches', 'the AI at a low level', 'the AI at a level you beat', 'above level',
         'Matches against the AI are not in these totals'];
