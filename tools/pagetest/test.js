@@ -219,17 +219,23 @@
       const keep = qa('#plan-keep .er-pitem'), trendRows = ER.rows('plan_trend') || [];
       const folded = keep.every((li) => li.classList.contains('er-pshort') && li.querySelector('.er-pline')
         && li.querySelector('details.er-more') && !li.querySelector('details.er-more').open && !li.querySelector('.er-ptrend svg'));
-      let drawn = true;
-      const k0 = keep.find((li) => trendRows.some((r) => 'plan-' + r.item === li.id && r.value != null));
-      if (k0) {
-        const d = k0.querySelector('details.er-more');
+      // (2026-12-09) a trend of three sessions or more is drawn when the fold opens; one of one or two is left out, as
+      // every line chart of fewer than three points is, and the item's line says where it stands
+      let drawn = true, left = true;
+      const nOf = (li) => trendRows.filter((r) => 'plan-' + r.item === li.id && r.value != null).length;
+      const k0 = keep.find((li) => nOf(li) >= 3), k1 = keep.find((li) => nOf(li) > 0 && nOf(li) < 3);
+      for (const [li, full] of [[k0, true], [k1, false]]) {
+        if (!li) continue;
+        const d = li.querySelector('details.er-more');
         d.open = true;
-        drawn = !!(await until(() => k0.querySelector('.er-ptrend svg'), 3000));
+        if (full) drawn = !!(await until(() => li.querySelector('.er-ptrend svg'), 3000));
+        else left = !!(await until(() => li.querySelector('.er-ptrend.er-few') && !li.querySelector('.er-ptrend svg'), 3000));
         d.open = false;
       }
       const quiet = !/nothing to compare yet|so there is nothing to follow/.test(q('#plan').innerText);
       check('coaching: an item already working is one line, its chart drawn when opened, and no "nothing to compare"',
-        keep.length && folded && drawn && quiet, keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn') + (quiet ? '' : '; says nothing to compare'));
+        keep.length && folded && drawn && left && quiet, keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn')
+        + (left ? '' : '; a chart of under three sessions drawn') + (quiet ? '' : '; says nothing to compare'));
 
       const cards = ['works-serves', 'works-strokes', 'works-patterns', 'works-place'].map((id) => q('#' + id));
       const out = cards.filter((c) => c.hidden), note = q('[data-draw="wk-note"]').innerText;
@@ -607,15 +613,16 @@
         const t = ER.shots.timeSum(ER.shots.chosen()), rows = t.rows;
         const adds = rows.reduce((a, c) => a + c.n, 0) === s0.base.length && rows.reduce((a, c) => a + c.ok, 0) === t.ok
           && rows.every((c, i) => !i || rows[i - 1].date <= c.date) && rows.every((c) => c.lo <= c.rate + 1e-9 && c.rate <= c.hi + 1e-9);
+        // one period: no chart and no steps; two: the steps and the line, no chart (fewer than three points)
         const pressed = q('#sx-time-step [aria-pressed="true"]');
-        const drawn = q('#sx-time-wrap').hidden === rows.length < 2 && qa('[data-draw="sx-time"] circle').length === (rows.length < 2 ? 0 : rows.length)
+        const drawn = q('#sx-time-wrap').hidden === rows.length < 2 && qa('[data-draw="sx-time"] circle').length === (rows.length < 3 ? 0 : rows.length)
           && !!pressed && pressed.dataset.per === t.step;
         if (!adds || !drawn) bad += ' ' + step;
         seen += ' ' + rows.length;
       }
       check('over time: every step holds all the shots', !bad, 'dots:' + seen + (bad ? '; wrong:' + bad : ''));
       const t = ER.shots.timeSum(ER.shots.chosen());
-      if (t.rows.length > 1) {
+      if (t.rows.length > 2) {
         qa('[data-draw="sx-time"] rect')[0].dispatchEvent(new MouseEvent('click', {bubbles: true}));
         await wait(80);
         const only = ER.shots.state.only, l = ER.shots.chosen().list;
@@ -625,7 +632,8 @@
         const back = ER.shots.chosen().list.length === s0.base.length && q('#sx-only-wrap').hidden;
         check('over time: a dot lists its shots, and back', listed && back, only + ' ' + l.length);
       } else {
-        check('over time: a dot lists its shots, and back', q('#sx-time-wrap').hidden, 'one period: hidden');
+        check('over time: a dot lists its shots, and back', q('#sx-time-wrap').hidden || q('[data-draw="sx-time"]').classList.contains('er-few'),
+          t.rows.length + ' periods: no chart');
       }
     }
 
@@ -912,6 +920,108 @@
       root.lang + ' ' + words().map((e) => e.innerText.slice(0, 20)).join(' / '));
     await wait(200);
 
+    // 7b. one way for each thing, and no dead ends (2026-12-09): one axis rule for rate charts; every "go to a card" link
+    // has the arrow; an area's line is smaller than the headings it introduces; each tab group slides one highlight to
+    // its pressed tab; controls keep to two timings; a chart is one Tab stop whose arrow keys show its points; a Find
+    // shots option says how many shots it leaves, and no shots left offers the way out; the words say what the shot
+    // metrics are
+    {
+      const y = d3.scaleLinear(), ax = (lo, hi) => {
+        const t = ER.rateAxis(y, lo, hi);
+        return t ? y.domain().join('-') + '/' + (t[1] - t[0]) : 'none';
+      };
+      const cases = [[48, 53, '40-60/5'], [30, 72, '30-80/10'], [0, 100, '0-100/20'], [95, 100, '80-100/5']];
+      check('one axis rule: steps of 10 (5 when close, 20 when wide), at least 20 points, within 0 to 100',
+        cases.every(([lo, hi, want]) => ax(lo, hi) === want), cases.map(([lo, hi]) => lo + '-' + hi + ': ' + ax(lo, hi)).join(', '));
+
+      ER.go({area: 'coaching', part: ''});
+      await wait(400);
+      const links = qa('.er-bmgo, .er-phhead a').filter(seen);
+      const plain = links.filter((a) => getComputedStyle(a, '::after').content !== '" →"' || getComputedStyle(a).textDecorationLine !== 'none');
+      check('every "go to a card" link has the arrow look', !plain.length, links.length + ' links' + (plain.length ? '; ' + plain.length + ' without' : ''));
+      const lede = q('#area-coaching .er-areahead h1'), h2 = qa('#area-coaching h2').find(seen);
+      const ls = lede ? parseFloat(getComputedStyle(lede).fontSize) : 0, hs = h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0;
+      check("an area's line is smaller than the headings it introduces", ls && hs && ls < hs, ls + ' px under ' + hs + ' px');
+      const groups = qa('.er-tabs').filter((g) => seen(g) && g.querySelector(':scope > .er-tab[aria-pressed="true"]'));
+      const off = groups.filter((g) => {
+        const on = g.querySelector(':scope > .er-tab[aria-pressed="true"]'), b = getComputedStyle(g, '::before');
+        const m = new DOMMatrixReadOnly(b.transform === 'none' ? undefined : b.transform);
+        return !g.classList.contains('er-thumbed') || g.classList.contains('er-thnone') || Math.abs(m.e - on.offsetLeft) > 1 || Math.abs(parseFloat(b.width) - on.offsetWidth) > 1;
+      });
+      check('each tab group has one highlight, on its pressed tab', groups.length && !off.length,
+        groups.length + ' groups' + (off.length ? '; off: ' + off.map((g) => g.id || g.getAttribute('aria-label') || g.className).join(', ') : ''));
+      if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const dur = (sel) => {
+          const e = q(sel);
+          return e ? getComputedStyle(e).transitionDuration.split(',').map((d) => parseFloat(d)) : [];
+        };
+        const tab = dur('.er-areatab'), ink = dur('.er-inked .er-ink.on');
+        check('controls keep to two timings: 150 ms for a colour, 220 ms for a movement', tab.length && tab.every((d) => d === 0.15) && ink.length && ink.every((d) => d === 0.22),
+          'area tab ' + tab.join(',') + ' s; its underline ' + ink.join(',') + ' s');
+      }
+
+      ER.go({area: 'progress', part: ''});
+      const box = await until(() => {
+        const b = q('#chart-progress');
+        return b && b.classList.contains('er-tipbox') && b.querySelector('svg') ? b : null;
+      }, 5000);
+      let tipped = false;
+      if (box) {
+        box.focus();
+        box.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+        await wait(120);
+        const t = box.querySelector(':scope > .er-tip');
+        tipped = !!t && !t.hidden && t.textContent.length > 5;
+        box.blur();
+        await wait(60);
+      }
+      check('a chart is one Tab stop, and an arrow key shows a point', box && box.tabIndex === 0 && tipped, box ? (tipped ? 'tip shown' : 'no tip') : 'no chart stop');
+
+      ER.go({area: 'shots', part: 'explorer'});
+      await wait(400);
+      const total = ER.shots.chosen().base.length, spin = q('#sx-spin');
+      const nOf = (o) => +((/\(([\d,]+)\)$/.exec(o.textContent) || [0, 'NaN'])[1].replace(/,/g, ''));
+      const pick = [...spin.options].slice(1).find((o) => !o.disabled && nOf(o) > 0);
+      let gives = null;
+      if (pick) {
+        spin.value = pick.value;
+        spin.dispatchEvent(new Event('change'));
+        await wait(250);
+        gives = ER.shots.chosen().base.length;
+      }
+      check('Find shots: each option says how many shots it leaves', nOf(spin.options[0]) === total && pick && gives === nOf(pick),
+        'any ' + nOf(spin.options[0]) + ' of ' + total + (pick ? '; ' + pick.value + ' says ' + nOf(pick) + ', gives ' + gives : '; no option to pick'));
+      const dead = qa('.er-sxfilters select').map((s) => [s, [...s.options].find((o) => o.disabled)]).find(([, o]) => o);
+      let way = 'no option leaves none';
+      if (dead) {
+        dead[0].value = dead[1].value;
+        dead[0].dispatchEvent(new Event('change'));
+        await wait(300);
+        const sum = q('[data-draw="sx-summary"]'), court = sum.closest('.er-sxout').querySelector('.er-sxmap'), btn = sum.querySelector('button');
+        way = /No shots match/.test(sum.textContent) && btn && !seen(court) ? '' : 'no way out' + (seen(court) ? '; empty court shown' : '');
+        if (btn) {
+          btn.click();
+          await wait(300);
+          if (!way && !(ER.shots.chosen().base.length === total && document.activeElement === q('#sx-role') && seen(court))) way = 'Clear left ' + ER.shots.chosen().base.length + ' shots';
+        }
+      }
+      if (ER.shots.chosen().base.length !== total) {
+        q('#sx-clear').click();
+        await wait(300);
+      }
+      check('Find shots: no shots left offers the way out, and it clears every filter', !way || !dead, way || 'cleared');
+      const words = q('#page').textContent;
+      check('the words say what the shot metrics are', !/11hero metrics|Level avg|Online avg/.test(words) && /as 11hero\.com counts them/.test(words), '');
+      // a count of one, and a stretch of one day: "1 online match and 1 point, Feb 2", not "1 online matches ... Feb 2 to Feb 2"
+      const one = ER.lang() === 'zh' ? '' : ER.one('1 online matches and 1 points in 1 sessions');
+      check('a count of one reads as one', !one || one === '1 online match and 1 point in 1 session', one);
+      const pairs = qa('[data-draw="v"][data-f="to"]').map((to) => [to.previousSibling && to.previousSibling.previousSibling, to])
+        .filter(([fr]) => fr && fr.nodeType === 1 && fr.dataset.f === 'from');
+      const twice = pairs.filter(([fr, to]) => !to.hidden && fr.textContent !== '—' && fr.textContent === to.textContent);
+      check('a stretch of one day reads as that day, not "Feb 2 to Feb 2"', pairs.length && !twice.length,
+        pairs.length + ' stretches, ' + pairs.filter(([, to]) => to.hidden).length + ' of one day' + (twice.length ? '; twice: ' + twice[0][0].textContent : ''));
+    }
+
     // 8. the online side, when the file has matches on both sides: the switch shows it, in its own words
     const side = q('#side');
     if (side && !side.hidden) {
@@ -920,6 +1030,10 @@
       const on = await until(() => page.classList.contains('er-people') && q('#chart-rating svg path') && qa('[data-draw="rating-bands"] tr').length, 8000);
       check('the switch shows the online side', on, 'rating rows: ' + qa('[data-draw="rating-bands"] tr').length);
       await wait(500);
+      const scope = q('.er-scopesum[data-v="people"]');
+      const said = scope ? scope.innerText.trim() : '';
+      check('online: a line says what the side holds, as the AI side has', seen(scope) && /^[\d,]+ online match(es)? and [\d,]+ points?, \S/.test(said)
+        && !/^1 online matches/.test(said) && !/(\w+ \d+) to \1$/.test(said), said || 'no line');
       const ms = ER.rows('matches') || [];
       check('online: only online matches are listed', ms.length > 0 && ms.every((r) => r.vs === 'Online') && ER.matchRow() && ER.matchRow().vs === 'Online', ms.length);
       for (const id of SECTIONS) {

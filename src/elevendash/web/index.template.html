@@ -270,8 +270,10 @@
 @media (hover:hover){.er-bmtick:hover{background:var(--er-track)}}
 .er-bmname{font-weight:var(--cds-font-weight-medium);line-height:1.3}
 .er-bmwhat{grid-column:2;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
-.er-bmgo{flex:none;font:inherit;font-size:var(--cds-font-size-caption);background:none;border:0;padding:4px 2px;color:var(--color-fg-muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-@media (hover:hover){.er-bmgo:hover{color:var(--color-fg)}}
+/* a "go to a card" link has the arrow look of "All findings →" */
+.er-bmgo{flex:none;font:inherit;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);background:none;border:0;padding:4px 0;color:var(--er-you);text-decoration:none;text-underline-offset:2px;cursor:pointer}
+.er-bmgo::after{content:" →"}
+@media (hover:hover){.er-bmgo:hover{color:var(--er-you);text-decoration:underline}}
 .er-bmfoot{display:grid;gap:12px;justify-items:start;padding-top:16px;border-top:1px solid var(--er-line)}
 .er-bmsum{margin:0}
 .er-bmsum b{font-weight:var(--cds-font-weight-medium)}
@@ -294,7 +296,9 @@
 .er-phitem{display:grid;gap:7px;min-width:0}
 .er-phitem p{margin:0;font-size:var(--cds-font-size-caption);line-height:1.45;max-width:78ch}
 .er-phhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;min-width:0}
-.er-phhead a{font-weight:var(--cds-font-weight-medium);color:inherit}
+.er-phhead a{font-weight:var(--cds-font-weight-medium);color:var(--er-you);text-decoration:none}
+.er-phhead a::after{content:" →"}
+@media (hover:hover){.er-phhead a:hover{color:var(--er-you);text-decoration:underline}}
 .er-phstrip{display:flex;gap:2px;height:16px;max-width:860px;min-width:0}
 .er-phstrip i{flex:1 1 0;min-width:2px;max-width:28px;border-radius:2px;background:var(--er-track)}
 .er-phstrip i.s1{background:var(--er-you)}
@@ -394,6 +398,8 @@
 .er-sxfilters>div{display:grid;gap:4px;min-width:0}
 .er-sxfilters label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .er-sxfilters select{width:100%;min-width:0}
+/* an option that would leave no shots */
+.er-sxfilters option:disabled{color:var(--color-fg-muted)}
 .er-sxout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:18px 32px;align-items:start}
 .er-sxout>div{display:grid;gap:10px;min-width:0;align-content:start}
 .er-sxbars{display:grid;gap:7px}
@@ -525,6 +531,11 @@ html.pdf .er-sxlook .er-rbar{display:none}
 .er-sxlist tbody th span{display:block}
 .er-sxopen{display:inline-flex;gap:8px;align-items:center}
 .er-sxmap svg circle{cursor:pointer}
+/* no shots: no empty court beside "No shots match", and the way out sits in the message */
+.er-sxout.er-sxnone .er-sxmap{display:none}
+.er-sxsay .er-btn{margin-left:8px;vertical-align:baseline}
+/* a line chart of fewer than three points is left out (ER.few) */
+.er-few{display:none!important}
 .er-sxland .er-sxout{grid-template-columns:minmax(0,1fr) minmax(0,320px)}
 .er-sxland .er-t tr.on th .er-sxpick{color:var(--er-you)}
 .er-rpoint{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--er-line)}
@@ -576,9 +587,19 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-cap
 .er-tab{font:inherit;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;font-weight:var(--cds-font-weight-medium);border:0;background-color:transparent;color:color-mix(in oklab,var(--color-fg-muted) 90%,var(--color-fg));padding:5px 12px;border-radius:var(--cds-radius);cursor:pointer}
 @media (hover:hover){.er-tab:hover{color:var(--color-fg)}}
 .er-tab[aria-pressed=true]{background-color:var(--color-panel);color:var(--color-fg);box-shadow:0 1px 2px rgb(0 0 0 / .14)}
+/* a tab group's highlight is one ::before that slides to the pressed tab (the last script places it; the PDF keeps
+   each pressed tab's own fill) */
+.er-tabs.er-thumbed{position:relative}
+.er-tabs.er-thumbed>.er-tab{position:relative;z-index:1}
+.er-tabs.er-thumbed>.er-tab[aria-pressed=true]{background-color:transparent;box-shadow:none}
+.er-tabs.er-thumbed::before{content:"";position:absolute;left:0;top:0;width:var(--er-th-w,0);height:var(--er-th-h,0);transform:translate(var(--er-th-x,0),var(--er-th-y,0));background-color:var(--color-panel);box-shadow:0 1px 2px rgb(0 0 0 / .14);border-radius:var(--cds-radius);pointer-events:none}
+.er-tabs.er-thumbed.er-thnone::before{display:none}
 .er-btn{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--er-line);border-radius:var(--cds-radius);padding:5px 11px;cursor:pointer}
 @media (hover:hover){.er-btn:hover{border-color:var(--color-fg-muted)}}
 .er-btn:focus-visible,.er-tab:focus-visible,.er select:focus-visible,.er summary:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
+/* a chart is one Tab stop: its box takes the ring */
+.er-tipbox:focus-visible{outline:2px solid var(--er-you);outline-offset:4px;border-radius:6px}
+.er-tipbox:focus:not(:focus-visible){outline:none}
 /* a heading or card that a jump put the focus on shows the ring only to the keyboard */
 .er-page [tabindex="-1"]:focus{outline:none}
 .er-page [tabindex="-1"]:focus-visible{outline:2px solid var(--er-you);outline-offset:3px;border-radius:4px}
@@ -714,7 +735,8 @@ html:not(.pdf) .er-page .er-off{position:absolute!important;inset:0 0 auto 0;hei
 .er-areahead{display:grid;gap:12px;margin-bottom:-22px}
 /* A title does not repeat the tab above it: the area's name is there for a screen reader and the PDF, and what
    shows is the line that says what is in the area (the Overview: how the last session went). */
-.er .er-areahead h1{font-size:clamp(20px,3cqi,26px);line-height:1.2;max-width:64ch}
+/* the line under an area's name is a lede, smaller than the section headings it introduces */
+.er .er-areahead h1{font-family:inherit;font-stretch:normal;font-weight:600;font-size:21px;line-height:1.3;letter-spacing:0;max-width:64ch}
 .er .er-areahead h1,.er .er-mast h1{position:relative}
 .er-areaname{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .er-parts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
@@ -810,7 +832,8 @@ html.pdf .er-finder{display:none}
   .er-dockoff .er-finderfloat .er-finderbtn[aria-expanded=false]{opacity:0;pointer-events:none}
 }
 /* Motion. Each move shows a change of state and is over in about a quarter of a second; none of it runs for a reader
-   who asked for less motion, or on a printed page. */
+   who asked for less motion, or on a printed page. Controls keep to two timings: 150 ms for a colour, 220 ms for a
+   movement. The glide (--er-fade), the bars, the area entrance and the press keep their own. */
 @media (prefers-reduced-motion:no-preference){
   @keyframes er-rise{from{opacity:0;transform:translateY(10px)}}
   @keyframes er-drop{from{opacity:0;transform:translateY(-6px)}}
@@ -822,19 +845,20 @@ html.pdf .er-finder{display:none}
   html:not(.pdf) .er-area.er-enter>:nth-child(3){animation-delay:.08s}
   html:not(.pdf) .er-area.er-enter>:nth-child(n+4){animation-delay:.12s}
   html:not(.pdf) .er-area.er-enter .er-fill{transform-origin:left center;animation:er-sweep .5s cubic-bezier(.2,.7,.2,1) .1s backwards}
-  html:not(.pdf) .er details[open]>:not(summary){animation:er-drop .18s ease-out}
-  .er-areatab,.er-bottab,.er-goto,.er-findermenu button{transition:color .18s ease-out,background-color .18s ease-out}
-  .er-bot,.er-backwrap,.er-finderfloat .er-finderbtn{transition:opacity .2s ease-out,transform .22s cubic-bezier(.2,.7,.2,1)}
-  .er-inked .er-ink.on{transition:transform .26s cubic-bezier(.2,.7,.2,1),width .26s cubic-bezier(.2,.7,.2,1)}
-  .er-findermenu:not([hidden]){animation:er-drop .16s ease-out}
-  .er-finderfloat .er-findermenu:not([hidden]),.er-backbtn:not([hidden]){animation:er-rise .2s cubic-bezier(.2,.7,.2,1)}
+  html:not(.pdf) .er details[open]>:not(summary){animation:er-drop .22s ease-out}
+  .er-areatab,.er-bottab,.er-goto,.er-findermenu button{transition:color .15s ease-out,background-color .15s ease-out}
+  .er-bot,.er-backwrap,.er-finderfloat .er-finderbtn{transition:opacity .22s ease-out,transform .22s cubic-bezier(.2,.7,.2,1)}
+  .er-inked .er-ink.on{transition:transform .22s cubic-bezier(.2,.7,.2,1),width .22s cubic-bezier(.2,.7,.2,1)}
+  .er-findermenu:not([hidden]){animation:er-drop .22s ease-out}
+  .er-finderfloat .er-findermenu:not([hidden]),.er-backbtn:not([hidden]){animation:er-rise .22s cubic-bezier(.2,.7,.2,1)}
   dialog.er-viewer[open]{animation:er-pop .22s cubic-bezier(.2,.7,.2,1)}
   dialog.er-viewer[open]::backdrop{animation:er-dim .22s ease-out}
-  .er-goto span,.er-backbtn{transition:transform .18s ease-out,background-color .18s ease-out}
+  .er-goto span,.er-backbtn{transition:transform .22s ease-out,background-color .15s ease-out}
   .er-backbtn:active,.er-finderbtn:active{transform:scale(.97)}
-  .er-more>summary::after,.er-fold>summary::after,.er #notes>summary::after{transition:transform .15s ease-out}
+  .er-more>summary::after,.er-fold>summary::after,.er #notes>summary::after{transition:transform .22s ease-out}
   html:not(.pdf) .er-btn.er-rplay,html:not(.pdf) .er-save .er-btn,.er-watch{transition:transform .12s ease-out,color .15s ease-out,background-color .15s ease-out,border-color .15s ease-out}
   .er-btn.er-rplay:active,.er-save .er-btn:active,.er-watch:active{transform:scale(.97)}
+  .er-tabs.er-thmove::before{transition:transform .22s cubic-bezier(.2,.7,.2,1),width .22s cubic-bezier(.2,.7,.2,1),height .22s cubic-bezier(.2,.7,.2,1)}
 }
 </style>
 
@@ -854,6 +878,7 @@ html.pdf .er-finder{display:none}
     <div class="er-side" id="side" hidden><div class="er-tabs" role="group" aria-label="Matches shown"><button class="er-tab" type="button" data-side="ai" aria-pressed="true">AI matches</button><button class="er-tab" type="button" data-side="people" aria-pressed="false">Online matches</button></div></div>
     <div class="er-controls" data-v="ai"><span class="er-ctl" id="level-label">AI level</span><div class="er-tabs" id="level-select" role="group" aria-labelledby="level-label" data-draw="level-tabs"></div></div>
     <p class="er-muted er-scopesum" data-v="ai"><span data-draw="v" data-ds="summary" data-k="L{L}" data-f="matches" data-fmt="int">—</span> matches and <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="points" data-fmt="int">—</span> points at this level, <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="to" data-fmt="date">—</span></p>
+    <p class="er-muted er-scopesum" data-v="people"><span data-draw="v" data-ds="summary" data-k="all" data-f="matches" data-fmt="int">—</span> online matches and <span data-draw="v" data-ds="summary" data-k="all" data-f="points" data-fmt="int">—</span> points, <span data-draw="v" data-ds="summary" data-k="all" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="summary" data-k="all" data-f="to" data-fmt="date">—</span></p>
     <div class="er-finder" id="find"><button class="er-btn er-finderbtn" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div>
   </div>
 </header>
@@ -1097,7 +1122,7 @@ html.pdf .er-finder{display:none}
     </div>
   </div>
   <details data-part="matches" class="er-card er-fold" id="metrics-match">
-    <summary><h3>11hero metrics for this match</h3><span class="er-muted">Level avg is your average over every match at the same AI level.</span></summary>
+    <summary><h3>Shot metrics for this match, as 11hero.com counts them</h3><span class="er-muted">Your level average is over every match you played at the same AI level.</span></summary>
     <div class="er-foldbody">
     <div class="er-mgrid">
 {{METRICS_MATCH}}
@@ -1226,7 +1251,7 @@ html.pdf .er-finder{display:none}
     <details class="er-how"><summary>How to read this</summary><p class="er-muted">Now is the matches you picked above; Then is an earlier stretch of your matches. Only matches at the same AI level as the ones you picked are used. The rows are in order of how far each measure moved, the surest moves first, and the change is in percentage points. A change is coloured when it is bigger than chance gives about one time in ten with this many points or shots. Against the same balls holds the mix of balls you faced the same: the share you landed then is worked out again as if each kind of ball (by its spin, side, depth and speed, returns apart from rally shots) had come as often as it does now, so a change in what was sent to you does not pass for a change in you. It is empty for measures that are not about one shot, and it says so when fewer than four in five of the balls you face now are of a kind you also faced then.</p></details>
   </div>
   <details class="er-card er-fold" id="metrics-pick">
-    <summary><h3>11hero metrics over the matches you picked</h3><span class="er-muted">Your other matches are your other AI matches at the same levels.</span></summary>
+    <summary><h3>Shot metrics over the matches you picked, as 11hero.com counts them</h3><span class="er-muted">Your other matches are your other AI matches at the same levels.</span></summary>
     <div class="er-foldbody">
     <div class="er-mgrid">
 {{METRICS_PICK}}
@@ -1507,7 +1532,7 @@ html.pdf .er-finder{display:none}
         <div class="er-tablewrap"><table class="er-t"><thead><tr><th>Shot</th><th>Shots</th><th>Share</th><th>Landed</th><th>m/s</th><th>r/s</th><th>Winners</th></tr></thead><tbody data-draw="shots" data-scope="L{L}"></tbody></table></div>
       </div>
   <details class="er-card er-fold" id="metrics-level">
-    <summary><h3>11hero metrics at this level</h3><span class="er-muted">Same definitions as the Metrics tab of an 11hero.com match page, over every point at this level.</span></summary>
+    <summary><h3>Shot metrics at this level, as 11hero.com counts them</h3><span class="er-muted">Same definitions as the Metrics tab of an 11hero.com match page, over every point at this level.</span></summary>
     <div class="er-foldbody">
     <div class="er-mgrid">
 {{METRICS_LEVEL}}
@@ -1666,6 +1691,34 @@ html.pdf .er-finder{display:none}
 <script>
 (() => {
   const ER = (window.ER = {});
+  // One rule for every rate axis that is not bars or an area: steps of 10 points (5 when the values span under 20
+  // points, 20 when steps of 10 would draw more than 6 lines), at least 20 points shown, within 0 to 100. Sets the
+  // scale and gives its ticks; null when there is nothing to span (the chart keeps its own axis).
+  ER.rateAxis = (y, lo, hi) => {
+    if (!(hi >= lo)) return null;
+    let step = hi - lo < 20 ? 5 : 10;
+    let a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    while (b - a < 20) {
+      if (b < 100 && (b - hi <= lo - a || a <= 0)) b += step;
+      else a -= step;
+    }
+    a = Math.max(0, a);
+    b = Math.min(100, Math.max(b, a + 20));
+    if ((b - a) / step > 6) {
+      step = 20;
+      a = Math.floor(a / 20) * 20;
+      b = Math.min(100, Math.ceil(b / 20) * 20);
+    }
+    y.domain([a, b]);
+    return d3.range(a, b + step / 2, step);
+  };
+  // A line chart of fewer than three points is left out, and the card's sentence says what there is
+  ER.few = (el, n) => {
+    const few = n < 3;
+    el.classList.toggle('er-few', few);
+    if (few) el.replaceChildren();
+    return few;
+  };
   const fmt1 = d3.format(',.1f');
   const fmtInt = d3.format(',');
   const dayFmt = d3.utcFormat('%b %-d');
@@ -1720,8 +1773,9 @@ html.pdf .er-finder{display:none}
     // English counts of one: "1 matches" reads as "1 match" (a sentence keyed for any number says "{0} matches")
     return zh ? out : ER.one(out);
   };
-  ER.one = (s) => (ER.lang() === 'zh' ? s : s.replace(ONE, (m, pre, w) => pre + '1 ' + (SINGLE[w] || w.slice(0, -1))));
-  const ONE = /(^|[^\d.,−-])1 (matches|sessions|games|points|days|shots|balls|serves|returns|attacks|tries|times|rallies|entries|levels|misses)\b/g;
+  // (an "online" between the count and the word stays: "1 online match")
+  ER.one = (s) => (ER.lang() === 'zh' ? s : s.replace(ONE, (m, pre, on, w) => pre + '1 ' + (on || '') + (SINGLE[w] || w.slice(0, -1))));
+  const ONE = /(^|[^\d.,−-])1 (online )?(matches|sessions|games|points|days|shots|balls|serves|returns|attacks|tries|times|rallies|entries|levels|misses)\b/g;
   const SINGLE = {matches: 'match', tries: 'try', rallies: 'rally', entries: 'entry', misses: 'miss'};
   ER.txf = (f) => (ER.lang() === 'zh' ? f + '_zh' : f);
   ER.tx = (row, f) => (row ? (ER.lang() === 'zh' && row[f + '_zh'] != null ? row[f + '_zh'] : row[f]) : null);
@@ -2053,7 +2107,7 @@ html.pdf .er-finder{display:none}
       });
     }
     settle();
-    const j = (job = {p, el, top: el ? el.getBoundingClientRect().top : 0, sc, expect: sc.scrollTop, page, before,
+    const j = (job = {p: p || {}, el, top: el ? el.getBoundingClientRect().top : 0, sc, expect: sc.scrollTop, page, before,
       whole: fade && !!o.whole, after: o.after, redrawn: false, drawn: false});
     const mo = new MutationObserver(() => step(j));
     if (page) mo.observe(page, {subtree: true, childList: true, attributes: true, characterData: true});
@@ -2066,8 +2120,15 @@ html.pdf .er-finder{display:none}
       mo.disconnect();
       if (job === j) job = null;
     };
-    dash.setParams(p);
+    if (o.change) {
+      // a redraw of the page's own, with no hash parameter (ER.glide)
+      o.change();
+      j.redrawn = true;
+    } else dash.setParams(p);
   };
+  // ER.glide(change, anchor) runs change(), a redraw of the page's own, under the same glide
+  // as ER.set, for a change that is not in the hash (the Find shots filters)
+  ER.glide = (change, anchor) => ER.set(null, anchor, {change});
   // Every switch redraws every drawing. One that depends on nothing a switch changes keeps what it drew:
   // ER.same(el, deps) is true when el was last drawn with the same deps (language, width, data rows) and still holds
   // that drawing. The slow charts use it, so a click on a level or a session redraws only what it changes.
@@ -2439,14 +2500,115 @@ html.pdf .er-finder{display:none}
     t.remove();
     return w;
   };
+  // Charts by keyboard and touch (F18, F20): a chart with a tip is one Tab stop. Left and right (Home, End) go from point
+  // to point and show each tip, which is also read out; Enter or Space does what a click on that point does. On touch a
+  // tip stays when the finger lifts, until the next tap.
+  const pinned = new Set();
+  const unpin = () => pinned.forEach((p) => { p.t.hidden = true; pinned.delete(p); });
+  document.addEventListener('pointerdown', unpin, true);
+  document.addEventListener('pointercancel', unpin, true);       // the finger was a scroll, not a tap
+  let say = null, hint = null, said = 0, spoke = null;
+  // the read-out holds the point shown, and empties when the chart is left, or at the next drawing once the focus has
+  // gone from that chart (a later number never sets an older one)
+  const speak = (text, box) => {
+    const n = ++said;
+    spoke = text ? box : null;
+    say.textContent = '';
+    if (text) requestAnimationFrame(() => { if (n === said) say.textContent = text; });
+  };
+  const handles = (e, type) => e.__on && e.__on.some((o) => o.type === type);
+  // the points to step through: the chart's own marks, or for a chart read through one overlay, the corners of its lines
+  const stopsOf = (box) => {
+    const svg = box.querySelector(':scope > svg') || box.querySelector('svg');
+    if (!svg) return [];
+    const W = svg.getBoundingClientRect().width || 1;
+    const live = [...svg.querySelectorAll('*')].filter((e) => handles(e, 'pointermove') || handles(e, 'pointerdown') || handles(e, 'pointerenter'));
+    const marks = live.filter((e) => e.getBoundingClientRect().width < W * 0.4);
+    if (marks.length) {
+      return marks.map((e) => {
+        const r = e.getBoundingClientRect();
+        return {x: r.left + r.width / 2, y: r.top + r.height / 2, el: e};
+      });       // in the order they were drawn: the data's own order (by day, by point)
+    }
+    const over = live[0], m = svg.getScreenCTM();
+    if (!over || !m) return [];
+    const at = new Map();
+    svg.querySelectorAll('path').forEach((p) => {
+      const d = p.getAttribute('d') || '';
+      if (!/^M/.test(d) || /[ACHQSTVZ]/i.test(d.slice(1)) || getComputedStyle(p).fill !== 'none') return;
+      (d.match(/-?[\d.]+,-?[\d.]+/g) || []).forEach((xy) => {
+        const [x, y] = xy.split(',').map(Number), sx = m.a * x + m.c * y + m.e, sy = m.b * x + m.d * y + m.f;
+        if (!at.has(Math.round(sx))) at.set(Math.round(sx), {x: sx, y: sy, el: over});
+      });
+    });
+    return [...at.values()].sort((a, b) => a.x - b.x);
+  };
+  const keyed = new WeakSet();
+  // the tip a redraw made last: each draw makes a new one
+  const tipOf = (box) => box.querySelector(':scope > .er-tip');
+  // a chart is a Tab stop only while it has points to step through
+  const stopCheck = (box) => requestAnimationFrame(() => {
+    if (!box.isConnected) return;
+    if (stopsOf(box).length) {
+      box.tabIndex = 0;
+      box.classList.add('er-tipbox');
+      box.setAttribute('aria-describedby', 'er-tiphint');
+    } else if (box.classList.contains('er-tipbox')) {
+      box.removeAttribute('tabindex');
+      box.classList.remove('er-tipbox');
+      box.removeAttribute('aria-describedby');
+    }
+  });
+  const keys = (box) => {
+    if (spoke && document.activeElement !== spoke) speak('');
+    stopCheck(box);
+    if (keyed.has(box)) return;
+    keyed.add(box);
+    if (!say) {
+      const page = document.getElementById('page') || document.body;
+      say = ER.el('div', 'er-areaname');
+      say.setAttribute('aria-live', 'polite');
+      hint = ER.el('div', 'er-areaname', ER.tr('Left and right arrows go through the chart point by point.'));
+      hint.id = 'er-tiphint';
+      page.append(say, hint);
+    }
+    let at = -1, cur = null;
+    box.addEventListener('keydown', (ev) => {
+      if (ev.target !== box || !box.classList.contains('er-tipbox') || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' '].includes(ev.key)) return;
+      const s = stopsOf(box);
+      if (!s.length) return;
+      ev.preventDefault();
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        if (cur && cur.el && handles(cur.el, 'click')) cur.el.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: cur.x, clientY: cur.y}));
+        return;
+      }
+      const fwd = ev.key === 'ArrowRight';
+      at = ev.key === 'Home' ? 0 : ev.key === 'End' ? s.length - 1 : at < 0 ? (fwd ? 0 : s.length - 1) : Math.max(0, Math.min(s.length - 1, at + (fwd ? 1 : -1)));
+      if (cur && cur.el !== s[at].el && cur.el.isConnected) cur.el.dispatchEvent(new PointerEvent('pointerleave', {clientX: cur.x, clientY: cur.y}));
+      cur = s[at];
+      const o = {bubbles: true, clientX: cur.x, clientY: cur.y, pointerType: 'mouse'};
+      cur.el.dispatchEvent(new PointerEvent(handles(cur.el, 'pointermove') ? 'pointermove' : handles(cur.el, 'pointerdown') ? 'pointerdown' : 'pointerenter', o));
+      const t = tipOf(box);
+      if (t && !t.hidden) speak([...t.children].map((c) => c.textContent).join('. '), box);
+    });
+    box.addEventListener('blur', () => {
+      if (cur && cur.el.isConnected) cur.el.dispatchEvent(new PointerEvent('pointerleave', {clientX: cur.x, clientY: cur.y}));
+      at = -1;
+      cur = null;
+      const t = tipOf(box);
+      if (t) t.hidden = true;
+      if (say) speak('');
+    });
+  };
   ER.tip = (box) => {
     const t = ER.el('div', 'er-tip');
     t.hidden = true;
     box.appendChild(t);
-    return {
+    const api = {
       show(evt, lines) {
         t.replaceChildren(...lines.map((l, i) => ER.el('div', i === 0 ? 'er-tip-h' : null, l)));
         t.hidden = false;
+        if (evt && evt.pointerType === 'touch') pinned.add(entry);
         const r = box.getBoundingClientRect();
         const px = evt.clientX - r.left, py = evt.clientY - r.top;
         const w = t.offsetWidth, h = t.offsetHeight;
@@ -2457,9 +2619,13 @@ html.pdf .er-finder{display:none}
         t.style.top = y + 'px';
       },
       hide() {
+        if (pinned.has(entry)) return;
         t.hidden = true;
       },
     };
+    const entry = {t};
+    if (!document.documentElement.classList.contains('pdf')) keys(box);
+    return api;
   };
   ER.day = (s) => new Date(s + 'T00:00:00Z');
   ER.levelRuns = (rows) => {
@@ -2676,6 +2842,14 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (nx && nx.nodeType === 3) {
       if (nx.erWords == null) nx.erWords = nx.nodeValue;
       nx.nodeValue = ER.one(fmt(val) + nx.erWords).slice(fmt(val).length);
+      // "Feb 2 to Feb 2": a stretch of one day is that day, and the "to" and its date go
+      const to = nx.nextSibling;
+      if (f === 'from' && /^\s*(to|至)\s*$/.test(nx.erWords) && to && to.nodeType === 1 && to.dataset.draw === 'v' && to.dataset.f === 'to'
+        && to.dataset.ds === el.dataset.ds && to.dataset.k === el.dataset.k) {
+        const day = row.to != null && String(row.to) === String(row.from);
+        if (day) nx.nodeValue = '';
+        to.hidden = day;
+      }
     }
   });
 
@@ -3955,13 +4129,13 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
 
   const trend = (box, r, pts, g) => {
-    if (!pts.length) return;
+    if (!pts.length || ER.few(box, pts.length)) return;
     const W = Math.max(220, box.clientWidth || 320), H = 118;
     const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), r.level));
     const vals = pts.map((p) => p.value).concat(r.target == null ? [] : [r.target]);
     const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.15 || 2;
     const y = d3.scaleLinear().domain([Math.max(0, lo - pad), Math.min(100, hi + pad)]).nice(3);
-    const ticks = y.ticks(3), tf = (t) => t + '%';
+    const ticks = ER.rateAxis(y, lo, hi) || y.ticks(3), tf = (t) => t + '%';
     const last = pts[pts.length - 1];
     const ml = Math.ceil(d3.max(ticks, (t) => ER.textW(svg, tf(t)))) + 8;
     const mr = Math.ceil(Math.max(ER.textW(svg, ER.F.pct(last.value), 'er-strong'), r.target == null ? 0 : ER.textW(svg, ER.tr('target')))) + 13;
@@ -4775,7 +4949,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const lo = d3.min(pts, (r) => r[f]), hi = d3.max(pts, (r) => r[f]);
     const pad = (hi - lo) * 0.15 || 1;
     const y = d3.scaleLinear().domain([Math.max(0, lo - pad), pct ? Math.min(100, hi + pad) : hi + pad]).nice(3);
-    const ticks = y.ticks(3);
+    const ticks = (pct && ER.rateAxis(y, lo, hi)) || y.ticks(3);
     const tf = (t) => (pct ? t + '%' : d3.format('~g')(t));
     const lastP = pts[pts.length - 1];
     const ml = Math.ceil(d3.max(ticks, (t) => ER.textW(svg, tf(t)))) + 8;
@@ -6526,6 +6700,14 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         whole();
         st.t = Math.min(st.end, h.t + 0.001);
         paint();
+        if (document.activeElement !== who && who.isConnected) {
+          // a click on a cell: the focus goes to the row's shot, without a ring, so the keys carry on from there
+          who.classList.add('er-quiet');
+          const off = () => who.classList.remove('er-quiet');
+          who.addEventListener('blur', off, {once: true});
+          document.addEventListener('keydown', off, {once: true, capture: true});
+          who.focus({preventScroll: true, focusVisible: false});
+        }
       });
       return tr;
     });
@@ -6780,18 +6962,45 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (!d || !(k in f)) return sel.replaceChildren();
     if (!ER.same(sel, [ER.lang(), d])) sel.replaceChildren(...options(k, d).map(([v, text]) => new Option(text, v)));
     sel.value = f[k];
+    counted(sel, k, d);
+    // the counts of the other filters change with this one, and the numbers glide to their new values
     sel.onchange = () => {
       f[k] = sel.value;
       st.limit = PAGE;
-      redraw(OUT);
+      ER.glide(() => redraw(['sx-filter', ...OUT]), sel);
     };
+  };
+  // Each option says how many shots it would leave with the other filters as they are (Result
+  // included), and one that would leave none is greyed out unless it is the one chosen.
+  const counted = (sel, k, d) => {
+    [...sel.options].forEach((o) => {
+      if (o.dataset.t == null) o.dataset.t = o.textContent;
+      const q = Object.assign({}, f, {[k]: o.value});
+      let n = 0;
+      d.recs.forEach((r) => { if (pass(d, r, q) && outOk(r, q.out)) n += 1; });
+      o.textContent = o.dataset.t + ' (' + ER.F.int(n) + ')';
+      o.disabled = !n && o.value !== f[k];
+    });
   };
 
   draws['sx-summary'] = (el) => {
     const s = chosen();
     if (!s) return ER.wait(el, SRC);
     const n = s.base.length;
-    if (!n) return el.replaceChildren(ER.tr('No shots match these filters.'));
+    const box = el.closest('.er-sxout');
+    if (box) box.classList.toggle('er-sxnone', !n);
+    if (!n) {
+      // the way out is in the message
+      const c = ER.el('button', 'er-btn', ER.tr('Clear the filters'));
+      c.type = 'button';
+      c.addEventListener('click', () => {
+        document.getElementById('sx-clear').click();
+        const first = document.getElementById('sx-role');
+        if (first) first.focus({preventScroll: true});
+      });
+      el.classList.add('er-sxsay');
+      return el.replaceChildren(ER.tr('No shots match these filters.'), c);
+    }
     const b = (t) => ER.el('b', null, t);
     const ok = s.base.filter((r) => r.ok).length;
     const out = ER.trn('{0} shots, counting the balls you did not reach: {1} landed.', b(ER.F.int(n)), b(rate(ok, n)));
@@ -7790,7 +7999,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   };
   draws['sx-time'] = (el) => {
     const t = timeOf(chosen());
-    if (!t || t.rows.length < 2) return el.replaceChildren();
+    if (!t || t.rows.length < 2 || ER.few(el, t.rows.length)) return el.replaceChildren();
     const cw = el.clientWidth;      // before emptying: see ER.tableFrame
     el.replaceChildren();
     const W = Math.max(260, cw || 600), H = 220, rows = t.rows;
@@ -7798,7 +8007,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const solid = rows.filter((c) => c.n >= MIN_STROKE), use = solid.length ? solid : rows;
     const lo = d3.min(use, (c) => c.lo), hi = d3.max(use, (c) => c.hi), pad = (hi - lo) * 0.1 || 2;
     const y = d3.scaleLinear().domain([Math.max(0, lo - pad), Math.min(100, hi + pad)]).nice(4);
-    const ticks = y.ticks(4), all = 100 * t.ok / t.n;
+    const all = 100 * t.ok / t.n, ticks = ER.rateAxis(y, Math.min(lo, all), Math.max(hi, all)) || y.ticks(4);
     const m = {t: 12, r: 14, b: 38, l: Math.ceil(d3.max(ticks, (v) => ER.textW(svg, v + '%'))) + 10};
     y.range([H - m.b, m.t]).clamp(true);
     const x = d3.scalePoint().domain(rows.map((c) => c.key)).range([m.l, W - m.r]).padding(0.5);
@@ -8272,7 +8481,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     Object.assign(f, NONE);
     st.limit = PAGE;
     st.only = '';
-    redraw(['sx-filter', ...OUT]);
+    ER.glide(() => redraw(['sx-filter', ...OUT]), $('sx-clear'));
   });
   on('sx-only-clear', 'click', () => {
     st.only = '';
@@ -8525,13 +8734,13 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (!s) return ER.wait(el, ['form']);
     const W = Math.max(280, el.clientWidth || 600), H = 280;      // before emptying: see ER.tableFrame
     el.replaceChildren();
-    if (!s.rows.length) return;
+    if (!s.rows.length || ER.few(el, s.rows.length)) return;
     const rows = s.rows, k = s.k, last = rows[rows.length - 1], all = overall(s.L);
     const isM = st.f === 'm';
     const svg = ER.svg(el, W, H, ER.tr(isM ? 'Line chart of the share of matches you won over your last {0} matches at level {1}, match by match, with the likely range as a band'
       : 'Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', st.w, s.L));
     const y = d3.scaleLinear().domain([0, Math.max(isM ? 40 : 50, d3.max(rows, (r) => r[k + 'hi']))]).nice();
-    const ticks = y.ticks(5);
+    const ticks = ER.rateAxis(y, Math.min(d3.min(rows, (r) => r[k + 'lo']), all ? all.v : 100), Math.max(d3.max(rows, (r) => r[k + 'hi']), all ? all.v : 0)) || y.ticks(5);
     const ml = Math.ceil(d3.max(ticks, (t) => ER.textW(svg, t + '%'))) + 10;
     const mr = Math.ceil(ER.textW(svg, ER.F.pct(last[k]), 'er-strong')) + 14;
     const m = {t: 12, r: mr, b: 26, l: ml};
@@ -8707,11 +8916,11 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (!s) return ER.wait(el, ['matches']);
     const W = Math.max(280, el.clientWidth || 600), H = 260;      // before emptying: see ER.tableFrame
     el.replaceChildren();
-    if (!s.rows.length) return;
+    if (!s.rows.length || ER.few(el, s.at.length)) return;
     const rows = s.rows, last = rows[rows.length - 1], at = s.at;
     const svg = ER.svg(el, W, H, ER.tr('Chart of the share of points you won in each match, with a line where the lower quarter of your last {0} matches ends and a line for the middle match', s.W));
     const y = d3.scaleLinear().domain([Math.min(30, d3.min(at, (d) => d.v)), Math.max(60, d3.max(at, (d) => d.v))]).nice();
-    const ticks = y.ticks(5);
+    const ticks = ER.rateAxis(y, Math.min(d3.min(at, (d) => d.v), d3.min(rows, (r) => r.lo)), Math.max(d3.max(at, (d) => d.v), d3.max(rows, (r) => r.mid))) || y.ticks(5);
     const names = [ER.tr('Floor {0}', ER.F.pct(last.lo)), ER.tr('Middle {0}', ER.F.pct(last.mid))];
     const ml = Math.ceil(d3.max(ticks, (t) => ER.textW(svg, t + '%'))) + 10;
     const mr = Math.ceil(d3.max(names, (t) => ER.textW(svg, t, 'er-strong'))) + 14;
@@ -9274,6 +9483,19 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       isOpen: () => viewer.open,
     };
   }
+  // the area tabs and the dock: left and right (Home, End) move along them; Enter or Space opens the area (F20)
+  ['areas', 'bot'].forEach((id) => {
+    const nav = document.getElementById(id);
+    if (!nav) return;
+    nav.addEventListener('keydown', (ev) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+      const tabs = [...nav.querySelectorAll('[data-go]')], at = tabs.indexOf(document.activeElement);
+      if (at < 0) return;
+      ev.preventDefault();
+      const to = ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1 : (at + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[to].focus();
+    });
+  });
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest && ev.target.closest('[data-go],button[data-part],[data-jump]');
     if (!t || !page.contains(t)) return;
@@ -9315,15 +9537,15 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   dash.draw('ov-form', (el) => {
     const s = form();
     if (!s) return ER.wait(el, ['form']);
-    el.hidden = s.rows.length < 2;          // too few matches: the line above says so, and no chart is drawn
+    el.hidden = s.rows.length < 3;          // too few matches: the line above says so, and no chart is drawn
     const W = Math.max(240, el.clientWidth || 480), H = 150;
     if (ER.same(el, [ER.lang(), W, ER.rows('form'), s.L, s.w])) return;
     el.replaceChildren();
-    if (s.rows.length < 2) return;
+    if (el.hidden) return;
     const rows = s.rows, last = rows[rows.length - 1];
     const svg = ER.svg(el, W, H, ER.tr('Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', s.w, s.L));
     const y = d3.scaleLinear().domain([0, Math.max(50, d3.max(rows, (r) => r.pvhi))]).nice();
-    const ticks = y.ticks(4);
+    const ticks = ER.rateAxis(y, d3.min(rows, (r) => r.pvlo), d3.max(rows, (r) => r.pvhi)) || y.ticks(4);
     const m = {t: 10, r: Math.ceil(ER.textW(svg, ER.F.pct(last.pv), 'er-strong')) + 14, b: 24, l: Math.ceil(d3.max(ticks, (t) => ER.textW(svg, t + '%'))) + 10};
     y.range([H - m.b, m.t]);
     const x = d3.scaleLinear().domain([rows[0].i, Math.max(last.i, rows[0].i + 1)]).range([m.l, W - m.r]);
@@ -9334,7 +9556,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       svg.append('text').attr('x', m.l - 8).attr('y', y(t)).attr('text-anchor', 'end').attr('dominant-baseline', 'middle').attr('class', 'er-num').text(t + '%');
     });
     svg.append('text').attr('x', m.l).attr('y', H - 6).attr('text-anchor', 'start').text(ER.F.date(rows[0].date));
-    svg.append('text').attr('x', W - m.r).attr('y', H - 6).attr('text-anchor', 'end').text(ER.F.date(last.date));
+    if (ER.F.date(last.date) !== ER.F.date(rows[0].date)) svg.append('text').attr('x', W - m.r).attr('y', H - 6).attr('text-anchor', 'end').text(ER.F.date(last.date));
     svg.append('path').datum(rows).attr('d', d3.area().x(px).y0((r) => y(r.pvlo)).y1((r) => y(r.pvhi)))
       .style('fill', ER.YOU).style('fill-opacity', 0.16);
     svg.append('path').datum(rows).attr('d', d3.line().x(px).y((r) => y(r.pv)))
@@ -9354,5 +9576,48 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     }
     el.replaceChildren(...list.map((r) => ER.keycard(r, 'findings', 'title', 'h3', !!r.flat)));
   });
+})();
+</script>
+
+<script>
+// The small tab groups (level, part, side, ...) slide one highlight to the pressed tab: each group's ::before, placed
+// on the pressed tab by four variables. It slides when the pressed tab changes and is placed at once when the group
+// first shows. Not in the PDF, where each pressed tab keeps its own fill.
+(() => {
+  const html = document.documentElement, page = document.getElementById('page');
+  if (!page || html.classList.contains('pdf')) return;
+  const seen = new WeakSet();
+  const ro = new ResizeObserver((es) => es.forEach((e) => place(e.target)));
+  const place = (g) => {
+    const on = g.querySelector(':scope > .er-tab[aria-pressed="true"]');
+    g.classList.add('er-thumbed');
+    if (!seen.has(g)) { seen.add(g); ro.observe(g); }
+    if (!on || !on.offsetWidth) { g.classList.add('er-thnone'); g.classList.remove('er-thmove'); delete g.dataset.th; return; }
+    const key = [on.offsetLeft, on.offsetTop, on.offsetWidth, on.offsetHeight].join(' ');
+    if (g.dataset.th === key) return;
+    const fresh = !g.dataset.th;
+    if (fresh) g.classList.remove('er-thmove');
+    g.classList.remove('er-thnone');
+    const [x, y, w, h] = key.split(' ');
+    g.style.setProperty('--er-th-x', x + 'px');
+    g.style.setProperty('--er-th-y', y + 'px');
+    g.style.setProperty('--er-th-w', w + 'px');
+    g.style.setProperty('--er-th-h', h + 'px');
+    g.dataset.th = key;
+    if (fresh) requestAnimationFrame(() => requestAnimationFrame(() => { if (g.dataset.th) g.classList.add('er-thmove'); }));
+  };
+  let queued = false;
+  const sync = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; page.querySelectorAll('.er-tabs').forEach(place); });
+  };
+  // only a pressed tab that changed, or a tab group that was drawn anew, moves a highlight: not every redraw
+  const isGroup = (n) => n.nodeType === 1 && (n.classList.contains('er-tabs') || n.classList.contains('er-tab') || !!n.querySelector('.er-tabs'));
+  new MutationObserver((recs) => {
+    if (recs.some((r) => r.type === 'attributes' || [...r.addedNodes].some(isGroup))) sync();
+  }).observe(page, {subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed']});
+  window.addEventListener('resize', sync);
+  sync();
 })();
 </script>

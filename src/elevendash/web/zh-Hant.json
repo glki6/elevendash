@@ -1,9 +1,6 @@
 {
  "page": {
   "10 matches": "10 場",
-  "11hero metrics at this level": "此等級的 11hero 指標",
-  "11hero metrics for this match": "本場的 11hero 指標",
-  "11hero metrics over the matches you picked": "你選的比賽的 11hero 指標",
   "20 matches": "20 場",
   "2D": "2D",
   "3D": "3D",
@@ -115,8 +112,6 @@
   "Left and right are as you face the AI.": "左右是指你面向 AI 時的方向。",
   "Length of the point": "這一分的長度",
   "Lets are left out. Online matches are not in the AI totals: the switch at the top of the page shows them.": "擦網重發不計。線上比賽不計入對 AI 的總數：用頁面頂部的切換鍵可以查看。",
-  "Level avg": "等級平均",
-  "Level avg is your average over every match at the same AI level.": "等級平均是你在同一 AI 等級所有比賽的平均。",
   "Likely range": "可能範圍",
   "List every shot again": "重新列出所有擊球",
   "Loading your notes…": "正在載入你的筆記…",
