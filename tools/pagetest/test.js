@@ -1076,6 +1076,7 @@
         const s = ER.shots.chosen(), n = s.list.length, ok = s.list.filter((x) => x.ok).length;
         if (n !== r.nowTries) wrong.push(`${r.key}: ${n} of ${r.nowTries} tries`);
         else if (LAND.has(r.key) && Math.abs(100 * ok / n - r.now) > 0.051) wrong.push(`${r.key}: ${(100 * ok / n).toFixed(1)} landed, plan ${r.now}`);
+        else if (LAND.has(r.key) && !(q('[data-draw="sx-summary"]') || {}).textContent.includes(r.now.toFixed(1) + '%')) wrong.push(`${r.key}: the summary does not say ${r.now}%`);
         if (ER.area() !== 'shots') wrong.push(r.key + ': stayed in ' + ER.area());
       }
       check('See these tries: Find shots holds the tries the plan counts', plan.length >= 4 && !wrong.length, wrong.join('; ') || plan.length + ' items');

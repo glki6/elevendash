@@ -7164,6 +7164,11 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const ok = s.base.filter((r) => r.ok).length;
     const out = ER.trn('{0} shots, counting the balls you did not reach: {1} landed.', b(ER.F.int(n)), b(rate(ok, n)));
     if (s.ref && s.ref.n) out.push(' ', ...ER.trn('Your usual for the same kind of shot over the same matches is {0}.', b(rate(s.ref.ok, s.ref.n))));
+    if (f.out === 'hit') {
+      // Reached, as the plan counts its tries: the same share here as on the plan
+      const hit = s.base.filter((r) => outOk(r, 'hit'));
+      if (hit.length < n) out.push(' ', ...ER.trn('Of the {0} you reached, {1} landed.', b(ER.F.int(hit.length)), b(rate(hit.filter((r) => r.ok).length, hit.length))));
+    }
     el.replaceChildren(...out);
   };
 
