@@ -210,6 +210,29 @@ class Build(unittest.TestCase):
                 for row in json.load(f)['rows']:          # flat rows only: hosts may turn nested values into text
                     self.assertFalse([k for k, v in row.items() if isinstance(v, (list, dict))], name)
 
+    def test_points_end_as_insights_count_them(self):
+        """How points end: the page puts each point in a row (its Replay) from who won it, its ending and its number of
+        shots; each row's points are as many as the bar's count (insights n), at every level and online."""
+        def end_of(p):
+            e, h = p['ending'], p['hits']
+            if p['won']:
+                return ('ace' if h == 1 else 'winner') if e == 'your winner' else \
+                    ('aiServeMiss' if h == 1 else 'aiReturnMiss' if h == 2 else 'aiMiss') if e == 'AI error' else 'other'
+            return ('serveMiss' if h == 1 else 'returnMiss' if h == 2 else 'rallyMiss') if e == 'your error' else \
+                ('aiAce' if h == 1 else 'aiWinner') if e == 'AI winner' else 'other'
+        level = {m['key']: m['level'] for m in self.rows('matches')}
+        got = {}
+        for p in self.rows('points'):
+            k = f"{level[p['match']]}|{'won' if p['won'] else 'lost'}|{end_of(p)}"
+            got[k] = got.get(k, 0) + 1
+        checked = 0
+        for suffix in ('', '_h'):
+            for r in self.rows('insights' + suffix):
+                if r['topic'] in ('lost', 'won') and r['item'] not in ('yourMisses', 'aiOutright'):
+                    self.assertEqual(got.get(r['key'], 0), r['n'], r['key'])
+                    checked += 1
+        self.assertGreater(checked, 20)
+
     def test_sidespin_finding(self):
         """The sidespin finding, on both sides: your rally shots with heavy sidespin against those with light or none hit at
         the same speeds (the light-or-none landing rate in each speed band, weighted by the heavy shots in it; a band with
@@ -220,6 +243,7 @@ class Build(unittest.TestCase):
             main = next(r for r in fs if r['key'] == 'main')
             f = next((r for r in fs if r['key'] == 'sidespin'), None)
             self.assertIsNotNone(f, suffix)          # the demo's players put sidespin on, heavy and light
+            self.assertTrue(0 < f['n'] <= f['nAll'], suffix)      # the shots it compared, of all it had
             keys = {m['key'] for m in self.rows('matches') if (m['vs'] == 'AI') == (suffix == '') and m['level'] == main['level']}
             H, O = {}, {}
             for row in self.rows('shots'):

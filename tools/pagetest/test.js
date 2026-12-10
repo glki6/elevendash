@@ -984,6 +984,141 @@
       check('a shot opens its point in the replay', true, 'skipped: one match only');
     }
 
+    // 5b. Play all: How points end opens each row's points, as many as its bar counts; a list plays one point after
+    //     another, across matches and months, and ends with Stop, another point or the window closed
+    {
+      const L = ER.level(), ins = ER.rows('insights') || [];
+      const btns = qa('[data-draw="end-play"]');
+      const wrong = btns.filter((b) => {
+        const row = ins.find((r) => r.key === L + '|' + b.dataset.end), a = ER.ends.points(b.dataset.end);
+        return !row || !a || a.length !== row.n || b.hidden !== !a.some((o) => o.p.hits > 0);
+      }).map((b) => b.dataset.end + ' ' + (ER.ends.points(b.dataset.end) || []).length);
+      check('How points end: each Replay holds the points its bar counts', btns.length === 11 && !wrong.length, wrong.join('; ') || btns.length + ' rows');
+      const listing = () => ER.replay.listing();
+      // closed, and the replay's card back in its place
+      const shut = async () => {
+        if (ER.viewer && ER.viewer.isOpen()) ER.viewer.close();
+        await until(() => (!ER.viewer || !ER.viewer.isOpen()) && !q('#viewer #match-replay'), 3000);
+        await wait(300);
+      };
+      // the row with the shortest points, so one plays to its end soon
+      const b = ['lost|aiAce', 'won|ace', 'lost|serveMiss', 'lost|returnMiss'].map((k) => q(`[data-end="${k}"]`)).find((x) => x && !x.hidden
+        && ER.ends.points(x.dataset.end).filter((o) => o.p.hits > 0).length >= 3);
+      if (b) {
+        const items = ER.ends.points(b.dataset.end).filter((o) => o.p.hits > 0);
+        b.click();
+        const first = await until(() => listing() && listing().at === 0 && shown() === items[0].p.key && ER.viewer.isOpen() && seen(q('#replay-list')), 10000);
+        const say = q('#replay-list-say').textContent;
+        check('Replay on a bar plays its points, newest first, in the window', !!first && say.endsWith(': 1 of ' + ER.F.int(items.length))
+          && !/[\u3400-\u9fff]/.test(say) && say.length > 12, say);
+        let goes;
+        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          goes = await until(() => listing() && listing().at === 1 && shown() === items[1].p.key, 15000);
+          check('a point played to its end moves on to the next', !!goes, listing() ? 'at ' + listing().at : 'list ended');
+        } else {
+          await wait(4000);
+          check('with less motion the list waits for Next', listing() && listing().at === 0, listing() ? 'at ' + listing().at : 'list ended');
+        }
+        const at = listing() ? listing().at : 0;
+        q('#replay-list-next').click();
+        const next = await until(() => listing() && listing().at === at + 1 && shown() === items[at + 1].p.key, 10000);
+        q('#replay-list-stop').click();
+        const stopped = await until(() => !listing() && q('#replay-list').hidden, 2000);
+        check('Next in the list, and Stop ends it', !!next && !!stopped, (next ? '' : 'next did not move; ') + (stopped ? '' : 'still listing'));
+        await shut();
+      } else {
+        check('Replay on a bar plays its points, newest first, in the window', true, 'skipped: no short points');
+      }
+      // a list across two months: the second point's month is unpacked and its point is the one on the table
+      const sl = ER.shots.chosen().list;
+      const a0 = sl[0], a1 = a0 && sl.find((r) => ER.replayId(r.m.key) !== ER.replayId(a0.m.key));
+      if (a1) {
+        ER.replay.playAll([a0, a1].map((r) => ({match: r.m.key, key: r.pt.key, n: r.n})), 'test', true);
+        await until(() => shown() === a0.pt.key, 10000);
+        q('#replay-list-next').click();
+        const far = await until(() => ER.matchKey() === a1.m.key && shown() === a1.pt.key && listing() && listing().at === 1, 15000);
+        check('a list goes on into another match and month', !!far, 'on the table: ' + shown() + ', listing ' + JSON.stringify(listing()));
+        const another = (ER.rows('points') || []).find((p) => p.match === a1.m.key && p.key !== a1.pt.key && p.hits > 0);
+        if (another) ER.replay.show(another.key, 1, true);      // another point of the match: the list ends
+        const ended = await until(() => !listing() && q('#replay-list').hidden, 3000);
+        ER.replay.playAll([a0, a1].map((r) => ({match: r.m.key, key: r.pt.key, n: r.n})), 'test', true);
+        await until(() => listing() && shown() === a0.pt.key && ER.viewer.isOpen(), 10000);
+        await shut();
+        check('another point, or closing the window, ends the list', !!ended && !listing(), (ended ? '' : 'next point kept it; ') + (listing() ? 'closing kept it' : ''));
+      } else {
+        check('a list goes on into another match and month', true, 'skipped: one month only');
+      }
+      // Find shots' Play all: the whole list as filtered, from the first shot listed
+      const pa = q('#sx-playall');
+      if (pa && !pa.hidden) {
+        pa.click();
+        const got = await until(() => listing() && listing().n === ER.shots.chosen().list.length && shown() === ER.shots.chosen().list[0].pt.key, 10000);
+        check('Find shots: Play all plays the list as filtered', !!got, listing() ? listing().n + ' of ' + ER.shots.chosen().list.length : 'no list');
+        await shut();
+      }
+      if (q('#replay-play-stop') && !q('#replay-play-stop').hidden) q('#replay-play').click();
+    }
+
+    // 5c. See these tries: a plan item's tries in Find shots are the ones its "now" counts, and the landing items land
+    //     as often there as on the plan
+    {
+      const plan = (ER.rows('plan') || []).filter((r) => ER.planShots(r));
+      const LAND = new Set(['steady', 'fast', 'fh']);
+      const wrong = [];
+      for (const r of plan) {
+        const b = q(`[data-see="${r.key}"]`);
+        if (!b) {
+          if (r.status !== 'none' || q('#plan-' + r.key)) wrong.push(r.key + ': no button');
+          continue;
+        }
+        b.click();
+        await wait(400);
+        const s = ER.shots.chosen(), n = s.list.length, ok = s.list.filter((x) => x.ok).length;
+        if (n !== r.nowTries) wrong.push(`${r.key}: ${n} of ${r.nowTries} tries`);
+        else if (LAND.has(r.key) && Math.abs(100 * ok / n - r.now) > 0.051) wrong.push(`${r.key}: ${(100 * ok / n).toFixed(1)} landed, plan ${r.now}`);
+        if (ER.area() !== 'shots') wrong.push(r.key + ': stayed in ' + ER.area());
+      }
+      check('See these tries: Find shots holds the tries the plan counts', plan.length >= 4 && !wrong.length, wrong.join('; ') || plan.length + ' items');
+      q('#sx-clear').click();
+      await wait(300);
+    }
+
+    // 5d. findings that open their evidence: the lost points on your miss (as many as the finding's rows of How you lose
+    //     points add up to) and the shots behind the sidespin finding (as many as it compared, landing as often)
+    {
+      const L = ER.level(), ins = ER.rows('insights') || [], fs = ER.rows('findings') || [];
+      const wrong = [];
+      const mr = fs.find((r) => r.key === 'misses'), mb = q('[data-find-go="misses"]');
+      const yours = ins.find((r) => r.key === L + '|lost|yourMisses');
+      if (mr) {
+        const a = ER.missPoints();
+        if (!mb) wrong.push('misses: no button');
+        else if (!a || !yours || a.length !== yours.n) wrong.push(`misses: ${a ? a.length : '-'} points, the bars ${yours ? yours.n : '-'}`);
+        else {
+          mb.click();
+          const got = await until(() => ER.replay.listing() && ER.replay.listing().n === a.filter((o) => o.p.hits > 0).length && ER.viewer.isOpen(), 10000);
+          if (!got) wrong.push('misses: the list did not start');
+          ER.viewer.close();
+          await until(() => !q('#viewer #match-replay'), 3000);
+          await wait(300);
+        }
+      }
+      const sr = fs.find((r) => r.key === 'sidespin'), sb = q('[data-find-go="sidespin"]');
+      if (sr && sr.n === sr.nAll && sr.n) {
+        if (!sb) wrong.push('sidespin: no button');
+        else {
+          sb.click();
+          await wait(400);
+          const l = ER.shots.chosen().list, ok = l.filter((x) => x.ok).length;
+          if (l.length !== sr.n || Math.abs(100 * ok / l.length - sr.bar1) > 0.051) wrong.push(`sidespin: ${l.length} shots, ${(100 * ok / l.length).toFixed(1)} landed; finding ${sr.n}, ${sr.bar1}`);
+          if (ER.area() !== 'shots') wrong.push('sidespin: stayed in ' + ER.area());
+          q('#sx-clear').click();
+          await wait(300);
+        }
+      } else if (sb) wrong.push('sidespin: a button for a finding that left shots out');
+      check('Findings open their evidence: points and shots as counted', !wrong.length && (!!mr || !!sr), wrong.join('; ') || [mr && 'misses', sr && 'sidespin'].filter(Boolean).join(', '));
+    }
+
     // 6. the 3D replay, and back
     q('#replay-view [data-view="3d"]').click();
     const three = await until(() => q('#chart-replay svg.er-r3d'), 5000);

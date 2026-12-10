@@ -215,6 +215,16 @@ The owner kept this board over four new directions; it was refined inside its lo
 - **Says what it is.** The online side has its own scope line, like the AI side. "Shot metrics ..., as 11hero.com
   counts them" and "Your level average" (online: "Your online average") in place of "11hero metrics" and "Level avg".
   The line under an area's name is a 21 px lede, smaller than the section headings it introduces.
+- **A list plays through** (2026-12-10). Play all on a list of points (Find shots, a pattern's points) and Replay on
+  each row of How you lose points and How you win points play the points one after another in the one replay, each from
+  the shot it was listed for. The next starts a moment after a point has played to its end by itself; after Pause it
+  waits until the point plays out, and with less motion asked for only Next in the list moves on. Another point, another
+  match, Stop the list or closing the window ends it. A row's points are the points its bar counts.
+- **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
+  points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
+  item's tries (its level, its recent sessions, the balls you reached, which is why the Result filter has Reached), a
+  finding's points are the ones its bars add up to. Where a filter cannot say it (serves by their own spin), there is no
+  button. What works for you already had See it on every line.
 - **No dead ends in Find shots.** Each option says how many shots it would leave with the other filters as they are,
   and one that would leave none is greyed out. If the shots still run out, the empty court goes and the message holds
   "Clear the filters". A filter change glides to its new numbers like a level change.

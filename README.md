@@ -11,7 +11,8 @@ you can open in any browser. In it:
 
 - win rates by session and AI level, and a report written after every session;
 - a point-by-point replay of every match drawn from the ball contacts, from above or in 3D, with a slow-motion replay
-  of the shot that decided the point and its spin;
+  of the shot that decided the point and its spin; any list of points, and each way of losing or winning a point,
+  plays through in it one point after another;
 - serve and return breakdowns, and the patterns that win you points;
 - a shot explorer that finds any of your shots by the ball that came at you, lists the kinds of ball you miss most and
   shows how your misses differ from the shots you land;
@@ -167,8 +168,12 @@ The bar across the top picks the area (on a phone it runs along the foot of the 
 numbers are about. An area can be narrowed to one of its parts, and **Jump to** lists the cards of the area on screen
 and takes you to one. A link from one card to another brings its area with it and leaves a **Back** button at the foot
 of the screen. A point opened from any list (Find shots, patterns, records) plays in the replay in a window over the
-page you are on: close it and you are at the list again, ready for the next one. The area and the part are kept in the
-address, so the browser's Back works too.
+page you are on: close it and you are at the list again, ready for the next one. **Play all** on a list, or
+**Replay** on a row of How you lose points and How you win points, plays its points one after another, each moving on
+when the last has played out (Next in the list and Stop the list are in the window). A finding opens what it counted
+where the page can show exactly that: the points lost on your own miss in the replay, the shots with heavy sidespin in
+the shot explorer. The area and the part are kept in
+the address, so the browser's Back works too.
 
 It is still one file that works offline, and the PDF prints every area, one after another. The cards below are a few
 of them.
@@ -212,8 +217,10 @@ What to practise next, ranked by how many points a match each item is worth, wit
 better recent matches, and the trend. An item already working is one line, its number against the target, with the
 rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you
 the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it
-uses there. Plan history, at the end, shows session by session when each item joined the plan, whether it left, and
-whether it came back.
+uses there. **See these tries** opens an item's tries in the shot explorer: the same balls its number counts, over the
+same recent sessions (all but Serve with heavy topspin, as the explorer does not pick serves by their own spin). Plan
+history, at the end, shows session by session when each item joined the plan, whether it left, and whether it came
+back.
 
 ### Ball machine training
 

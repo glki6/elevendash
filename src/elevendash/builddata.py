@@ -1784,6 +1784,8 @@ if scope_ms:
                   other_wide=bold(r1(c['other_wide']))),
                 [(W('Heavy sidespin: landed'), r1(c['landed']), 'you'), (W('Light or none, same speeds: landed'), r1(c['other_landed']), 'you')],
                 flat=not c['clear'])
+            # how many shots it compared, and how many there were: the page opens them in Find shots only when it is all of them
+            out[-1].update(n=c['n'], nAll=sum(1 for t in mine if t[3]))
         out.sort(key=lambda r: r['flat'])
         for i, r in enumerate(out):
             r['rank'] = i + 1
