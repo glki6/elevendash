@@ -14,7 +14,7 @@ Each rule is one of three kinds:
 No line is fitted to where one player's results change. The rules are the same for both players in a match, and the
 same against the AI and online: they read only what both kinds of log carry.
 
-The 11hero metrics are the exception. They keep 11hero's own rules (`CALIBRATION.md`), so that table still matches
+The shot metrics ("as 11hero.com counts them") are the exception. They keep 11hero's own rules (`CALIBRATION.md`), so that table still matches
 11hero.com, and nothing else uses those rules.
 
 ## Spin
