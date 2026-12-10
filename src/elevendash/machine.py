@@ -25,6 +25,10 @@ BASE_Y, BASE_Z, ARM = 1.207, 1.800, 0.119      # metres: the launch point of a p
 # every launch and writes it on every save in the ball machine's menu. Every value is a string ("True", "0.39"); the
 # layout is two-space indents with "key":value and no space, and no newline at the end. The dashboard's presets are
 # told apart from the player's own by their Description, which starts with MARK.
+# From the game's update of December 2026 the file also has drills: lists of presets by key ({shotKey, isActive}).
+# noDrillDrill is the plain ball machine as a drill, listing every preset with its switch; the game keeps that list in
+# step with shots.data on every save (same keys, same isActive). specialDrills are the game's lists of shots saved from
+# play (QuickShotSave), userDrills the player's own. Built-in drills are not in the file.
 FILE = 'BallLauncherSettings.json'
 QUEST_DIR = 'settings'
 MARK = 'From Eleven Dashboard'
@@ -40,13 +44,17 @@ FIELDS = ('x', 'y', 'z', 'h', 'v', 'speed', 'tb', 'lr', 'every')
 
 
 def dump(v, ind=0):
-    """JSON in the game's own layout: two-space indents, "key":value with no space, letters outside ASCII kept."""
+    """JSON in the game's own layout: two-space indents, "key":value with no space, letters outside ASCII kept; a list
+    as [ and its items each on their own lines, one step in, and ] on a line of its own."""
     pad = '  ' * (ind + 1)
     if isinstance(v, dict):
         if not v:
             return '{}'
         items = [pad + json.dumps(k, ensure_ascii=False) + ':' + dump(x, ind + 1) for k, x in v.items()]
         return '{\n' + ',\n'.join(items) + '\n' + '  ' * ind + '}'
+    if isinstance(v, list):         # the newer files' drills: each item on its own lines, the bracket on its own line
+        items = [pad + dump(x, ind + 1) for x in v]
+        return '[\n' + (',\n'.join(items) + '\n' if items else '') + '  ' * ind + ']'
     return json.dumps(v, ensure_ascii=False)
 
 
@@ -184,8 +192,30 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
             data[sid] = _preset(m, name, WHAT.get(r['key'], r.get('title', r['key'])), today, gi == 0)
             added.append({'name': name, 'number': '%d.%d' % (top + 1 + gi, i), 'group': top + 1 + gi, 'on': gi == 0,
                           'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
+    _drills_in_step(new, set(removed))
     return dump(new), {'added': added, 'removed': len(removed), 'kept': len(data) - len(added), 'top': top,
                        'items': [r['key'] for r, _ in items]}
+
+
+def _drills_in_step(v, removed):
+    """The drills of a newer file kept in step with shots.data, as the game keeps them: presets taken out leave every
+    drill's list, the plain machine's list (noDrillDrill) takes each preset's switch from shots.data, and presets new to
+    it join it at the end. A file without drills is left as it is."""
+    data = v['shots']['data']
+    plain = v.get('noDrillDrill')
+    lists = [plain] + [d for k in ('userDrills', 'specialDrills') if isinstance(v.get(k), list) for d in v[k]]
+    for d in lists:
+        if isinstance(d, dict) and isinstance(d.get('shots'), list):
+            d['shots'] = [s for s in d['shots'] if not (isinstance(s, dict) and s.get('shotKey') in removed)]
+    if not (isinstance(plain, dict) and isinstance(plain.get('shots'), list)):
+        return
+    listed = set()
+    for s in plain['shots']:
+        if isinstance(s, dict) and s.get('shotKey') in data:
+            if 'isActive' in data[s['shotKey']]:
+                s['isActive'] = data[s['shotKey']]['isActive']
+            listed.add(s['shotKey'])
+    plain['shots'] += [{'shotKey': k, 'isActive': p.get('isActive', 'False')} for k, p in data.items() if k not in listed]
 
 
 def preset(pos, vel, rr):
