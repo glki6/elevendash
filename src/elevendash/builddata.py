@@ -888,12 +888,13 @@ if scope_ms:
     # the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26, 0.94 gave
     # 1.14), so 'every' is the setting that gives that time between balls.
     # The machine draws each setting on its own, evenly within its spread (the logged launches of the dashboard's
-    # presets: quartiles at half the spread either way, no correlation between settings), while the AI's settings go
-    # together (where it aims follows where it stands). Drawn on their own, the full width of a rally ball's middle half
-    # puts a good share of the machine's balls off the table or into the net, where the balls it comes from had all
-    # landed (the flight model of the logs, measured on one player's presets and practice, 2026-12-10), and half of it
-    # keeps nearly all of them on. So a rally ball's spread is machine.RALLY_SPREAD of that half-width. Serves keep it
-    # whole: the flight model reads a serve's two bounces too poorly to say.
+    # presets: quartiles at half the spread either way, no correlation between settings). A rally preset comes from
+    # balls the player played, so balls that landed, and in those the settings go together: a ball at the edge of its
+    # speed or its elevation has the rest that keeps it on the table. Drawn on its own, the speed or the elevation alone
+    # at the edge of the full width sends the ball long or into the net (the flight model of the logs, measured on one
+    # player's presets and practice, 2026-12-10); at half of it nearly all land, at the cost of a little variety. So a
+    # rally ball's spread is machine.RALLY_SPREAD of that half-width. Serves keep it whole: the flight model reads a
+    # serve's two bounces too poorly to say.
     MACHINE_MIN, MACHINE_SHARE, MACHINE_SERVE_EVERY, MACHINE_ADDS = 20, 0.15, 2.0, 0.2
     MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
     MACHINE_BALL = {'easy': 'easy', 'steady': 'easy', 'fast': 'fast', 'bh': 'bh', 'fh': 'fh'}

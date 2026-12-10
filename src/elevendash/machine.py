@@ -223,9 +223,9 @@ RALLY_SPREAD = 0.5      # a rally ball preset's spread, as a share of the half-w
 
 def spread(q1, q3, item):
     """A preset setting's spread from the quartiles of the AI's balls for a plan item: half the width of their middle
-    half, and RALLY_SPREAD of that for a rally ball. The machine draws each setting on its own, while the AI's settings
-    go together, so the full width sends rally balls off the table (builddata, plan_machine). The serve items (bh,
-    fh) keep it whole."""
+    half, and RALLY_SPREAD of that for a rally ball. The machine draws each setting on its own, while in the balls a
+    preset comes from they go together, so at the full width a speed or an elevation at its edge sends a rally ball
+    long or into the net (builddata, plan_machine). The serve items (bh, fh) keep it whole."""
     return (q3 - q1) / 2 * (1.0 if item in ('bh', 'fh') else RALLY_SPREAD)
 
 
