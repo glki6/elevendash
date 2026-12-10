@@ -131,6 +131,21 @@
       const went = await until(() => window.scrollY > 600 && q('#find .er-findermenu').hidden, 3000);
       check('areas: the finder lists the area and jumps to a heading', all >= 8 && some < all && opened && !!went,
         all + ' headings, ' + some + ' in a part, ' + items.length + ' listed, at ' + Math.round(window.scrollY));
+      // Jump to names the list it opens, and a pick leaves the focus on the heading it went to, so the keyboard goes on from there
+      const fbtn = q('#find .er-finderbtn'), fmenu = q('#find .er-findermenu'), at = document.activeElement;
+      check('areas: Jump to names its list and leaves the focus on the heading it went to',
+        !!fmenu.id && fbtn.getAttribute('aria-controls') === fmenu.id && !!at && /^H[234]$/.test(at.tagName),
+        at ? at.tagName + ' ' + (at.textContent || '').trim().slice(0, 30) : 'nothing');
+      // focus on a control in the bar that stays at the top leaves the page where it is (a page-wide scroll padding
+      // once threw Chromium up by the bar's height and more)
+      window.scrollTo(0, 1500);
+      await wait(60);
+      const y0 = window.scrollY, barTab = q('#bar .er-tab') || q('#bar button');
+      if (barTab) barTab.focus();
+      await wait(150);
+      check('areas: focus in the top bar leaves the page where it is', !barTab || Math.abs(window.scrollY - y0) < 5,
+        Math.round(y0) + ' to ' + Math.round(window.scrollY));
+      if (barTab) barTab.blur();
       window.scrollTo(0, 0);
       // motion: the area that comes on screen has settled within a second, and the line sits under its tab
       ER.go({area: 'coaching', part: ''});
@@ -375,6 +390,13 @@
     check('the court draws', await until(() => q('#chart-replay svg')));
     check('a point is on the table', await until(shown), shown());
     if (months) check('only one month of replays is unpacked', unpacked() === 1, unpacked() + ' of ' + months);
+    {
+      // the keyboard can pick a shot, and the seek bar says which shot it is at
+      const said = await until(() => q('#replay-seek') && q('#replay-seek').getAttribute('aria-valuetext'), 3000);
+      const who = qa('.er-rwho');
+      check('replay: each shot is a button and the seek bar says which shot', who.length > 1 && who.every((b) => b.tagName === 'BUTTON') && /\d/.test(said || ''),
+        who.length + ' shots, ' + said);
+    }
 
     // 3b. the player's AI plan (ai_plan): its cues, drills and targets sit on the matching plan items, Train in game
     // picks them by default, and with the plan gone everything is as before. One is made here; the page's own (the

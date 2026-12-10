@@ -32,9 +32,10 @@
 .er h1{font-family:var(--er-display);font-weight:600;font-stretch:88%;font-size:clamp(32px,5.4cqi,48px);line-height:1;letter-spacing:-.005em;margin:0;text-wrap:balance}
 .er h2{font-family:var(--er-display);font-weight:600;font-stretch:92%;font-size:clamp(22px,3cqi,28px);line-height:1.1;margin:0;text-wrap:balance}
 .er h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);line-height:1.3;margin:0;text-wrap:balance}
-.er p{margin:0;max-width:68ch}
+.er p{margin:0;max-width:68ch;text-wrap-style:pretty}
 .er b{font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
-.er-muted{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+/* text-wrap-style, not text-wrap: the shorthand would also undo nowrap where a line must stay whole */
+.er-muted{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);text-wrap-style:pretty}
 
 /* masthead */
 .er-mast{display:grid;gap:12px}
@@ -87,6 +88,7 @@
 .er svg .domain{stroke:var(--cds-chart-axis)}
 .er svg text.er-strong{fill:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
 .er svg text.er-on{fill:#fff;font-weight:var(--cds-font-weight-medium)}
+.er-page:not(.er-light) .er svg text.er-on{fill:var(--color-bg)}
 .er svg text.er-num{font-variant-numeric:tabular-nums}
 
 /* findings: an open list, no cards */
@@ -121,7 +123,7 @@
 .er-notes{list-style:none;margin:6px 0 2px;padding:14px 0 0;display:grid;gap:11px;border-top:1px solid var(--er-line)}
 .er-notes li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;line-height:1.45;max-width:64ch}
 .er-mark{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;line-height:1;background:var(--er-track);color:var(--color-fg-muted)}
-.er-mark.good{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
+.er-mark.good{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:color-mix(in oklab,var(--color-ok) 70%,var(--color-fg))}
 .er-mark.bad{background:color-mix(in oklab,var(--color-bad) 15%,var(--color-panel));color:var(--color-bad)}
 .er-smatches{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--er-line)}
 /* your notes on matches: the box in the match explorer, a mark on a match chip, the list under a session's chips */
@@ -130,7 +132,7 @@
 .er-nstate{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .er-nstate .bad{color:var(--color-bad)}
 .er-mnote textarea{box-sizing:border-box;width:100%;min-height:4.8em;resize:vertical;font:inherit;font-size:var(--cds-font-size-body);line-height:1.5;padding:9px 11px;border:1px solid var(--er-line);border-radius:var(--cds-radius);background-color:var(--color-bg);color:var(--color-fg)}
-.er-mnote textarea::placeholder{color:var(--color-fg-muted);opacity:1}
+.er-mnote textarea::placeholder,.er input::placeholder,.er textarea::placeholder{color:var(--color-fg-muted);opacity:1}
 .er-mnote textarea:focus-visible{outline:2px solid var(--er-you);outline-offset:1px}
 .er-mnote textarea:disabled{opacity:.55;cursor:not-allowed}
 .er-mnote p{margin:0;font-size:var(--cds-font-size-caption)}
@@ -143,7 +145,7 @@
 .er-unotes span{white-space:pre-wrap;overflow-wrap:anywhere}
 .er-watch{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 10px;border:1px solid var(--er-line);border-radius:var(--cds-radius);background-color:var(--color-panel);color:var(--color-fg);font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);line-height:1.5;text-decoration:none;white-space:nowrap}
 .er-watch::before{content:"";border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent var(--er-you)}
-.er-watch:hover{border-color:var(--color-fg-muted)}
+@media (hover:hover){.er-watch:hover{border-color:var(--color-fg-muted)}}
 .er-watch:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 .er-svideo{display:flex;flex-wrap:wrap;gap:8px}
 .er-svideo:empty{display:none}
@@ -152,7 +154,7 @@
 .er-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--er-ai);flex:none}
 .er-chip.won{background-color:var(--er-you-tint);border-color:transparent}
 .er-chip.won::before{background:var(--er-you)}
-.er-chip:hover{border-color:var(--color-fg-muted)}
+@media (hover:hover){.er-chip:hover{border-color:var(--color-fg-muted)}}
 .er-chip[aria-pressed=true],.er-chip.on{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .er-chip:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 /* matches you pick: a match not picked is drawn hollow, a session's box is full, part full or empty */
@@ -162,7 +164,7 @@
 .er-plist{display:grid;gap:12px;align-content:start;max-height:25rem;overflow-y:auto;scrollbar-width:thin;padding:4px 6px 4px 2px;margin:0 -6px 0 -2px;border-top:1px solid var(--er-line);border-bottom:1px solid var(--er-line)}
 .er-pgroup{display:grid;gap:6px}
 .er-pses{font:inherit;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;width:100%;text-align:left;padding:4px 6px;border:0;border-radius:var(--cds-radius);background-color:transparent;color:var(--color-fg);cursor:pointer}
-.er-pses:hover{background-color:var(--er-track)}
+@media (hover:hover){.er-pses:hover{background-color:var(--er-track)}}
 .er-pses:focus-visible{outline:2px solid var(--er-you);outline-offset:1px}
 .er-pses::before{content:"";flex:none;width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--color-fg-muted);background-color:transparent}
 .er-pses[aria-pressed=true]::before{background-color:var(--er-you);box-shadow:inset 0 0 0 1.5px var(--er-you)}
@@ -199,7 +201,7 @@
 .er-prank{font-family:var(--er-display);font-weight:600;font-size:32px;line-height:1;color:var(--er-you);font-variant-numeric:tabular-nums;flex:none}
 .er-pitem h3{font-family:var(--er-display);font-weight:600;font-stretch:94%;font-size:calc(var(--cds-font-size-heading)*1.05);line-height:1.2}
 .er-ptag{justify-self:start;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums;padding:2px 11px;border-radius:999px;background:var(--er-you-tint)}
-.er-ptag.ok{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
+.er-ptag.ok{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:color-mix(in oklab,var(--color-ok) 70%,var(--color-fg))}
 .er-ptag.none{background:var(--er-track);color:var(--color-fg-muted)}
 .er-ptag.ai{background:var(--er-you-tint);color:var(--color-fg);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--er-you) 45%,transparent)}
 .er-paline{margin:10px 0 0;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
@@ -230,6 +232,7 @@
 .er-paistat{grid-column:1/-1;justify-self:start;font-size:var(--cds-font-size-caption);padding:1px 9px;border-radius:999px;background:var(--er-track);color:var(--color-fg-muted)}
 .er-paistat.good{background:color-mix(in oklab,var(--color-ok) 15%,var(--color-panel));color:var(--color-ok)}
 .er-paistat.bad{background:color-mix(in oklab,var(--color-bad) 15%,var(--color-panel));color:var(--color-bad)}
+.er-pdrill>*{max-width:72ch}
 .er-pdrill{display:grid;gap:3px;padding:10px 14px 11px;border-left:3px solid var(--er-you);border-radius:0 var(--cds-radius) var(--cds-radius) 0;background:var(--er-you-wash)}
 .er-pmetric{font-weight:var(--cds-font-weight-medium);line-height:1.35}
 .er-pnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
@@ -255,7 +258,7 @@
 .er-train::before,.er-bmtick::before{content:"";flex:none;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--color-fg-muted);background:transparent no-repeat center/11px 11px}
 .er-train[aria-pressed=true]{color:var(--color-fg);border-color:transparent;background-color:var(--er-you-tint)}
 .er-train[aria-pressed=true]::before,.er-bmtick[aria-pressed=true]::before{background-color:var(--er-you);box-shadow:inset 0 0 0 1.5px var(--er-you);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-.er-train:hover{border-color:var(--color-fg-muted)}
+@media (hover:hover){.er-train:hover{border-color:var(--color-fg-muted)}}
 .er-train:focus-visible,.er-bmtick:focus-visible,.er-bmgo:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 .er-bmcard{gap:18px;padding:22px 24px 24px;border-color:color-mix(in oklab,var(--er-you) 45%,var(--er-line))}
 .er-bmpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 40px;min-width:0}
@@ -264,16 +267,17 @@
 .er-bmrow{display:flex;align-items:center;gap:10px;min-width:0}
 .er-bmtick{flex:1 1 auto;min-width:0;font:inherit;text-align:left;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:center;padding:9px 10px;margin-left:-10px;border:0;border-radius:var(--cds-radius);background:transparent;color:var(--color-fg);cursor:pointer}
 .er-bmtick::before{grid-row:1/3;width:18px;height:18px;background-size:13px 13px}
-.er-bmtick:hover{background:var(--er-track)}
+@media (hover:hover){.er-bmtick:hover{background:var(--er-track)}}
 .er-bmname{font-weight:var(--cds-font-weight-medium);line-height:1.3}
 .er-bmwhat{grid-column:2;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
 .er-bmgo{flex:none;font:inherit;font-size:var(--cds-font-size-caption);background:none;border:0;padding:4px 2px;color:var(--color-fg-muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.er-bmgo:hover{color:var(--color-fg)}
+@media (hover:hover){.er-bmgo:hover{color:var(--color-fg)}}
 .er-bmfoot{display:grid;gap:12px;justify-items:start;padding-top:16px;border-top:1px solid var(--er-line)}
 .er-bmsum{margin:0}
 .er-bmsum b{font-weight:var(--cds-font-weight-medium)}
 .er-bmact:empty{display:none}
-.er-bmfoot>p.er-muted,.er-briefcard>p{margin:0;max-width:72ch}
+.er-bmfoot>p.er-muted{margin:0;max-width:72ch}
+.er-briefcard>p{margin:0;max-width:64ch}
 .er-briefcard{gap:14px;padding:22px 24px 24px}
 .er-keephead{display:grid;gap:4px;padding-top:6px}
 .er-multi.er-records{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -312,16 +316,16 @@
 .er-how>summary,.er-more>summary{display:inline-flex;align-items:center;gap:6px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-weight:400;list-style:none;border-radius:4px}
 .er-how>summary::-webkit-details-marker,.er-more>summary::-webkit-details-marker,.er-fold>summary::-webkit-details-marker{display:none}
 .er-how>summary::before{content:"?";display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid currentColor;font-size:10px;line-height:1;font-weight:600}
-.er-more>summary::after,.er-fold>summary::after{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.er-more>summary::after,.er-fold>summary::after{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 .er-more[open]>summary::after,.er-fold[open]>summary::after{transform:translateY(1px) rotate(225deg)}
-.er-how>summary:hover,.er-more>summary:hover{color:var(--color-fg)}
+@media (hover:hover){.er-how>summary:hover,.er-more>summary:hover{color:var(--color-fg)}}
 .er-how>p,.er-more>p{margin:7px 0 0;max-width:64ch}
 .er-more>p{font-size:var(--cds-font-size-caption);line-height:1.5;color:var(--color-fg-muted)}
 .er details.er-fold{display:block;padding:0;border-top:1px solid var(--er-line)}
 .er-fold>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:15px 20px;list-style:none;border-radius:var(--cds-radius)}
 .er-fold>summary .er-muted{flex:1 1 12rem;min-width:0;font-weight:400}
 .er-fold>summary::after{align-self:center;width:7px;height:7px;color:var(--color-fg-muted);margin-right:3px}
-.er-fold>summary:hover::after{color:var(--color-fg)}
+@media (hover:hover){.er-fold>summary:hover::after{color:var(--color-fg)}}
 .er-foldbody{display:grid;gap:10px;padding:0 20px 20px;min-width:0}
 .er-keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:0 36px;min-width:0}
 .er-keys>p{grid-column:1 / -1}
@@ -352,6 +356,10 @@
 .er-seg.s3,.er-sw.s3{background:color-mix(in oklab,var(--er-you) 30%,var(--color-panel))}
 .er-seg.s4,.er-sw.s4{background:var(--er-you)}
 .er-seg.s0,.er-seg.s4{color:#fff;font-weight:var(--cds-font-weight-medium)}
+/* white reads on the deep blue of the light look only; on the orange, and on the dark look's lighter blue, the page's
+   own dark ink does (4.5:1 or more on every fill) */
+.er-page:not(.er-light) .er-seg.s0,.er-page:not(.er-light) .er-seg.s4{color:var(--color-bg)}
+.er-page.er-light .er-seg.s0{color:var(--color-fg)}
 .er-fdiv{flex:none;width:2px;margin:-4px 1px;border-radius:1px;background:var(--color-fg)}
 .er-t.types tbody th{min-width:8.5rem}
 .er-t td.er-strongcell{font-weight:var(--cds-font-weight-medium);color:var(--color-fg)}
@@ -369,13 +377,14 @@
 .er-tog[aria-pressed=true]::before{background-color:var(--er-you);box-shadow:inset 0 0 0 1.5px var(--er-you)}
 .er-rcourt svg.er-r3d:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 .er-rbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.er-rbar input[type=range]{flex:1 1 120px;min-width:0;margin:0;accent-color:var(--er-you)}
+.er-rbar input[type=range]{flex:1 1 120px;min-width:0;min-height:24px;margin:0;accent-color:var(--er-you);touch-action:pan-y}
 .er-rplay{min-width:5.4em;text-align:center}
 .er-rout{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;line-height:1.5}
 .er-rshots tbody tr{cursor:pointer}
 .er-rshots tbody tr.on th,.er-rshots tbody tr.on td{background:var(--er-you-wash)}
 .er-rshots tbody th{white-space:nowrap}
-.er-rwho{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.er-rwho{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.er-rwho:focus-visible{outline:2px solid var(--er-you);outline-offset:3px;border-radius:3px}
 .er-sw.rx{background:none;border-radius:0;width:11px;height:11px;position:relative}
 .er-sw.rx::before,.er-sw.rx::after{content:"";position:absolute;left:5px;top:-1px;width:2px;height:13px;background:var(--er-ai);border-radius:1px;transform:rotate(45deg)}
 .er-sw.rx::after{transform:rotate(-45deg)}
@@ -397,7 +406,8 @@
 .er-sxbar.ok .er-sxtrack i{background:var(--er-you)}
 .er-sxbars.wide .er-sxbar{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 3.4em 3.8em}
 .er-sxpick{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;border-radius:2px}
-.er-sxpick:hover,.er-sxbar.on .er-sxpick{color:var(--color-fg)}
+@media (hover:hover){.er-sxpick:hover{color:var(--color-fg)}}
+.er-sxbar.on .er-sxpick{color:var(--color-fg)}
 .er-sxpick:disabled{cursor:default;text-decoration:none}
 .er-sxpick:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 .er-sxattack h5{margin:6px 0 0;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
@@ -429,7 +439,9 @@
 @media (max-width:560px){.er-wk>li{grid-template-columns:minmax(0,1fr) auto}.er-wk>li>button{grid-column:1 / -1;justify-self:start}}
 .er-jform{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}
 .er-jform>div{display:grid;gap:4px;min-width:0}
-.er-jform>.er-jtext{flex:1 1 240px}
+.er-jform>.er-jtext{flex:1 1 240px;min-width:0}
+/* the measure list fills its column, so its longest name cannot widen the card past a 320 px screen */
+.er-jform>.er-jtext>select.dash-select{width:100%}
 .er-jform input{box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:var(--cds-font-size-body);padding:5px 9px;border:1px solid var(--color-border-line);border-radius:8px;background-color:var(--color-panel);color:var(--color-fg)}
 .er-jform input:focus-visible{outline:2px solid var(--er-you);outline-offset:1px}
 .er-jform :disabled{opacity:.55;cursor:not-allowed}
@@ -454,8 +466,11 @@
 .er-goals>li>div:nth-child(2){display:grid;gap:3px;min-width:0}
 .er-goals>li>.er-sxnum{display:grid;justify-items:end;gap:1px;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;white-space:nowrap}
 .er-goals p{margin:0}
+@media (max-width:400px){.er-goals>li>.er-sxnum{white-space:normal}}
 .er-goals .er-strong{font-weight:var(--cds-font-weight-medium)}
 .er-jform input[type=number]{width:6.5em}
+/* one height for every field and the button, so the labels above them line up */
+.er-jform input,.er-jform select,.er-jform .er-btn{box-sizing:border-box;min-height:34px}
 @media (max-width:560px){.er-goals>li{grid-template-columns:20px minmax(0,1fr) auto}.er-goals>li>button{grid-column:2 / -1;justify-self:start}}
 .er-pair{display:flex;flex-wrap:wrap;gap:16px}
 .er-pair:empty{display:none}
@@ -463,12 +478,13 @@
 .er-pairside figcaption{display:grid;gap:2px;font-size:var(--cds-font-size-caption)}
 .er-pairside figcaption b{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
 .er-pairctl{display:grid;gap:10px;max-width:616px}
-.er-pairctl input[type=range]{flex:1 1 120px;min-width:0;margin:0;accent-color:var(--er-you)}
+.er-pairctl input[type=range]{flex:1 1 120px;min-width:0;min-height:24px;margin:0;accent-color:var(--er-you);touch-action:pan-y}
 .er-patctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
 #patterns-card{grid-template-columns:minmax(0,1fr)}
 .er-pat tbody tr.on th{color:inherit}
 .er-t.er-pat tbody tr{cursor:pointer}
-.er-pat tbody tr:hover th,.er-pat tbody tr:hover td,.er-pat tbody tr.on th,.er-pat tbody tr.on td{background:var(--er-you-wash)}
+@media (hover:hover){.er-pat tbody tr:hover th,.er-pat tbody tr:hover td{background:var(--er-you-wash)}}
+.er-pat tbody tr.on th,.er-pat tbody tr.on td{background:var(--er-you-wash)}
 .er-t.er-pat tbody th{min-width:15rem;padding-left:6px}
 .er-patbtn{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;width:100%}
 .er-patbtn:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
@@ -476,7 +492,10 @@
 .er-patseq>i{align-self:center;font-style:normal;color:var(--color-fg-muted)}
 .er-patstep{display:grid;gap:1px;padding:4px 9px;border-radius:var(--cds-radius);background:var(--er-track);text-align:left}
 .er-patstep.you{background:color-mix(in oklab,var(--er-you) 18%,var(--color-panel))}
-.er-patstep small{font-size:calc(var(--cds-font-size-caption)*.9);color:var(--color-fg-muted)}
+.er-patstep small{font-size:var(--cds-font-size-caption);color:color-mix(in oklab,var(--color-fg-muted) 75%,var(--color-fg))}
+/* the step itself in the same ink as its label, so it reads (4.5:1) and is not fainter than what names it */
+.er-pat .er-patstep>span{color:color-mix(in oklab,var(--color-fg-muted) 75%,var(--color-fg))}
+.er-pat tbody tr.on .er-patstep>span{color:inherit}
 .er-t.er-pat td.er-patbar{width:22%;min-width:90px}
 .er-patpoints{display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--er-line)}
 .er-sxstrokes{display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--er-line)}
@@ -499,7 +518,7 @@ html.pdf .er-sxlook .er-rbar{display:none}
 .er-sxvs td.few,.er-sxvs td.few b{color:var(--color-fg-muted);font-weight:400}
 .er-sxvs thead th.on{color:var(--er-you)}
 .er-sxlist tbody tr{cursor:pointer}
-.er-sxlist tbody tr:hover th,.er-sxlist tbody tr:hover td{background:var(--er-you-wash)}
+@media (hover:hover){.er-sxlist tbody tr:hover th,.er-sxlist tbody tr:hover td{background:var(--er-you-wash)}}
 .er-t.er-sxlist th,.er-t.er-sxlist td{text-align:left}
 .er-t.er-sxlist th:last-child,.er-t.er-sxlist td:last-child{text-align:right}
 .er-sxlist tbody th:first-child{white-space:nowrap}
@@ -554,12 +573,24 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-cap
 .er-controls label,.er-controls .er-ctl{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .er select.dash-select{max-width:100%}
 .er-tabs{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background-color:var(--er-track);border-radius:calc(var(--cds-radius) + 3px);min-height:32px}
-.er-tab{font:inherit;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;font-weight:var(--cds-font-weight-medium);border:0;background-color:transparent;color:var(--color-fg-muted);padding:5px 12px;border-radius:var(--cds-radius);cursor:pointer}
-.er-tab:hover{color:var(--color-fg)}
+.er-tab{font:inherit;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;font-weight:var(--cds-font-weight-medium);border:0;background-color:transparent;color:color-mix(in oklab,var(--color-fg-muted) 90%,var(--color-fg));padding:5px 12px;border-radius:var(--cds-radius);cursor:pointer}
+@media (hover:hover){.er-tab:hover{color:var(--color-fg)}}
 .er-tab[aria-pressed=true]{background-color:var(--color-panel);color:var(--color-fg);box-shadow:0 1px 2px rgb(0 0 0 / .14)}
 .er-btn{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--er-line);border-radius:var(--cds-radius);padding:5px 11px;cursor:pointer}
-.er-btn:hover{border-color:var(--color-fg-muted)}
+@media (hover:hover){.er-btn:hover{border-color:var(--color-fg-muted)}}
 .er-btn:focus-visible,.er-tab:focus-visible,.er select:focus-visible,.er summary:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
+/* a heading or card that a jump put the focus on shows the ring only to the keyboard */
+.er-page [tabindex="-1"]:focus{outline:none}
+.er-page [tabindex="-1"]:focus-visible{outline:2px solid var(--er-you);outline-offset:3px;border-radius:4px}
+/* focus handed back after a mouse or finger closed something: no ring until a key is pressed */
+.er-page .er-quiet:focus-visible{outline:none}
+/* a control answers the moment it is pressed: a fill while it is held (no movement, so it shows with reduced motion too) */
+.er-btn:active{background-color:color-mix(in oklab,var(--color-fg) 9%,var(--color-panel))}
+.er-tab:active:not([aria-pressed=true]){background-color:color-mix(in oklab,var(--color-fg) 8%,transparent);color:var(--color-fg)}
+.er-chip:active,.er-watch:active,.er-train:active,.er-pses:active,.er-bmtick:active{background-color:color-mix(in oklab,var(--color-fg) 10%,var(--color-panel))}
+.er-areatab:active,.er-bottab:active,.er-goto:active,.er-bmgo:active,.er summary:active{color:var(--color-fg)}
+.er-findermenu button:active{background:color-mix(in oklab,var(--color-fg) 8%,var(--color-panel))}
+.er-btn,.er-tab,.er-chip,.er-watch,.er-train,.er-pses,.er-bmgo,.er-areatab,.er-bottab,.er-goto,.er summary,.er-findermenu button,.er-backbtn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 
 /* match header */
 .er-match{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px 40px;align-items:center}
@@ -588,12 +619,40 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-cap
 
 .er details{border-top:1px solid var(--er-line);padding-top:var(--cds-pad-md)}
 .er summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
+/* the notes at the foot open with the same chevron as every other fold */
+.er #notes>summary{display:inline-flex;align-items:center;gap:9px;list-style:none}
+.er #notes>summary::-webkit-details-marker{display:none}
+.er #notes>summary::after{content:"";flex:none;width:7px;height:7px;border-right:1.5px solid var(--color-fg-muted);border-bottom:1.5px solid var(--color-fg-muted);transform:translateY(-2px) rotate(45deg)}
+.er #notes[open]>summary::after{transform:translateY(1px) rotate(225deg)}
 .er details ul{margin:var(--cds-gap-sm) 0 0;padding-left:1.2em;display:grid;gap:6px;max-width:72ch}
 .er [data-dash-source-state=refreshing]{opacity:.5}
 .er-fail{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);padding:var(--cds-pad-md) 0}
 
 .er-shell{container-type:inline-size;max-width:1180px;margin-inline:auto;--er-jump:104px;position:relative}
-.er [id]{scroll-margin-top:var(--er-jump)}
+/* a jump leaves its heading clear of the bar, with room for the focus ring */
+.er [id]{scroll-margin-top:calc(var(--er-jump) + 12px)}
+/* On a touch screen every control is at least 44 px tall, so a thumb finds it; a mouse keeps the compact sizes. */
+@media (pointer:coarse){
+  html .er-page :is(.er-tab,.er-btn,.er-chip,.er-watch,.er-train,.er-pses,.er-bmgo,.er-goto,.er-sxpick,.er-rwho,select,input:not([type=range])){min-height:44px}
+  .er details:not(.er-how):not(.er-more):not(.er-fold)>summary{padding-block:12px}
+  /* a table row whose name is the button: the button is the row's height, not added to the cell's own padding */
+  .er :is(th,td):has(> .er-rwho,> .er-sxpick){padding-block:0}
+  /* a shot list's whole row opens the replay, so the row is the target and its Replay button keeps its size */
+  html .er-page .er-sxlist .er-btn{min-height:0}
+  .er-tabs{gap:4px}
+  .er-chips{gap:8px}
+  .er-how>summary,.er-more>summary{padding-block:13px}
+  .er-fold>summary{min-height:44px;box-sizing:border-box}
+  .er #notes>summary{padding-block:13px}
+  .er input[type=range]{min-height:44px}
+  /* the plan history's titles: a taller tap area that takes no room */
+  .er-phhead a{display:inline-block;padding-block:12px;margin-block:-12px}
+}
+/* elsewhere the small reading toggles still get a 24 px target, out past their text */
+@media (pointer:fine){
+  .er-how>summary,.er-more>summary{position:relative}
+  .er-how>summary::after,.er-more>summary::before{content:"";position:absolute;inset:-4px -2px}
+}
 
 @container (max-width:900px){
   .er-multi{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -627,8 +686,11 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-cap
   .er-fhead span:first-child{display:none}
 }
 @media (prefers-reduced-motion:no-preference){
-  .er-tab,.er-btn{transition:color var(--cds-dur-slow,.2s) var(--cds-ease-out,ease-out),background-color var(--cds-dur-slow,.2s) var(--cds-ease-out,ease-out),border-color var(--cds-dur-slow,.2s) var(--cds-ease-out,ease-out)}
+  html:not(.pdf) .er-tab,html:not(.pdf) .er-btn{transition:color .15s var(--cds-ease-out,ease-out),background-color .15s var(--cds-ease-out,ease-out),border-color .15s var(--cds-ease-out,ease-out)}
 }
+/* a theme switch changes every colour at once, under the page's own fade: no control trails behind on its own clock */
+/* (only the controls that have colour transitions are named: a rule on every element made the switch itself slower) */
+.er-snap :is(.er-tab,.er-btn,.er-areatab,.er-bottab,.er-goto,.er-goto span,.er-backbtn,.er-watch,.er-chip){transition:none!important}
 
 /* The frame. A bar of six areas, one area on screen at a time; an area's parts are a filter on it. What is off stays
    laid out at its own width, out of the flow and out of sight, so every drawing keeps its size, and a printed page
@@ -642,7 +704,7 @@ html:not(.pdf) .er-page .er-off{position:absolute!important;inset:0 0 auto 0;hei
 .er-brand{display:inline-flex;align-items:center;gap:9px;flex:none;font:inherit;font-family:var(--er-display);font-weight:600;font-stretch:92%;font-size:var(--cds-font-size-heading);color:var(--color-fg);background:none;border:0;padding:12px 6px 12px 0;cursor:pointer;white-space:nowrap}
 .er-areas{display:flex;gap:2px;flex:1 1 auto;min-width:0}
 .er-areatab{font:inherit;font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:14px 12px 12px;cursor:pointer;white-space:nowrap}
-.er-areatab:hover,.er-bottab:hover{color:var(--color-fg)}
+@media (hover:hover){.er-areatab:hover,.er-bottab:hover{color:var(--color-fg)}}
 .er-areatab[aria-current=page]{color:var(--color-fg);border-bottom-color:var(--er-you)}
 .er-bar .er-prefs{margin-left:auto;flex:none}
 .er-bar .er-ibtn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:32px;padding:5px 8px}
@@ -660,11 +722,13 @@ html:not(.pdf) .er-page .er-off{position:absolute!important;inset:0 0 auto 0;hei
 .er-parts .er-tab{padding:6px 14px}
 .er-ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px}
 .er-ovhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+/* the overview cards' titles are the area's second level for screen readers, in the look of a card title */
+.er .er-ovhead h2{font-family:inherit;font-weight:var(--cds-font-weight-medium);font-stretch:normal;font-size:var(--cds-font-size-body);line-height:1.3}
 .er-goto{font:inherit;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);color:var(--er-you);background:none;border:0;padding:4px 0;cursor:pointer;white-space:nowrap}
-.er-goto:hover{text-decoration:underline}
+@media (hover:hover){.er-goto:hover{text-decoration:underline}}
 .er-chart.er-ovform{min-height:150px}
 .er-ovplan{display:grid;gap:10px;align-content:start}
-.er-ovplan h4{margin:0;font-family:var(--er-display);font-weight:600;font-stretch:94%;font-size:calc(var(--cds-font-size-heading)*1.05);line-height:1.2;text-wrap:balance}
+.er-ovplan h3{margin:0;font-family:var(--er-display);font-weight:600;font-stretch:94%;font-size:calc(var(--cds-font-size-heading)*1.05);line-height:1.2;text-wrap:balance}
 .er-keys.er-ovkeys{grid-template-columns:repeat(3,minmax(0,1fr))}
 .er-bot{display:none}
 @container (max-width:899.98px){
@@ -686,7 +750,7 @@ html:not(.pdf) .er-page .er-off{position:absolute!important;inset:0 0 auto 0;hei
 /* The way back after a jump: a button that floats at the foot of the screen (above the areas on a phone). */
 .er-backwrap{position:sticky;bottom:0;height:0;z-index:7}
 .er-backbtn{position:absolute;left:0;bottom:18px;font:inherit;font-weight:var(--cds-font-weight-medium);color:var(--color-fg);background:var(--color-panel);border:1px solid var(--er-you);border-radius:999px;padding:9px 18px;min-height:40px;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.35);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.er-backbtn:hover{background:var(--color-bg)}
+@media (hover:hover){.er-backbtn:hover{background:var(--color-bg)}}
 .er-backbtn:focus-visible{outline:2px solid var(--er-you);outline-offset:2px}
 /* The replay, opened from a list in another area: a window over the page. The card itself is moved into it, so it
    is the same replay with the same controls, on a larger table. */
@@ -697,7 +761,9 @@ dialog.er-viewer::backdrop{background:rgba(6,10,18,.66)}
 .er-viewhead .er-btn,.er-viewhead .er-goto{flex:none}
 .er-viewbody{padding:16px}
 .er-viewer .er-replay{grid-template-columns:minmax(0,clamp(240px,42cqi,440px)) minmax(0,1fr)}
-.er-viewer .er-rcourt{max-width:min(440px,100%,max(240px,calc((100dvh - 330px)/1.3)))}
+/* the court is drawn 1.86 times as tall as it is wide; about 240 px of the window sits above it and around Play, so
+   Play and the seek bar show without scrolling the window */
+.er-viewer .er-rcourt{max-width:min(440px,100%,max(240px,calc((100dvh - 240px)/1.86)))}
 html.pdf .er-backwrap,html.pdf dialog.er-viewer{display:none}
 @container (max-width:799.98px){
   .er-backwrap{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
@@ -719,7 +785,8 @@ html.pdf .er-backwrap,html.pdf dialog.er-viewer{display:none}
 .er-findermenu button[data-lv="1"]{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
 .er-findermenu button[data-lv="2"]{padding-left:22px}
 .er-findermenu button[data-lv="3"]{padding-left:36px;font-size:var(--cds-font-size-caption)}
-.er-findermenu button:hover,.er-findermenu button:focus-visible{background:var(--color-bg);color:var(--color-fg);outline:none}
+@media (hover:hover){.er-findermenu button:hover{background:var(--color-bg);color:var(--color-fg)}}
+.er-findermenu button:focus-visible{background:var(--color-bg);color:var(--color-fg);outline:2px solid var(--er-you);outline-offset:-2px}
 .er-findermenu button[aria-current]{color:var(--er-you)}
 .er-finderfloat{display:none}
 html.pdf .er-finder{display:none}
@@ -765,6 +832,9 @@ html.pdf .er-finder{display:none}
   dialog.er-viewer[open]::backdrop{animation:er-dim .22s ease-out}
   .er-goto span,.er-backbtn{transition:transform .18s ease-out,background-color .18s ease-out}
   .er-backbtn:active,.er-finderbtn:active{transform:scale(.97)}
+  .er-more>summary::after,.er-fold>summary::after,.er #notes>summary::after{transition:transform .15s ease-out}
+  html:not(.pdf) .er-btn.er-rplay,html:not(.pdf) .er-save .er-btn,.er-watch{transition:transform .12s ease-out,color .15s ease-out,background-color .15s ease-out,border-color .15s ease-out}
+  .er-btn.er-rplay:active,.er-save .er-btn:active,.er-watch:active{transform:scale(.97)}
 }
 </style>
 
@@ -784,7 +854,7 @@ html.pdf .er-finder{display:none}
     <div class="er-side" id="side" hidden><div class="er-tabs" role="group" aria-label="Matches shown"><button class="er-tab" type="button" data-side="ai" aria-pressed="true">AI matches</button><button class="er-tab" type="button" data-side="people" aria-pressed="false">Online matches</button></div></div>
     <div class="er-controls" data-v="ai"><span class="er-ctl" id="level-label">AI level</span><div class="er-tabs" id="level-select" role="group" aria-labelledby="level-label" data-draw="level-tabs"></div></div>
     <p class="er-muted er-scopesum" data-v="ai"><span data-draw="v" data-ds="summary" data-k="L{L}" data-f="matches" data-fmt="int">—</span> matches and <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="points" data-fmt="int">—</span> points at this level, <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="to" data-fmt="date">—</span></p>
-    <div class="er-finder" id="find"><button class="er-btn er-finderbtn" type="button" aria-expanded="false" aria-haspopup="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div>
+    <div class="er-finder" id="find"><button class="er-btn er-finderbtn" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div>
   </div>
 </header>
 
@@ -836,12 +906,12 @@ html.pdf .er-finder{display:none}
 <p class="er-muted" id="online-note"><span data-showif data-ds="summary" data-k="lastDay" data-f="moreThanLast" hidden>On the last day you played, <span data-draw="v" data-ds="summary" data-k="lastDay" data-f="from" data-fmt="date">—</span>, you won <span data-draw="v" data-ds="summary" data-k="lastDay" data-f="wins" data-fmt="int">—</span> of <span data-draw="v" data-ds="summary" data-k="lastDay" data-f="matches" data-fmt="int">—</span> matches in all.</span><span data-showif data-ds="summary" data-k="online" data-f="matches" hidden> Online matches are left out of these totals: <span data-draw="v" data-ds="summary" data-k="online" data-f="matches" data-fmt="int">—</span> in the logs, <span data-draw="v" data-ds="summary" data-k="online" data-f="wins" data-fmt="int">—</span> won. Switch to Online matches at the top of the page to see them.</span></p>
 <div class="er-ov">
   <div class="er-card" id="ov-form" data-v="ai">
-    <div class="er-ovhead"><h3>Recent form</h3><button class="er-goto" type="button" data-jump="form-rolling">Rolling results →</button></div>
+    <div class="er-ovhead"><h2>Recent form</h2><button class="er-goto" type="button" data-jump="form-rolling">Rolling results →</button></div>
     <p class="er-muted" data-draw="ov-form-note" data-source="form"></p>
     <div class="er-chart er-ovform" data-draw="ov-form" data-source="form"></div>
   </div>
   <div class="er-card" id="ov-plan">
-    <div class="er-ovhead"><h3>Top of your training plan</h3><button class="er-goto" type="button" data-jump="plan">Training plan →</button></div>
+    <div class="er-ovhead"><h2>Top of your training plan</h2><button class="er-goto" type="button" data-jump="plan">Training plan →</button></div>
     <div class="er-ovplan" data-draw="ov-plan" data-source="plan"></div>
   </div>
 </div>
@@ -1578,7 +1648,7 @@ html.pdf .er-finder{display:none}
   </ul>
 </details>
 
-<div class="er-backwrap" id="backwrap"><button class="er-backbtn" type="button" id="back-btn" hidden></button><div class="er-finder er-finderfloat" id="find-foot"><button class="er-btn er-finderbtn" type="button" aria-expanded="false" aria-haspopup="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div></div>
+<div class="er-backwrap" id="backwrap"><button class="er-backbtn" type="button" id="back-btn" hidden></button><div class="er-finder er-finderfloat" id="find-foot"><button class="er-btn er-finderbtn" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div></div>
 <dialog class="er-viewer" id="viewer" aria-labelledby="viewer-title">
   <div class="er-viewhead">
     <button class="er-btn" type="button" id="viewer-close">← Back to the list</button>
@@ -2532,6 +2602,11 @@ document.querySelectorAll('[data-step]').forEach((b) => {
     const main = ER.find('findings', 'main');
     const secs = main && Number(main.shotSecs) > 0.2 && Number(main.shotSecs) < 2 ? Number(main.shotSecs) : null;
     each('.er-page', (el) => {
+      // a change of look swaps every colour in one frame (er-snap stops the controls' own colour transitions)
+      if (el.classList.contains('er-light') !== light) {
+        el.classList.add('er-snap');
+        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('er-snap')));
+      }
       el.classList.toggle('er-light', light);
       el.classList.toggle('er-dark', !light);
       el.classList.toggle('er-zh', zh);
@@ -4336,7 +4411,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       el.replaceChildren(ER.el('p', 'er-muted', ER.tr('Every item is as good as your better matches. Keep playing: the targets move up with you.')));
       return;
     }
-    const h = ER.el('h4');
+    const h = ER.el('h3');            // under the card's h2
     h.appendChild(ER.span(ER.tx(r, 'title'), 'plan', 'title', r.key));
     // what to practise and how far to go: its number now and target, and its drill (the why is in Coaching)
     const line = ER.planLine(r, true);
@@ -5567,8 +5642,17 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (!g || !st.ev.length) return;
     const t = st.t, cur = g.three ? paint3(g) : paint2(g);
     st.rows.forEach((tr, i) => tr.classList.toggle('on', i === cur && t < st.end));
+    // the shots are one stop for Tab, at the shot on the table (or the first); up and down move between them
+    const tabAt = Math.max(0, Math.min(st.rows.length - 1, cur));
+    st.rows.forEach((tr, i) => {
+      const b = tr.querySelector('.er-rwho'), want = i === tabAt ? 0 : -1;
+      if (b && b.tabIndex !== want) b.tabIndex = want;
+    });
     const seek = $('replay-seek');
-    if (seek) seek.value = st.end ? Math.round(1000 * t / st.end) : 1000;
+    if (seek) {
+      seek.value = st.end ? Math.round(1000 * t / st.end) : 1000;
+      seek.setAttribute('aria-valuetext', t >= st.end ? ER.tr('End of the point, {0} shots', st.hits.length) : ER.tr('Shot {0} of {1}', Math.max(1, cur + 1), st.hits.length));
+    }
   };
   const paint2 = (g) => {
     const t = st.t, now = at(t), ev = st.ev;
@@ -6430,7 +6514,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     st.rows = hits.map((h, i) => {
       const tr = ER.el('tr');
       const th = ER.el('th');
-      const who = ER.el('span', 'er-rwho');
+      const who = ER.el('button', 'er-rwho');       // a button, so the keyboard can pick a shot too
+      who.type = 'button';
       who.append(ER.el('i', 'er-sw ball' + (h.you ? '' : ' ai')), `${h.n} · ${ER.tr(h.you ? 'You' : opp())}`);
       th.appendChild(who);
       const spin = Math.abs(h.top) < 1 ? ER.tr('none') : ER.tr(h.top > 0 ? '{0} top' : '{0} back', Math.abs(h.top));
@@ -6445,6 +6530,17 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       return tr;
     });
     tb.replaceChildren(...st.rows);
+    // up and down move to the shot before or after and show it
+    tb.onkeydown = (ev) => {
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      const btns = st.rows.map((tr) => tr.querySelector('.er-rwho'));
+      const at = btns.indexOf(document.activeElement);
+      const next = btns[at + (ev.key === 'ArrowDown' ? 1 : -1)];
+      if (at < 0 || !next) return;
+      ev.preventDefault();
+      next.focus();
+      next.click();
+    };
     tb.setAttribute('data-field', 'track');
     tb.setAttribute('data-where', ER.where(st.key));
     keep(tb.closest('.er-rside'));
@@ -8784,6 +8880,29 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   if (!page || !areas.length) return;
   const names = areas.map((a) => a.dataset.area);
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Focus follows a jump, so the keyboard carries on from where the page now is. A heading that cannot take focus
+  // holds it only while it has it; preventScroll, because the jump does its own scrolling. focusGen tells a focus
+  // that waits for a redraw that a newer jump has already placed it.
+  const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
+  let keyed = false, focusGen = 0, placing = false;
+  document.addEventListener('keydown', () => (keyed = true), true);
+  document.addEventListener('pointerdown', () => (keyed = false), true);
+  const focusTo = (el) => {
+    focusGen++;
+    if (!el || !el.isConnected) return;
+    if (!el.matches(FOCUSABLE)) {
+      el.setAttribute('tabindex', '-1');
+      el.addEventListener('blur', () => el.removeAttribute('tabindex'), {once: true});
+    }
+    placing = true;           // the page placed it, and scrolls to it itself
+    el.focus({preventScroll: true});
+    placing = false;
+  };
+  const headOf = (el) => {
+    if (el.matches('h1,h2,h3,h4,' + FOCUSABLE)) return el;
+    if (el.tagName === 'DETAILS') return el.querySelector(':scope>summary') || el;
+    return el.querySelector('h2,h3,h4') || (el.closest('.er-card,.er-section') || el).querySelector('h2,h3,h4') || el;
+  };
   const partsOf = (sec) => [...sec.querySelectorAll('[data-part]:not(button)')];
   const has = (el, p) => el.dataset.part.split(' ').includes(p);
   // the area and the part the address asks for; a part the area does not have is all of the area
@@ -8794,11 +8913,11 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const part = String(q.part || '');
     return {area, sec, part: part && partsOf(sec).some((el) => has(el, part)) ? part : ''};
   };
-  let shown = '', drawn = false;
+  let shown = '', drawn = false, still = false;
   const apply = () => {
     const {area, sec, part} = want();
     if (shown === area + '|' + part) return;
-    if (drawn && !calm()) {
+    if (drawn && !calm() && !still) {
       sec.classList.remove('er-enter');
       void sec.offsetWidth;
       sec.classList.add('er-enter');
@@ -8862,7 +8981,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     f.querySelector('.er-findermenu').hidden = true;
     f.querySelector('.er-finderbtn').setAttribute('aria-expanded', 'false');
   });
-  const openFind = (f) => {
+  const openFind = (f, keys) => {
     const menu = f.querySelector('.er-findermenu'), list = heads();
     const edge = (parseFloat(getComputedStyle(page).getPropertyValue('--er-jump')) || 0) + 40;
     let here = null;
@@ -8877,6 +8996,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         const card = h.closest('.er-card,.er-section,[id]');
         const to = h.tagName === 'H2' ? h.closest('.er-section') || h : card && card.getBoundingClientRect().top > h.getBoundingClientRect().top - 60 ? card : h;
         to.scrollIntoView({behavior: calm() ? 'auto' : 'smooth', block: 'start'});
+        focusTo(h);
       });
       return b;
     }));
@@ -8884,17 +9004,40 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     menu.hidden = false;
     f.querySelector('.er-finderbtn').setAttribute('aria-expanded', 'true');
     if (here) here.scrollIntoView({block: 'nearest'});
+    // opened from the keyboard: the list takes the focus, at the heading you are at
+    if (keys) (here || menu.querySelector('button') || f.querySelector('.er-finderbtn')).focus();
   };
-  finders.forEach((f) => f.querySelector('.er-finderbtn').addEventListener('click', () => {
-    const was = !f.querySelector('.er-findermenu').hidden;
-    shutFind();
-    if (!was) openFind(f);
-  }));
+  finders.forEach((f, i) => {
+    const btn = f.querySelector('.er-finderbtn'), menu = f.querySelector('.er-findermenu');
+    if (!menu.id) menu.id = 'er-findmenu' + i;
+    btn.setAttribute('aria-controls', menu.id);
+    btn.addEventListener('click', (ev) => {
+      const was = !menu.hidden;
+      shutFind();
+      if (!was) openFind(f, ev.detail === 0);
+    });
+    // up and down walk the list; Home and End go to its ends
+    menu.addEventListener('keydown', (ev) => {
+      const items = [...menu.querySelectorAll('button')];
+      const at = items.indexOf(document.activeElement);
+      const to = {ArrowDown: Math.min(items.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: items.length - 1}[ev.key];
+      if (to == null || !items.length) return;
+      ev.preventDefault();
+      items[to].focus();
+    });
+    // tabbing out of the open list closes it
+    f.addEventListener('focusout', (ev) => {
+      if (keyed && !menu.hidden && !f.contains(ev.relatedTarget)) shutFind();
+    });
+  });
   document.addEventListener('pointerdown', (ev) => {
     if (!finders.some((f) => f.contains(ev.target))) shutFind();
   });
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') shutFind();
+    if (ev.key !== 'Escape') return;
+    const f = finders.find((x) => x.contains(document.activeElement) && !x.querySelector('.er-findermenu').hidden);
+    shutFind();
+    if (f) f.querySelector('.er-finderbtn').focus();
   });
   // nothing to find in an area of one or two headings
   const sayFind = () => {
@@ -8912,6 +9055,39 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     nav.appendChild(i);
     nav.classList.add('er-inked');
     return {nav, i};
+  });
+  // A vertical swipe that starts on a slider scrolls the page. When the browser takes the swipe over for that
+  // (pointercancel), the slider goes back to where it was before the finger came down.
+  let slid = null;
+  page.addEventListener('pointerdown', (ev) => {
+    const r = ev.target instanceof Element && ev.target.matches('input[type=range]') ? ev.target : null;
+    slid = r ? {r, v: r.value} : null;
+  }, true);
+  page.addEventListener('pointercancel', (ev) => {
+    const s = slid;
+    slid = null;
+    if (!s || ev.target !== s.r) return;
+    setTimeout(() => {
+      if (s.r.value === s.v) return;
+      s.r.value = s.v;
+      s.r.dispatchEvent(new Event('input', {bubbles: true}));
+    }, 40);
+  }, true);
+  // The bar that stays at the top (wide screens) and the dock at the foot (phones) cover part of the window. A control
+  // the keyboard moves to is nudged out from under them. Only then: a click, a jump or a focus the page places itself
+  // never moves the page (the browser's own scroll padding did, in Chromium, on every focus inside the bar).
+  const barEl = document.getElementById('bar');
+  document.addEventListener('focusin', (ev) => {
+    const el = ev.target;
+    if (!keyed || placing || !(el instanceof Element) || !page.contains(el) || el.closest('dialog,#bar,#bot,#backwrap')) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== el) return;
+      const r = el.getBoundingClientRect();
+      const top = barEl && getComputedStyle(barEl).position === 'sticky' ? barEl.getBoundingClientRect().bottom : 0;
+      const foot = dock && getComputedStyle(dock).display !== 'none' ? Math.min(innerHeight, dock.getBoundingClientRect().top) : innerHeight;
+      if (r.top < top + 4) window.scrollBy(0, r.top - top - 12);
+      else if (r.bottom > foot - 4) window.scrollBy(0, r.bottom - foot + 12);
+    });
   });
   const ink = () => inks.forEach(({nav, i}) => {
     const t = nav.querySelector('[aria-current=page]');
@@ -8955,7 +9131,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   const leave = (area, part, y) => {
     const t = trail[trail.length - 1];
     if (t && t.area === area && t.part === part && Math.abs(t.y - y) < 200) return;
-    trail.push({area, part, y});
+    const a = document.activeElement;
+    trail.push({area, part, y, from: a && a !== document.body && page.contains(a) ? a : null});
     if (trail.length > 12) trail.shift();
     sayBack();
   };
@@ -8970,6 +9147,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       go({area: t.area, part: t.part});
       window.scrollTo({top: t.y, behavior: 'auto'});
       sayBack();
+      // the focus goes back to what made the jump, so the keyboard is where the reader left it
+      if (t.from && t.from.isConnected) focusTo(t.from);
     });
   }
   window.addEventListener('popstate', forget);
@@ -8992,6 +9171,13 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const r = el.getBoundingClientRect(), h = window.innerHeight || 800;
     if (sec && (moved || r.top > 1.5 * h || r.bottom < -0.5 * h)) leave(from.area, from.part, y);
     el.scrollIntoView({behavior: moved || calm() ? 'auto' : 'smooth', block: (o && o.block) || 'start'});
+    // an area or part that has just come on screen is still rising into place: scroll to where it settles
+    if (moved && sec) {
+      const kid = [...sec.children].find((k) => k.contains(el)), t = kid && getComputedStyle(kid).transform;
+      const dy = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0;
+      if (dy) window.scrollBy(0, -dy);
+    }
+    if (o && o.focus) focusTo(headOf(el));
   };
   // The replay, wherever you are (ER.viewer). A list of points in another area opens the replay in a window over the
   // page instead of taking you to Match review: the replay's card itself is moved into the window, so it is the one
@@ -9000,13 +9186,52 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   const viewer = document.getElementById('viewer'), rcard = document.getElementById('match-replay');
   if (viewer && rcard && viewer.showModal && !document.documentElement.classList.contains('pdf')) {
     const vbody = document.getElementById('viewer-body'), slot = document.createComment('the replay is in its window');
+    // what opened the window gets the focus back when it closes: the same control, or, when its list was drawn
+    // again meanwhile, the control in the same place in that list
+    let opener = null, openerBox = null, openerAt = -1;
+    // a Replay button can be drawn again before the window opens (its match is picked first), so where the focus last
+    // was on the page is kept as it happens: the control, its drawing and its place in that drawing
+    let last = null;
+    const spot = (el) => {
+      const box = el.closest('[data-draw]');
+      return {el, box, at: box ? [...box.querySelectorAll(FOCUSABLE)].indexOf(el) : -1};
+    };
+    page.addEventListener('focusin', (ev) => {
+      if (!viewer.contains(ev.target)) last = spot(ev.target);
+    });
+    // a press on a row that cannot take the focus itself (a shot in a list) stands for the row's own button
+    page.addEventListener('pointerdown', (ev) => {
+      const t = ev.target instanceof Element ? ev.target : null;
+      if (!t || viewer.contains(t)) return;
+      const el = t.closest(FOCUSABLE) || (t.closest('tr,li') || {querySelector: () => null}).querySelector('button');
+      last = el ? spot(el) : null;
+    }, true);
     const home = () => {
       if (!slot.isConnected) return;
       if (ER.replay && ER.replay.stop) ER.replay.stop();
       slot.replaceWith(rcard);
       shown = '';
+      still = true;           // the area was on screen all along: it does not rise in again
       apply();
+      still = false;
       dash.setParams({});       // drawn again, at the card's own width
+      const back = opener, box = openerBox, at = openerAt, gen = ++focusGen;
+      opener = openerBox = null;
+      if (back) requestAnimationFrame(() => requestAnimationFrame(() => {
+        const a = document.activeElement;
+        if (gen !== focusGen || (a && a !== document.body && !viewer.contains(a))) return;
+        const el = back.isConnected ? back : box && box.isConnected && at >= 0 ? box.querySelectorAll(FOCUSABLE)[at] : null;
+        if (!el) return;
+        placing = true;         // the page stays where it was, at the list
+        if (!keyed) {           // closed with the mouse or a finger: the focus goes back without a ring
+          el.classList.add('er-quiet');
+          const off = () => el.classList.remove('er-quiet');
+          el.addEventListener('blur', off, {once: true});
+          document.addEventListener('keydown', off, {once: true, capture: true});
+        }
+        el.focus({preventScroll: true, focusVisible: keyed});
+        placing = false;
+      }));
     };
     const shut = () => {
       if (viewer.open) viewer.close();
@@ -9019,16 +9244,29 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     document.getElementById('viewer-close').addEventListener('click', shut);
     document.getElementById('viewer-home').addEventListener('click', () => {
       shut();
-      ER.goto(document.getElementById('chart-replay') || rcard);
+      ER.goto(document.getElementById('chart-replay') || rcard, {focus: true});
     });
     window.addEventListener('popstate', shut);
     ER.viewer = {
       open: () => {
         if (!viewer.open) {
+          const a = document.activeElement;
+          const s = a && a !== document.body && page.contains(a) && !viewer.contains(a) ? spot(a) : last;
+          opener = s ? s.el : null;
+          openerBox = s ? s.box : null;
+          openerAt = s ? s.at : -1;
           rcard.replaceWith(slot);
           rcard.classList.remove('er-off');
           vbody.appendChild(rcard);
           viewer.showModal();
+          // opened with the mouse or a finger: the window's first control has the focus, without a ring
+          const f = document.activeElement;
+          if (!keyed && f && viewer.contains(f)) {
+            f.classList.add('er-quiet');
+            const off = () => f.classList.remove('er-quiet');
+            f.addEventListener('blur', off, {once: true});
+            document.addEventListener('keydown', off, {once: true, capture: true});
+          }
         }
         return true;
       },
@@ -9040,7 +9278,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const t = ev.target.closest && ev.target.closest('[data-go],button[data-part],[data-jump]');
     if (!t || !page.contains(t)) return;
     if (t.dataset.jump) {
-      ER.goto(document.getElementById(t.dataset.jump));
+      ER.goto(document.getElementById(t.dataset.jump), {focus: true});
     } else if (t.dataset.go) {
       shutFind();
       forget();

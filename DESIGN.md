@@ -188,6 +188,20 @@ Three concepts were drawn on the six areas and the rules above, and reviewed on 
 - **The PDF** shows every area in turn, each starting a page, with the bar's name and scope at the top and no
   buttons.
 
+### Refined in place (2026-12)
+
+The owner kept this board over four new directions; it was refined inside its look instead:
+- **Focus follows the reader.** A jump (Jump to, a "→" link) puts the focus on the heading it went to; Back gives it
+  to the control that jumped; the replay window hands it back to what opened it. A ring shows for the keyboard
+  only. Jump to takes arrows, Home, End and Escape; the replay's shots are one Tab stop with up and down.
+- **Nothing moves the page that the reader did not ask to move.** No page-wide `scroll-padding` (Chromium scrolls on
+  any focus inside the sticky bar with it); a control the keyboard brings under the bar or dock is nudged out.
+- **A press answers at once**: a fill while held, no movement, so it shows with reduced motion too. Hover only where
+  there is hover.
+- **Touch**: under `pointer: coarse` every control is 44 px tall, or sits in a row that is (a row that opens the
+  same thing is the target). A mouse keeps the compact sizes.
+- **Wrapping**: `text-wrap-style: pretty`, never the `text-wrap` shorthand, which would undo `nowrap`.
+
 ### Not done yet
 
 - The level picker inside Find shots is still its own filter, as before.
