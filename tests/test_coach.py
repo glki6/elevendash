@@ -101,6 +101,16 @@ class Facts(Base):
                       facts._plan_line(e))
         self.assertTrue(facts._plan_line(dict(e, judged_on_recent=True)).endswith('Status: working.'))
 
+    def test_data_built_before_the_plan_window_asks_for_a_rebuild(self):
+        """Data built by an earlier version has no plan window: the brief asks for a rebuild, not for more matches."""
+        old = tempfile.mkdtemp(dir=self.root)
+        with self.assertRaisesRegex(ValueError, 'built by an earlier version of the dashboard: rebuild it first'):
+            facts.pack(old, [], 'standard')
+        with open(os.path.join(old, 'plan_window.json'), 'w', encoding='utf-8') as f:
+            json.dump({'rows': []}, f)
+        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
+            facts.pack(old, [], 'standard')
+
     def test_an_items_measure_is_what_the_plan_counts(self):
         """The measure of each plan item is the share landed of every ball of its kind over the plan's recent window at
         its level: the plan row's now and tries exactly, from the shot records, and from the item's key alone."""
@@ -210,13 +220,26 @@ class Facts(Base):
         got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='P1')), made['pack'], made['facts'])
         self.assertFalse(got['ok'])
         self.assertIn('plan_item P1 is not in the evidence', '\n'.join(got['errors']))
+        # kept with two focus items: on the page each is a focus of its own (no item to put it on), and the next brief's
+        # earlier plans and the Markdown name no item
+        two = changed(rx, lambda x: x['focus'].append(dict(x['focus'][0], title='Serve returns')))
+        got = plans.check(fenced(two), made)
+        self.assertTrue(got['ok'], got['errors'])
+        rec = plans.keep(self.root, got['plan'], dict(made, brief=made['name']), got)
+        rows = [r for r in facts.shots(build) if r.get('vs') == 'AI']
+        self.assertEqual([(r['key'], r['title']) for r in plans.page_rows(rec, rows)],
+                         [(None, 'Keep the ball on the table'), (None, 'Serve returns')])
+        h = [x['text'] for x in plans.history([rec], rows)]
+        self.assertEqual(sum(t.startswith(rec['id'] + ' practice asked: ') for t in h), 2, h)
+        self.assertFalse(any('  ' in t for t in h), h)
+        self.assertNotIn('()', plans.markdown(rec))
 
     def test_the_rules_say_how_many_items_there_are(self):
         """The prompt names the ids the brief has: P1 to P<k>, P1 alone for one, and none for none."""
-        self.assertIn('(their ids, P1 to P3)', self.std['text'])
+        self.assertIn('(their ids, P1 to P3;', self.std['text'])
         self.assertNotIn('P6', self.std['text'])
-        self.assertIn('(their ids, P1)', plans.rules(1))
-        self.assertIn('(their ids, P1 to P6)', plans.rules(6))
+        self.assertIn('(their ids, P1;', plans.rules(1))
+        self.assertIn('(their ids, P1 to P6;', plans.rules(6))
         self.assertNotIn('their ids', plans.rules(0))
         self.assertIn('leave plan_item out', plans.rules(0))
         self.assertIn('a step toward it', plans.rules(2))
@@ -748,6 +771,42 @@ class Plans(Base):
         self.assertIn('worked on P1 ', plans.history([rec], self.rows())[0]['text'])
         self.assertIn('(P1)', plans.markdown(rec))
         self.assertEqual(plans.item_id('[P1-topspin]', 80), 'P1-topspin')
+
+    def test_every_focus_names_one_of_the_plan_items(self):
+        """With items on the plan, each focus names one of them in plan_item: one that names none, another fact or an
+        item the brief does not have cannot be put on the Training plan, and is sent back to be fixed."""
+        brief = self.brief_kept()
+        for v in (None, 'G1', f'M-{self.key}', 'P9'):
+            def edit(rx, v=v):
+                if v is None:
+                    del rx['focus'][0]['plan_item']
+                else:
+                    rx['focus'][0]['plan_item'] = v
+            got = plans.check(fenced(changed(self.plan(), edit)), brief)
+            self.assertFalse(got['ok'], v)
+            self.assertIn("plan_item must be one of the plan's items (P1, P2, P3)", '\n'.join(got['errors']), v)
+
+    def test_an_item_at_its_target_may_be_held_at_its_now(self):
+        """An item already at or above the dashboard's target (P3 in the demo, reached) may be chosen to keep it up: a
+        target at its now passes, one below does not, and the brief says so on its measure. An item still short of its
+        target (P1) needs a target above now."""
+        brief = self.brief_kept()
+        key3 = next(e['key'] for e in self.pack['plan'] if e['id'] == 'P3')
+        m3, m1 = self.pack['metrics'][key3], self.pack['metrics'][self.key]
+        self.assertGreaterEqual(m3['now_pct'], m3['dashboard_target_pct'])
+        self.assertLess(m1['now_pct'], m1['dashboard_target_pct'])
+        self.assertRegex(self.facts, rf"\[M-{key3}\] .*at or above the dashboard's target already")
+        self.assertNotRegex(self.facts, rf"\[M-{self.key}\] .*at or above the dashboard's target")
+
+        def at(item, v):
+            def edit(rx):
+                rx['focus'][0]['targets'][0]['target_pct'] = v
+            return plans.check(fenced(changed(self.plan(item=item), edit)), brief)
+        got = at('P3', m3['now_pct'])
+        self.assertTrue(got['ok'], got['errors'])
+        self.assertFalse(at('P3', round(m3['now_pct'] - 1, 1))['ok'])
+        self.assertFalse(at('P1', m1['now_pct'])['ok'])
+        self.assertTrue(at('P1', round(m1['now_pct'] + 1, 1))['ok'])
 
     def test_fix_message_limits_its_list(self):
         msg = plans.fix_message([f'problem {i}' for i in range(40)])

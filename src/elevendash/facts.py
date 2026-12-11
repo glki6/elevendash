@@ -437,6 +437,9 @@ def pack(build, history=None, length='standard'):
     d = LENGTHS[length]
     plan = sorted(_rows(build, 'plan'), key=lambda r: r['rank'])
     window = next(iter(_rows(build, 'plan_window')), None)
+    if window is None and not os.path.exists(os.path.join(build, 'plan_window.json')):
+        raise ValueError('the data was built by an earlier version of the dashboard: rebuild it first (import your logs '
+                         'again, or run elevendash build)')
     if window is None:
         raise ValueError('there is no training plan yet: it needs matches against the AI at one level')
     level = window['level']
@@ -485,11 +488,15 @@ def pack(build, history=None, length='standard'):
                               'rally_landed_pct': s.get('rallyLanded'), 'serve_point_pct': s.get('servePointRate'),
                               'return_point_pct': s.get('returnPointRate')})
     specs = {e['key']: item_metric(e['key'], f"{e['title']} (share landed)") for e in p['plan']}
+    items = {e['key']: e for e in p['plan']}
     for k, spec in list(specs.items()) + list(METRICS.items()):
         v, n = measure(rows, spec, first=first, level=level)
         if n:
             p['metrics'][k] = {'id': f'M-{k}', 'label': spec['label'], 'now_pct': v, 'tries': n,
                                'lower_is_better': spec.get('lower_is_better', False), 'window': f'{since} on, level {level}'}
+            if k in items:      # an item's measure at or above the plan's own target may be held there (checks)
+                t = items[k]['target_pct']
+                p['metrics'][k].update(dashboard_target_pct=t, at_target=t is not None and v >= t)
     p['history'] = history or []
     return p, rows
 
@@ -585,7 +592,8 @@ def text(p):
     items = {e['key']: e for e in p['plan']}
     for k, m in p['metrics'].items():
         line = f"[{m['id']}] {m['label']}: {m['now_pct']}% of {m['tries']}" + (' (lower is better)' if m['lower_is_better'] else '')
-        out.append(line + (f"; the measure of {items[k]['id']}" if k in items else ''))
+        out.append(line + (f"; the measure of {items[k]['id']}" if k in items else '')
+                   + ("; at or above the dashboard's target already: a target here holds it at its now" if m.get('at_target') else ''))
     out += ['', 'RECENT SESSIONS:']
     out += [f"[{s['id']}] {s['date']} level {s['level']}: matches {s['matches_won']}, points {s['point_pct']}%, returns landed "
             f"{s['returns_landed_pct']}%, rally shots landed {s['rally_landed_pct']}%" for s in p['sessions']]

@@ -83,11 +83,12 @@ WITH_ITEMS = {
     'preset': ', e.g. "P1-topspin"',
     'keys': ", or the key of a plan measure (P1 and the others), as its M- line gives it",
     'step': " (the MEASURES give the dashboard's own target for each, as well as balls that came just as fast: set a "
-            "step toward it)",
+            "step toward it; on a measure already at or above it, target_pct may equal now, to hold it there)",
     'pick': "The MEASURES are what the dashboard tracks: each is a kind of ball, named in its line, that the player misses "
             "or does not reach more often than other balls that came just as fast, with what closing its gap would be "
             "worth in points a match; the INVESTIGATIONS break each one down, and BALLS MISSED MORE THAN OTHER BALLS THAT "
-            "CAME AS FAST shows where misses pile up. Choose one or two measures (their ids, {ids}) where practice will "
+            "CAME AS FAST shows where misses pile up. Choose one or two measures (their ids, {ids}; each focus names "
+            "its own in plan_item) where practice will "
             "win the most points and the evidence shows a pattern you can coach. If one cause shows up under several "
             "measures, coach it under the one where it costs most and say so. A measure with status reached is already "
             "landed as well as other balls that came just as fast: choose it only to keep it up.",
@@ -510,8 +511,9 @@ def reading(t, ask, d, when='since the plan'):
 
 
 def follow_up(rec, rows):
-    """Every target of a kept plan, judged on the matches after it."""
-    return [dict(judge(t, rows, rec), focus=item_id(f.get('plan_item'))) for f in focus(rec.get('plan'))
+    """Every target of a kept plan, judged on the matches after it: focus is the item its focus names (P1), place the
+    focus's place in the plan (0 for the first)."""
+    return [dict(judge(t, rows, rec), focus=item_id(f.get('plan_item')), place=n) for n, f in enumerate(focus(rec.get('plan')))
             for t in _objs(f.get('targets'))]
 
 
@@ -616,11 +618,11 @@ def history(records, rows, last=LAST, prows=None):
             + ', '.join(f"{item_id(f.get('plan_item'))} {_s(f.get('title'), WHOLE)}".strip() for f in fs)
             + (f'. Cues: {cues}' if cues else '') + (f'. Drills: {drills}' if drills else '') + '.')
         state = {}
-        for f in fs:
+        for n, f in enumerate(fs):
             ask = asked(rec, f)
             d = done(ask, prows, _moment(rec.get('created')))
-            state[ask['item']] = practice_state(ask, d)
-            txt = f"{rec['id']} {ask['item']} practice asked: {asked_text(ask)} Ball machine practice of it in the logs since: "
+            state[n] = practice_state(ask, d)
+            txt = f"{' '.join(x for x in (rec['id'], ask['item']) if x)} practice asked: {asked_text(ask)} Ball machine practice of it in the logs since: "
             if not d['read']:
                 txt += 'not read yet.'
             elif d['balls']:
@@ -630,7 +632,7 @@ def history(records, rows, last=LAST, prows=None):
                 txt += 'none.'
             if d.get('other_balls'):
                 txt += f" Other ball machine balls since: {d['other_balls']}."
-            add(txt + f" Practice: {PRACTICE_SAYS[state[ask['item']]]}.")
+            add(txt + f" Practice: {PRACTICE_SAYS[state[n]]}.")
         for t in follow_up(rec, rows):
             if 'after_tries' not in t:
                 continue
@@ -639,7 +641,7 @@ def history(records, rows, last=LAST, prows=None):
             txt += f"{t['after_pct']}% of {t['after_tries']} tries at level {rec['level']}" if t['after_tries'] else 'no tries'
             txt += f": {t['status']}"
             if t.get('evidence') == 'enough':
-                txt += f"; practice behind it: {PRACTICE_SAYS.get(state.get(t.get('focus')), 'unknown')}"
+                txt += f"; practice behind it: {PRACTICE_SAYS.get(state.get(t.get('place')), 'unknown')}"
             add(txt + '.')
     return out
 
@@ -718,7 +720,8 @@ def markdown(rec):
            str(rx.get('summary', '')), '']
     for f in focus(rx):
         obs = f.get('observations') if isinstance(f.get('observations'), list) else []
-        out += [f"## {f.get('title', '')} ({item_id(f.get('plan_item'))})", '', '**What the data shows** (measured)', '']
+        pid = item_id(f.get('plan_item'))
+        out += [f"## {f.get('title', '')}" + (f' ({pid})' if pid else ''), '', '**What the data shows** (measured)', '']
         out += [f"- {o.get('text', '') if isinstance(o, dict) else o}" for o in obs]
         if _objs(f.get('likely_causes')):
             out += ['', '**Likely causes** (suspected: the game logs the ball, not your body)', '']

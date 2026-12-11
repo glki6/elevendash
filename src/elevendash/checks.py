@@ -466,14 +466,18 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         errors.append('focus must be a non-empty list')
         focus = []
     cited = set()
+    pids = [e['id'] for e in pack['plan']]      # the plan's items as the brief names them: P1, P2 ...
     for i, f in enumerate(focus, 1):
         where = f'focus {i}'
         if not isinstance(f, dict):
             errors.append(f'{where}: not an object')
             continue
         stats['focus'] += 1
-        if f.get('plan_item') and not _evidence_ok(f['plan_item'], ids, bl):
-            errors.append(f"{where}: plan_item {f['plan_item']} is not in the evidence")
+        pi = f.get('plan_item')
+        if pids and (pi.strip().strip('[]').strip() if isinstance(pi, str) else None) not in pids:
+            errors.append(f"{where}: plan_item must be one of the plan's items ({', '.join(pids)})" + (f', not {pi}' if pi else ''))
+        elif not pids and pi and not _evidence_ok(pi, ids, bl):
+            errors.append(f"{where}: plan_item {pi} is not in the evidence")
         for o in f.get('observations') or []:
             stats['observations'] += 1
             t = (o.get('text') or '') if isinstance(o, dict) else str(o)
@@ -551,9 +555,12 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
             if not isinstance(tgt, (int, float)):
                 errors.append(f"{where}: target {t.get('metric')} has no numeric target_pct")
             else:
-                better = tgt < m['now_pct'] if m['lower_is_better'] else tgt > m['now_pct']
+                # an item's measure at or above the dashboard's own target (already working, or at 100%) may be held
+                hold = m.get('at_target', False)
+                better = tgt < m['now_pct'] if m['lower_is_better'] else tgt >= m['now_pct'] if hold else tgt > m['now_pct']
                 if not better:
-                    errors.append(f"{where}: target {t.get('metric')} {tgt} is not better than now {m['now_pct']}")
+                    errors.append(f"{where}: target {t.get('metric')} {tgt} is not better than now {m['now_pct']}"
+                                  + (": it is at or above the dashboard's target already, so hold it at its now" if hold else ''))
                 if abs(tgt - m['now_pct']) > 15:
                     warnings.append(f"{where}: target {t.get('metric')} moves {abs(tgt - m['now_pct']):.1f} points: likely out of reach")
                 if not 0 <= tgt <= 100:

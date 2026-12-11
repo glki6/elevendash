@@ -68,7 +68,7 @@ Weakness = namedtuple('Weakness', 'key kind n failed rate yardstick extra z clea
 
 
 def key(k):
-    """A kind's stable slug: its non-empty parts joined by hyphens, e.g. 'A-CP-B' for rally shots against heavy backspin."""
+    """A kind's stable slug: its non-empty parts joined by hyphens, e.g. 'A-CP-b' for rally shots against light backspin."""
     return '-'.join(p for p in k if p)
 
 

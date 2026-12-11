@@ -4142,9 +4142,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     el.replaceChildren();
     el.hidden = !ai.length;
     if (!ai.length) return;
-    const gone = [];
+    const gone = [], free = [];
     ai.forEach((a) => {
-      if (!rows.some((x) => x.key === a.key)) gone.push(a.item_title || a.title || a.key);
+      if (a.key == null) free.push(a.title || a.item);
+      else if (!rows.some((x) => x.key === a.key)) gone.push(a.item_title || a.title || a.key);
     });
     const n = aiLead(rows).length, plan = aiPlanId();
     const parts = [];
@@ -4153,6 +4154,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         : "Your AI's plan {0} leads the Training plan: its {1} items first, with its cues, drills and targets. Train in game picks them.", plan, n));
     } else parts.push(ER.tr("Your AI's plan {0}:", plan));
     gone.forEach((t) => parts.push(ER.tr('{0} is no longer on the Training plan.', t)));
+    free.filter(Boolean).forEach((t) => parts.push(ER.tr("{0} is not one of the plan's items: its cues, drills and targets are below.", t)));
     el.append(parts.join(' '));
     const sum = ai.map((a) => a.summary).find((s) => s != null && String(s).trim() !== '');
     if (sum) el.appendChild(ER.more(ER.tr('Why these'), ER.el('p', null, String(sum))));
@@ -4595,6 +4597,21 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return [li, box, null];
   };
 
+  // A focus of the AI's plan that names no item of the Training plan (one made while the plan had no item): its title,
+  // what the data shows and its coaching, without the dashboard's numbers or ball machine settings
+  const freeItem = (ai, level) => {
+    const li = ER.el('li', 'er-pitem er-pai'), a = ER.el('div'), b = ER.el('div');
+    const head = ER.el('div', 'er-phead');
+    head.appendChild(ER.el('h3', null, ai.title || ai.item || ''));
+    a.append(head, ER.el('span', 'er-ptag ai', ER.tr("Your AI's focus · {0}", ai.plan)));
+    const seen = aiSeen(ai);
+    if (seen) b.appendChild(seen);
+    li.append(a, b);
+    const coach = aiCoach({title: ai.title}, ai, level);
+    if (coach) li.appendChild(coach);
+    return li;
+  };
+
   // The head of the keep-it-up group goes with its list when the plan holds no item at all
   const list = (keep) => (el) => {
     const rows = ranked(), w = ER.rows('plan_window');
@@ -4606,17 +4623,21 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     // the AI's items lead the plan while its plan is in use, in its order; they are never in Already working
     const lead = aiLead(rows), leadKeys = new Set(lead.map((r) => r.key));
     const mine = keep ? rows.filter((r) => isKeep(r) && !leadKeys.has(r.key)) : lead.concat(rows.filter((r) => !isKeep(r) && !leadKeys.has(r.key)));
+    const level = w.length ? w[0].level : null;
+    // the AI's focus items that name no plan item come after the ones that do
+    const free = keep ? [] : aiRows().filter((a) => a.key == null).map((a) => freeItem(a, level));
     if (!mine.length) {
       if (none && keep) return el.replaceChildren();
       el.replaceChildren(ER.el('li', 'er-muted', none ? noItems(w[0])
-        : ER.tr(keep ? 'Nothing here yet: every item above still has a gap to close.' : 'Lately you play every item about as well as balls that came just as fast. Keep it up.')));
+        : ER.tr(keep ? 'Nothing here yet: every item above still has a gap to close.' : 'Lately you play every item about as well as balls that came just as fast. Keep it up.')), ...free);
       return;
     }
-    const level = w.length ? w[0].level : null;
     const joinedOf = (r) => prog.find((g) => g.key === r.key);
     const view = mine.map(shown);
     const built = view.map((r, i) => item(r, keep, joinedOf(r), lead.length && !keep ? i + 1 : 0, rows, level));
-    el.replaceChildren(...built.map(([li]) => li));
+    const lis = built.map(([li]) => li);
+    lis.splice(keep ? lis.length : lead.length, 0, ...free);
+    el.replaceChildren(...lis);
     const tr = ER.rows('plan_trend');
     if (!tr) return;
     built.forEach(([, box, fold], i) => {

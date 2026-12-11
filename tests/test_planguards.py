@@ -60,7 +60,7 @@ class OnItemsThatAreKindsOfBall(Guards):
             self.assertIn(f"[P{r['rank']}] {r['title']}. Now {r['now']}% landed of {r['nowTries']} balls, ", made['facts'])
             m = made['pack']['metrics'][r['key']]
             self.assertEqual((m['now_pct'], m['tries']), (r['now'], r['nowTries']))
-        self.assertIn('(their ids, P1 to P6)', made['text'])
+        self.assertIn('(their ids, P1 to P6;', made['text'])
         self.assertNotIn('P7', made['text'])
         (w,) = self.rows('plan_window')
         self.assertEqual((made['pack']['player']['level'], made['pack']['player']['recent_window']['from']), (100, w['recentFrom']))
