@@ -255,7 +255,7 @@
 .er-pline b{color:var(--color-fg);font-variant-numeric:tabular-nums}
 .er-pfull{display:grid;gap:11px;margin-top:10px;min-width:0}
 .er-pfull>p{margin:0}
-/* Train this on a plan item, and Ball machine training: one set of picks, drawn as ticks */
+/* Train this on a plan item, and Ball machine manager: one set of picks, drawn as ticks */
 .er-train{margin-left:auto;align-self:center;flex:none;font:inherit;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 9px;border:1px solid var(--er-line);border-radius:999px;background-color:var(--color-panel);color:var(--color-fg-muted);cursor:pointer;white-space:nowrap}
 .er-train::before,.er-bmtick::before{content:"";flex:none;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--color-fg-muted);background:transparent no-repeat center/11px 11px}
 .er-train[aria-pressed=true]{color:var(--color-fg);border-color:transparent;background-color:var(--er-you-tint)}
@@ -1576,14 +1576,14 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="ballmachine">
   <div class="er-sechead">
-    <div><h2>Ball machine training</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine. Pick what to train here or with Train this on the plan, and Train in game puts it in the game.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the logs. Train in game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the presets it put there before, switches your own presets off (they stay in the game) and adds each picked item as a new numbered group holding one preset, named by the item's short label, with the first item's preset switched on. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back.</p></details></div>
+    <div><h2>Ball machine manager</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine, and see what it holds. Pick what to train here or with Train this on the plan, and Add to game puts each in the game as a drill of its own.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the logs. Add to game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the presets and drills it put there before, switches your own presets off (they and your own drills stay in the game) and adds each picked item as a new numbered group holding one preset, named by the item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own with the same name. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back. In the game lists what the file holds, as the app last read or wrote it: the plan's drills, your own drills, your presets and the shots you saved from play.</p></details></div>
   </div>
   <div class="er-card er-bmcard">
     <div class="er-bmpick" data-draw="machine-pick" data-source="plan plan_window plan_machine"></div>
     <div class="er-bmfoot">
       <p class="er-bmsum" id="bm-sum"></p>
       <div class="er-bmact" id="bm-act"></div>
-      <p class="er-muted" id="bm-noapp">Train in game is in the elevendash app on your computer. Without it, make the presets by hand from each item's Ball machine settings.</p>
+      <p class="er-muted" id="bm-noapp">Add to game is in the elevendash app on your computer. Without it, make the presets by hand from each item's Ball machine settings.</p>
     </div>
   </div>
 </section>
@@ -4060,7 +4060,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     bm.picks = new Set(saved ? saved.filter((k) => keys.includes(k)) : ai.length ? ai : items.filter((r) => !isKeep(r)).map((r) => r.key));
     return bm.picks;
   };
-  // The picked items in the plan's order, each with its one preset. The app's Train in game sends these keys.
+  // The picked items in the plan's order, each with its one preset. The app's Add to game sends these keys.
   ER.train = () => {
     const p = picks(), items = trainable().filter((r) => p.has(r.key));
     return {keys: items.map((r) => r.key), items, presets: items.length, any: items.length > 0, can: trainable().length > 0};
@@ -4100,7 +4100,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     b.type = 'button';
     b.dataset.train = r.key;
     b.setAttribute('aria-pressed', String(picks().has(r.key)));
-    b.title = ER.tr('Picks it for Ball machine training, below the plan');
+    b.title = ER.tr('Picks it for Ball machine manager, below the plan');
     b.addEventListener('click', () => setPick(r.key, !picks().has(r.key)));
     return b;
   };
@@ -4137,7 +4137,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return t == null ? r : Object.assign({}, r, {target: t, aiTarget: true, dashTarget: r.target});
   };
 
-  // One line under the lead: the AI's plan is on the items below and picked for Train in game.
+  // One line under the lead: the AI's plan is on the items below and picked for Add to game.
   dash.draw('plan-ai', (el) => {
     const ai = aiRows(), rows = ranked() || [];
     el.replaceChildren();
@@ -4151,8 +4151,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const n = aiLead(rows).length, plan = aiPlanId();
     const parts = [];
     if (n) {
-      parts.push(ER.tr(n === 1 ? "Your AI's plan {0} leads the Training plan: its item first, with its cues, drills and targets. Train in game picks it."
-        : "Your AI's plan {0} leads the Training plan: its {1} items first, with its cues, drills and targets. Train in game picks them.", plan, n));
+      parts.push(ER.tr(n === 1 ? "Your AI's plan {0} leads the Training plan: its item first, with its cues, drills and targets. Add to game picks it."
+        : "Your AI's plan {0} leads the Training plan: its {1} items first, with its cues, drills and targets. Add to game picks them.", plan, n));
     } else parts.push(ER.tr("Your AI's plan {0}:", plan));
     gone.forEach((t) => parts.push(ER.tr('{0} is no longer on the Training plan.', t)));
     free.filter(Boolean).forEach((t) => parts.push(ER.tr("{0} is not one of the plan's items: its cues, drills and targets are below.", t)));
@@ -4344,12 +4344,12 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     table.append(thead, body);
     wrap.appendChild(table);
     box.append(ER.el('p', 'er-muted', ER.tr("The AI's balls for this item in your recent sessions ({0} of them), as settings for the ball machine in Eleven (its advanced settings). Make one preset from this column, each ± in its Spread tab. Leave the settings not listed at 0.", ER.F.int(m.itemBalls))), wrap,
-      ER.el('p', 'er-muted', ER.tr('Or tick Train this: in the app, Train in game under Ball machine training puts this preset in the game for you.')));
+      ER.el('p', 'er-muted', ER.tr('Or tick Train this: in the app, Add to game under Ball machine manager puts this preset in the game for you, as a drill of its own.')));
     return ER.more(ER.tr('Ball machine settings'), box);
   };
 
-  // Ball machine training: every item with a ball machine preset to pick, those still to work on first. A tick here
-  // and Train this on the item are the same pick. The summary under it and the app's Train in game follow the picks.
+  // Ball machine manager: every item with a ball machine preset to pick, those still to work on first. A tick here
+  // and Train this on the item are the same pick. The summary under it and the app's Add to game follow the picks.
   dash.draw('machine-pick', (el) => {
     // the ball machine plays the AI's balls: the section is left out of the online side
     const sec = document.getElementById('ballmachine');

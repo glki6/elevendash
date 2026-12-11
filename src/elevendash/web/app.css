@@ -105,8 +105,14 @@ html[lang="zh-Hant"] .ed-share span[data-l=zh]{display:inline}
 .ed-share.ed-bm{margin-top:0;padding-top:0;border-top:0;gap:8px}
 .ed-machine-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .ed-bm-go{font-size:15px;min-height:42px;padding:8px 22px;border-radius:10px}
-.ed-bm-now{display:grid;gap:4px;font-size:13px;color:var(--color-fg-muted);min-width:0}
+.ed-bm-now{display:grid;gap:8px;font-size:13px;color:var(--color-fg-muted);min-width:0;width:100%;margin-top:10px;padding-top:12px;border-top:1px solid var(--color-border-line)}
 .ed-bm-now p{margin:0}
+.ed-bm-now h3{margin:0;font-size:15px;color:var(--color-fg)}
+.ed-bm-now h4{margin:0 0 3px;font-size:13px;font-weight:600;color:var(--color-fg)}
+.ed-bm-list{display:grid;gap:10px;min-width:0}
+.ed-bm-part details summary{cursor:pointer;color:var(--color-fg)}
+.ed-bm-part details p{margin:3px 0 0;overflow-wrap:anywhere}
+.ed-bm-part details .ed-bm-nums{margin-top:4px}
 .ed-bm-nums{margin:0;padding:0;list-style:none;display:grid;gap:3px}
 .ed-bm-nums li{color:var(--color-fg);overflow-wrap:anywhere}
 .ed-bm-nums b{font-variant-numeric:tabular-nums;display:inline-block;min-width:7ch}

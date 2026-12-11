@@ -216,7 +216,7 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     """The training plan's ball machine presets: list them; --put puts them on the Quest; --undo puts the newest copy
     kept back; --out writes the Quest's file with them added to a file here (reads only). items: the plan item keys to
     put (--item); none given is the items of your AI's plan in use (build/ai_plan.json), else every item still to work
-    on, as Train in game picks them on the page."""
+    on, as Add to game picks them on the page."""
     from . import app, machine, plans
     need_data(ws)
     a = app.App(ws, open_browser=False)
@@ -264,7 +264,8 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     nums = [p['number'] for p in info['added']]
     span = f'numbers {nums[0]} to {nums[-1]}' if len(nums) > 1 else f'number {nums[0]}'
     own = f', after your own presets (up to {info["top"]})' if info['top'] else ''
-    say(f"In the game's ball machine as {span}{own}:")
+    each = ', each also a drill of its own with the same name' if any(p['drill'] for p in info['added']) else ''
+    say(f"In the game's ball machine as {span}{own}{each}:")
     for p in info['added']:
         say(f'  {p["name"]}{"  (on)" if p["on"] else ""}')
     n = lambda k, one, many: f'{k} {one if k == 1 else many}'
@@ -747,7 +748,7 @@ def main(argv=None):
                     shown = None
                     print(f'It could not be added to the dashboard now ({type(e).__name__}); the next build tries again.')
                 if shown:
-                    print('The Training plan shows it, and Train in game picks its items, once the dashboard is drawn '
+                    print('The Training plan shows it, and Add to game picks its items, once the dashboard is drawn '
                           'again (elevendash site).')
             if not got['ok']:
                 print('\nPaste this back to your AI:\n')

@@ -1343,7 +1343,7 @@ if scope_ms:
                  'that came just as fast: about {extra} more misses a match.', rate=pf(w.rate), usual=pf(w.yardstick), extra=f'{w.extra:.1f}'))
         drill = drill_of[drills.family(s.kind).id]
         if s.key in plan_machine and not PEOPLE:
-            drill = drill + ' ' + W('Train in game puts this ball on the ball machine.')
+            drill = drill + ' ' + W('Add to game puts this ball on the ball machine.')
         put(row, 'title', kind_label(s.kind))
         put(row, 'metric', W('Balls of this kind you land: a try is a ball you hit or one that got past you'))
         put(row, 'why', why)

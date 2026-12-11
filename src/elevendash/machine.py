@@ -29,7 +29,8 @@ BASE_Y, BASE_Z, ARM = 1.207, 1.800, 0.119      # metres: the launch point of a p
 # From the game's update of December 2026 the file also has drills: lists of presets by key ({shotKey, isActive}).
 # noDrillDrill is the plain ball machine as a drill, listing every preset with its switch; the game keeps that list in
 # step with shots.data on every save (same keys, same isActive). specialDrills are the game's lists of shots saved from
-# play (QuickShotSave), userDrills the player's own. Built-in drills are not in the file.
+# play (QuickShotSave), userDrills the player's own. Built-in drills are not in the file. The game's list of presets
+# (noDrillDrill) need not be in the order of shots.data, and each drill has its own switch for each preset it lists.
 FILE = 'BallLauncherSettings.json'
 QUEST_DIR = 'settings'
 MARK = 'From Eleven Dashboard'
@@ -37,7 +38,7 @@ MAX_FILE = 4 << 20              # the largest ball machine file read (a preset i
 PRESET_KEYS = ('Description', 'isActive', 'position', 'direction', 'spin', 'speedAndRate', 'DataName', 'CanUpdate')
 # A preset's Description says which training plan item it is for, in this fixed form (the item's key, a kind of ball, in
 # square brackets), and practice.py reads it back. A preset from before the plan's items were kinds of ball has
-# "training plan:" and no key: it is still the dashboard's (ours: Train in game replaces it) but for no item, so the
+# "training plan:" and no key: it is still the dashboard's (ours: Add to game replaces it) but for no item, so the
 # balls it launches count as other ball machine balls.
 ITEM = re.compile(re.escape(MARK) + r', training plan \[([A-Za-z0-9-]+)\]')
 FIELDS = ('x', 'y', 'z', 'h', 'v', 'speed', 'tb', 'lr', 'every')
@@ -117,6 +118,36 @@ def _preset(r, title, name, made, on):
     return p
 
 
+# A drill as the game writes a new one of the player's own (its id is 'usr_' and eight hex digits). The dashboard's drills
+# hold one of its presets each and are told apart by that alone (the game rewrites names and ids on its own saves): a
+# drill that lists exactly one preset, the dashboard's. A drill of the player's own with more keeps its other presets.
+DRILL = {'order': '0', 'ballsPerShot': '1', 'stopMode': '0', 'stopValue': '0', 'speed': '1'}
+
+
+def _drill(sid, name, ids, rng):
+    while True:
+        did = 'usr_' + ''.join(rng.choice('0123456789abcdef') for _ in range(8))
+        if did not in ids:
+            break
+    ids.add(did)
+    return dict({'id': did, 'name': name}, **DRILL, shots=[{'shotKey': sid, 'isActive': 'True'}])
+
+
+def _drills(v):
+    """The drills of the player's own in a newer file, each with its list of presets; [] in an older one."""
+    return [d for d in v.get('userDrills') or [] if isinstance(d, dict) and isinstance(d.get('shots'), list)]
+
+
+def _keys(d):
+    return [s['shotKey'] for s in d['shots'] if isinstance(s, dict) and isinstance(s.get('shotKey'), str)]
+
+
+def _dashboards(d, data):
+    """A drill the dashboard made: it lists one preset, the dashboard's."""
+    keys = _keys(d) if isinstance(d, dict) and isinstance(d.get('shots'), list) else []
+    return len(keys) == 1 and keys[0] in data and ours(data[keys[0]])
+
+
 def needs(r):
     """Still to work on, as the page splits the plan: not yet at its target."""
     return r.get('status') != 'reached'
@@ -156,9 +187,10 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
     MARK) are taken out; the player's own are kept as they are, only switched off, so the machine sends the plan's ball
     alone. Each picked item gets a numbered group after the player's highest number (49.1, 50.1 ...), named by the
     item's short label (the plan row's 'short'); the first item's preset is switched on, the others are there to switch
-    on in the game. Each Description names its item (item_in).
-    Returns (text, info): the file in the game's layout, and {added: [{name, number ('49.1'), group (49), on, item,
-    title, title_zh}], removed, kept, top (the player's own highest number, 0 for none), items}."""
+    on in the game. Each Description names its item (item_in). In a file with drills each item is also a drill of its
+    own, of the same name, holding its preset switched on, and the dashboard's drills from before go with their presets.
+    Returns (text, info): the file in the game's layout, and {added: [{name, number ('49.1'), group (49), on, drill,
+    item, title, title_zh}], removed, kept, top (the player's own highest number, 0 for none), items}."""
     cur = read(current)
     items = plan_items(plan_rows, machine_rows, picks)
     if not items:
@@ -169,6 +201,11 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
     new = json.loads(json.dumps(cur))
     data = new['shots']['data']
     removed = [k for k, p in data.items() if ours(p)]
+    drills = isinstance(new.get('userDrills'), list)
+    was = {}            # the dashboard's drills from before, by id: the item each was for (the game may have one picked)
+    if drills:
+        was = {d.get('id'): item_in(data[_keys(d)[0]].get('Description')) for d in new['userDrills'] if _dashboards(d, data)}
+        new['userDrills'] = [d for d in new['userDrills'] if not _dashboards(d, data)]
     for k in removed:
         del data[k]
     for p in data.values():
@@ -177,16 +214,22 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
     nums = [int(str(p.get('DataName', '')).split('.')[0]) for p in data.values() if str(p.get('DataName', '')).split('.')[0].isdigit()]
     top = max(nums, default=0)
     added = []
+    ids = {d.get('id') for d in _drills(new)}
     for gi, (r, m) in enumerate(items):
         while True:
             sid = ''.join(rng.choice(string.ascii_uppercase) for _ in range(6))
-            if sid not in data:
+            if sid not in data and sid not in removed:
                 break
         name = '%d.1 %s' % (top + 1 + gi, r.get('short') or r['key'])
         data[sid] = _preset(m, r.get('title', r['key']), name, today, gi == 0)
-        added.append({'name': name, 'number': '%d.1' % (top + 1 + gi), 'group': top + 1 + gi, 'on': gi == 0,
+        if drills:
+            new['userDrills'].append(_drill(sid, name, ids, rng))
+        added.append({'name': name, 'number': '%d.1' % (top + 1 + gi), 'group': top + 1 + gi, 'on': gi == 0, 'drill': drills,
                       'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
     _drills_in_step(new, set(removed))
+    if drills and new.get('selectedDrillId') in was:     # picked in the game and replaced: the new drill of its item
+        made = {a['item']: d['id'] for a, d in zip(added, new['userDrills'][-len(added):])}
+        new['selectedDrillId'] = made.get(was[new['selectedDrillId']], new['userDrills'][-len(added)]['id'])
     return dump(new), {'added': added, 'removed': len(removed), 'kept': len(data) - len(added), 'top': top,
                        'items': [r['key'] for r, _ in items]}
 
@@ -210,6 +253,52 @@ def _drills_in_step(v, removed):
                 s['isActive'] = data[s['shotKey']]['isActive']
             listed.add(s['shotKey'])
     plain['shots'] += [{'shotKey': k, 'isActive': p.get('isActive', 'False')} for k, p in data.items() if k not in listed]
+
+
+NUMBER = re.compile(r'(\d+)\.\d+(?:\s|$)')       # a preset's number in its name: the group (12 in '12.3 Long push')
+
+
+def inventory(v):
+    """What a ball machine file (read) holds, as the dashboard lists it:
+    {presets: how many the game's list has, drillsKnown: the file has drills (the game's update of December 2026),
+     plan: the dashboard's presets [{name, item, on, drill (it is a drill of its own too)}],
+     drills: the player's own drills [{name, presets: [{name, on}]}] (each preset with that drill's switch),
+     groups: the player's own presets as the game lists them, a run of one number together [{number ('12', '' for a
+     preset with none), names, on (how many switched on)}],
+     saved: how many presets the game's lists of shots saved from play hold}.
+    The game's list is noDrillDrill's order with its switches, and shots.data's in a file without it. Drill names are
+    the file's own: the game keeps some as its own words (bm_...)."""
+    data = v['shots']['data']
+    plain = v.get('noDrillDrill')
+    listed = [s for s in plain['shots'] if isinstance(s, dict) and s.get('shotKey') in data] \
+        if isinstance(plain, dict) and isinstance(plain.get('shots'), list) else []
+    seen = {s['shotKey'] for s in listed}
+    order = [(s['shotKey'], s.get('isActive')) for s in listed] + [(k, p.get('isActive')) for k, p in data.items() if k not in seen]
+    drills = _drills(v)
+    theirs = [d for d in drills if not _dashboards(d, data)]
+    in_drill = {k for d in drills if _dashboards(d, data) for k in _keys(d)}
+    name = lambda k: str(data[k].get('DataName', ''))
+    plan, groups = [], []
+    for k, on in order:
+        if ours(data[k]):
+            plan.append({'name': name(k), 'item': item_in(data[k].get('Description')), 'on': on == 'True', 'drill': k in in_drill})
+            continue
+        m = NUMBER.match(name(k))
+        num = m[1] if m else ''
+        if num and groups and groups[-1]['number'] == num:
+            g = groups[-1]
+        else:
+            g = {'number': num, 'names': [], 'on': 0}
+            groups.append(g)
+        g['names'].append(name(k))
+        g['on'] += on == 'True'
+    saved = {s['shotKey'] for d in v.get('specialDrills') or [] if isinstance(d, dict) and isinstance(d.get('shots'), list)
+             for s in d['shots'] if isinstance(s, dict) and s.get('shotKey') in data}
+    return {'presets': len(order), 'drillsKnown': isinstance(v.get('userDrills'), list), 'plan': plan,
+            'drills': [{'name': str(d.get('name', '')), 'presets': [{'name': name(s['shotKey']), 'on': s.get('isActive') == 'True'}
+                                                                    for s in d['shots'] if isinstance(s, dict) and s.get('shotKey') in data]}
+                       for d in theirs],
+            'groups': groups, 'saved': len(saved)}
 
 
 MIN_BALLS = 20          # an item's ball gets a preset when the log has the settings of this many of its balls at least
