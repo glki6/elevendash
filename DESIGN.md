@@ -220,6 +220,15 @@ The owner kept this board over four new directions; it was refined inside its lo
   the shot it was listed for. The next starts a moment after a point has played to its end by itself; after Pause it
   waits until the point plays out, and with less motion asked for only Next in the list moves on. Another point, another
   match, Stop the list or closing the window ends it. A row's points are the points its bar counts.
+- **Weaknesses like for like** (2026-12-11). A kind of ball is a weakness only when the player misses it clearly more
+  often than other balls that came at them just as fast (1 m/s bands of the incoming speed; a gap of 5 points and z of
+  2.5). Pace makes a ball hard for anyone, so it is held equal; side, spin and depth are what a player trains. One finder
+  (`kinds.finder`) feeds the misses list, the training plan's items, their ball machine presets and the AI coach's
+  measures. The plan's target is the same comparison (land them about as well as those balls, within 5 points), so an
+  item never ranks as a weakness and counts as reached at once, and too few recent balls is no evidence of a fix. Tried
+  and dropped: six fixed items scored against the player's own best matches (a weakness the same in every match scored
+  nothing), and a target from the player's own better sessions (when sessions differ only by chance it sits at the
+  player's average, so reaching it was a coin flip).
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
   item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why

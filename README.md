@@ -335,7 +335,7 @@ The other side of the training plan: your three best serves, the stroke that win
 
 ### Shot explorer
 
-![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
+![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the other balls that came just as fast.](pages/img/shots.png)
 
 The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball
 that came at you: its spin, sidespin, side, depth and speed, and the stroke that sent it, and by your own stroke and
