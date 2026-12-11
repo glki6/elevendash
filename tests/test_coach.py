@@ -294,7 +294,8 @@ class Facts(Base):
             facts.pack(self.ws.build, [], 'huge')
 
     def test_text_lines_have_ids(self):
-        """Every fact line starts with its [id]; preset lines sit under the measure they belong to."""
+        """Every fact line starts with its [id]; preset lines sit under the measure they belong to (a combo's balls
+        too, with no id: a focus never names one)."""
         text = facts.text(self.pack)
         ids = [m.group(1) for m in re.finditer(r'(?m)^\[([^\]]+)\]', text)]
         for want in ('P1', 'F1', 'G1', 'I-P1', f'M-{self.key}', 'M-rally_landed', self.pack['sessions'][0]['id']):
@@ -302,7 +303,7 @@ class Facts(Base):
         self.assertEqual(len(ids), len(set(ids)))
         for line in text.splitlines():
             if line.startswith('   '):
-                self.assertIn('ball machine preset [', line)
+                self.assertRegex(line, r'ball machine preset \[|^   ball \d: ')
 
     def test_every_id_in_the_text_is_accepted_by_the_checks(self):
         """A plan may cite any [id] the brief shows: exact ids, or breakdowns that resolve."""

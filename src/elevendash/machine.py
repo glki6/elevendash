@@ -128,8 +128,10 @@ def _preset(r, title, name, made, on):
 
 
 # A drill as the game writes a new one of the player's own (its id is 'usr_' and eight hex digits). The dashboard's drills
-# hold one of its presets each and are told apart by that alone (the game rewrites names and ids on its own saves): a
-# drill that lists exactly one preset, the dashboard's. A drill of the player's own with more keeps its other presets.
+# hold the presets of one item each and are told apart by that alone (the game rewrites names and ids on its own saves):
+# a drill that lists one preset, the dashboard's, or every ball of one combo in order (each preset's Description says
+# BALL). A drill the player makes in the game of exactly those is taken for the dashboard's; one with the balls in
+# another order, or with more, is theirs. A drill of the player's own with more keeps its other presets.
 DRILL = {'order': '0', 'ballsPerShot': '1', 'stopMode': '0', 'stopValue': '0', 'speed': '1'}
 
 
@@ -153,27 +155,42 @@ def _keys(d):
 
 
 def _dashboards(d, data):
-    """A drill the dashboard made: it lists one preset, the dashboard's."""
+    """A drill the dashboard made: its presets are the dashboard's, of one item (or it lists just one)."""
     keys = _keys(d) if isinstance(d, dict) and isinstance(d.get('shots'), list) else []
-    return len(keys) == 1 and keys[0] in data and ours(data[keys[0]])
+    if not keys or not all(k in data and ours(data[k]) for k in keys):
+        return False
+    items = {item_in(data[k].get('Description')) for k in keys}
+    balls = [BALL.search(str(data[k].get('Description', ''))) for k in keys]
+    return len(keys) == 1 or len(items) == 1 and None not in items and all(balls) \
+        and [(int(b[1]), int(b[2])) for b in balls] == [(j, len(keys)) for j in range(1, len(keys) + 1)]
+
+
+# A combo (builddata's plan_combos): two balls of the AI's in a row that lose the player points, put on the machine as an
+# item of the plan is, as two presets (N.1 and N.2) and a drill that plays them in order. Its key starts with COMBO.
+COMBO = 'C-'
+BALL = re.compile(r'\(ball (\d+) of (\d+)\)')       # in a combo preset's Description: its place in the combo
+
 
 
 def needs(r):
-    """Still to work on, as the page splits the plan: not yet at its target."""
-    return r.get('status') != 'reached'
+    """Still to work on, as the page splits the plan: not yet at its target. A combo is put on only when picked."""
+    return r.get('status') != 'reached' and not str(r.get('key', '')).startswith(COMBO)
 
 
 def choices(plan_rows, machine_rows):
-    """Every item of the training plan that has ball machine settings, in the plan's order, on the AI side (the machine
-    plays the AI's balls): [(plan row, machine row, still to work on)]. An item has one preset, a machine row of its
-    key."""
-    by_item = {m['item']: m for m in machine_rows or [] if isinstance(m.get('item'), str)}
+    """Every item of the training plan that has ball machine settings, in the plan's order and the combos after them, on
+    the AI side (the machine plays the AI's balls): [(plan row, its machine rows, still to work on)]. An item has a preset
+    for each machine row of its key, in their order: one, or a combo's two."""
+    by_item = {}
+    for m in sorted((m for m in machine_rows or [] if isinstance(m.get('item'), str)), key=lambda m: m.get('order') or 0):
+        by_item.setdefault(m['item'], []).append(m)
     rows = [r for r in plan_rows or [] if isinstance(r.get('key'), str)]
-    return [(r, by_item[r['key']], needs(r)) for r in sorted(rows, key=lambda r: r.get('rank') or 0) if r['key'] in by_item]
+    return [(r, by_item[r['key']], needs(r)) for r in sorted(rows, key=lambda r: (r['key'].startswith(COMBO), r.get('rank') or 0))
+            if r['key'] in by_item]
 
 
 def plan_items(plan_rows, machine_rows, picks=None):
-    """The items to put on the ball machine, in the plan's order: [(plan row, machine row)]. picks: the item keys
+    """The items to put on the ball machine, in the plan's order: [(plan row, its machine rows)]. picks: the item keys
     picked on the page; None means every item still to work on. ValueError for a pick that has no settings, or for
     none at all."""
     every = choices(plan_rows, machine_rows)
@@ -196,9 +213,11 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
     current: the file now on the Quest (bytes or text). The dashboard's presets from before (Description starting with
     MARK) are taken out; the player's own are kept as they are, only switched off, so the machine sends the plan's ball
     alone. Each picked item gets a numbered group after the player's highest number (49.1, 50.1 ...), named by the
-    item's short label (the plan row's 'short'); the first item's preset is switched on, the others are there to switch
-    on in the game. Each Description names its item (item_in). In a file with drills each item is also a drill of its
-    own, of the same name, holding its preset switched on, and the dashboard's drills from before go with their presets.
+    item's short label (the plan row's 'short'), and a combo two (49.1 and 49.2, named by the row's short1 and short2); the first
+    item's presets are switched on, the others are there to switch on in the game. Each Description names its item
+    (item_in). In a file with drills each item is also a drill of its own holding its presets switched on, in order (an
+    item's of the same name as its preset, a combo's numbered as its group), and the dashboard's drills from before go
+    with their presets.
     Returns (text, info): the file in the game's layout, and {added: [{name, number ('49.1'), group (49), on, drill,
     item, title, title_zh}], removed, kept, top (the player's own highest number, 0 for none), items}."""
     new = json.loads(json.dumps(read(current)))
@@ -211,7 +230,7 @@ def _picked(plan_rows, machine_rows, picks):
     """plan_items, and ValueError for none at all."""
     items = plan_items(plan_rows, machine_rows, picks)
     if not items:
-        raise ValueError('Nothing on the training plan needs work with ball machine settings: pick an item already working.'
+        raise ValueError('Nothing on the training plan needs work with ball machine settings: pick an item already working, or a combo.'
                          if choices(plan_rows, machine_rows) else 'no item of the training plan has ball machine settings yet')
     return items
 
@@ -232,19 +251,24 @@ def _put_plan(new, items, today, rng):
             p['isActive'] = 'False'
     nums = [int(str(p.get('DataName', '')).split('.')[0]) for p in data.values() if str(p.get('DataName', '')).split('.')[0].isdigit()]
     top = max(nums, default=0)
-    added = []
+    added, made = [], {}
     ids = {d.get('id') for d in _drills(new)}
-    for gi, (r, m) in enumerate(items):
-        while True:
-            sid = ''.join(rng.choice(string.ascii_uppercase) for _ in range(6))
-            if sid not in data and sid not in removed:
-                break
-        name = '%d.1 %s' % (top + 1 + gi, r.get('short') or r['key'])
-        data[sid] = _preset(m, r.get('title', r['key']), name, today, gi == 0)
+    for gi, (r, ms) in enumerate(items):
+        group, keys = top + 1 + gi, []
+        for j, m in enumerate(ms, 1):
+            while True:
+                sid = ''.join(rng.choice(string.ascii_uppercase) for _ in range(6))
+                if sid not in data and sid not in removed:
+                    break
+            name = '%d.%d %s' % (group, j, len(ms) > 1 and r.get(f'short{j}') or r.get('short') or r['key'])
+            data[sid] = _preset(m, r.get('title', r['key']) + (f' (ball {j} of {len(ms)})' if len(ms) > 1 else ''), name, today, gi == 0)
+            keys.append(sid)
+            added.append({'name': name, 'number': '%d.%d' % (group, j), 'group': group, 'on': gi == 0, 'drill': drills,
+                          'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
         if drills:
-            new['userDrills'].append(_drill([sid], name, ids, rng))
-        added.append({'name': name, 'number': '%d.1' % (top + 1 + gi), 'group': top + 1 + gi, 'on': gi == 0, 'drill': drills,
-                      'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
+            d = _drill(keys, name if len(ms) == 1 else '%d %s' % (group, r.get('short') or r['key']), ids, rng)
+            new['userDrills'].append(d)
+            made[r['key']] = d['id']
     empty = {id(d) for d in _drills(new) if not d['shots']}
     _drills_in_step(new, set(removed))
     emptied = [d for d in _drills(new) if not d['shots'] and id(d) not in empty]
@@ -252,8 +276,7 @@ def _put_plan(new, items, today, rng):
         _unpick(new, {d.get('id') for d in emptied})
         new['userDrills'] = [d for d in new['userDrills'] if not any(d is e for e in emptied)]
     if drills and new.get('selectedDrillId') in was:     # picked in the game and replaced: the new drill of its item
-        made = {a['item']: d['id'] for a, d in zip(added, new['userDrills'][-len(added):])}
-        new['selectedDrillId'] = made.get(was[new['selectedDrillId']], new['userDrills'][-len(added)]['id'])
+        new['selectedDrillId'] = made.get(was[new['selectedDrillId']], made[items[0][0]['key']])
     return {'added': added, 'removed': len(removed), 'kept': len(data) - len(added), 'top': top,
             'items': [r['key'] for r, _ in items], 'emptied': [str(d.get('name', '')) or 'a drill with no name' for d in emptied]}
 
@@ -300,7 +323,7 @@ def inventory(v):
     order = [(s['shotKey'], s.get('isActive')) for s in listed] + [(k, p.get('isActive')) for k, p in data.items() if k not in seen]
     drills = _drills(v)
     theirs = [d for d in drills if not _dashboards(d, data)]
-    in_drill = {k for d in drills if _dashboards(d, data) for k in _keys(d)}
+    size = {k: len(_keys(d)) for d in drills if _dashboards(d, data) for k in _keys(d)}     # a plan preset: its drill's
     name = lambda k: str(data[k].get('DataName', ''))
     plan, groups = [], []
     saved = {s['shotKey'] for d in v.get('specialDrills') or [] if isinstance(d, dict) and isinstance(d.get('shots'), list)
@@ -308,7 +331,7 @@ def inventory(v):
     for k, on in order:
         if ours(data[k]):
             plan.append({'key': k, 'name': name(k), 'item': item_in(data[k].get('Description')), 'on': on == 'True',
-                         'drill': k in in_drill})
+                         'drill': k in size, 'balls': size.get(k, 1)})
             continue
         m = NUMBER.match(name(k))
         num = m[1] if m else ''
@@ -336,7 +359,7 @@ def inventory(v):
 #   {do: 'add', id, key}           the preset joins the drill, switched on
 #   {do: 'out', id, key}           the preset leaves the drill (it stays in the list)
 #   {do: 'switch', id, key, on}    the preset's switch in that drill
-#   {do: 'rename', key, name}      the preset's name; its number stays (name is what follows it)
+#   {do: 'rename', key, name}      the preset's whole name, its number too (the game lists presets by number)
 #   {do: 'rename', id, name}       the drill's name
 #   {do: 'plan', items}            the training plan's presets for these items, as merge puts them (needs edit's plan)
 # A preset of the dashboard's put in a drill of the player's own becomes theirs (_keep), as does every preset of a drill
@@ -346,7 +369,6 @@ def inventory(v):
 # is refused: no presets at all, and an empty drill (taking out the last preset of a drill, or removing it, takes the
 # drill out too).
 NAME_MAX = 40           # characters in a name the page may give, number and all (the game kept 28; more is untried)
-PREFIX = re.compile(r'\d+\.\d+(?=\s|$)')    # a preset name's number ('12.3' in '12.3 Long push')
 
 
 def _label(v, most):
@@ -388,11 +410,12 @@ def edit(current, steps, rng=None, plan=None, today=None):
                 raise ValueError('That drill is no longer in the ball machine file: Read the Quest again.')
         title = '"%s"' % (str(drill.get('name', '')) or 'a drill with no name') if drill else ''
         theirs = [d for d in _drills(new) if not _dashboards(d, data)]
+        plans = [d for d in _drills(new) if _dashboards(d, data)]
         made = rng or random.Random(json.dumps(steps[:i + 1], sort_keys=True))
 
         def grouped(keys, into):
             """The plan's own drills for these presets go (they are grouped in a drill of the player's now): a note."""
-            gone = [d for d in _drills(new) if _dashboards(d, data) and _keys(d)[0] in keys]
+            gone = [d for d in _drills(new) if _dashboards(d, data) and len(_keys(d)) == 1 and _keys(d)[0] in keys]
             if not gone:
                 return ''
             if new.get('selectedDrillId') in {d.get('id') for d in gone}:
@@ -443,6 +466,8 @@ def edit(current, steps, rng=None, plan=None, today=None):
                 raise ValueError(f'{name(key)} is not in the drill {title}.')
             if _keys(drill) == [key]:
                 raise ValueError(f'{name(key)} is the last preset in the drill {title}: remove the drill instead.')
+            if _dashboards(drill, data):
+                raise ValueError(f'The drill {title} is one the training plan made: make a drill of your own instead.')
             drill['shots'] = [s for s in drill['shots'] if not (isinstance(s, dict) and s.get('shotKey') == key)]
             changes.append(f'Take {name(key)} out of the drill {title}')
         elif do == 'switch':
@@ -457,26 +482,24 @@ def edit(current, steps, rng=None, plan=None, today=None):
             label = _label(st.get('name'), NAME_MAX)
             if label == drill.get('name'):
                 raise ValueError(f'The drill {title} has that name already.')
-            plans = _dashboards(drill, data)
-            if plans:
-                _keep(data[_keys(drill)[0]])
+            mine = _dashboards(drill, data)
+            for k in _keys(drill) if mine else ():
+                _keep(data[k])
             drill['name'] = label
-            changes.append(f'Rename the drill {title} to "{label}"' + (YOURS if plans else ''))
+            changes.append(f'Rename the drill {title} to "{label}"' + (YOURS if mine else ''))
         elif do == 'rename':
             old = name(key)
-            m = PREFIX.match(str(data[key].get('DataName', '')))
-            label = _label(st.get('name'), NAME_MAX - (len(m[0]) + 1 if m else 0))
-            full = f'{m[0]} {label}' if m else label
+            full = _label(st.get('name'), NAME_MAX)          # the whole name: its number (the game's group) too
             if full == data[key].get('DataName'):
                 raise ValueError(f'{old} has that name already.')
-            plans = ours(data[key])
+            mine = ours(data[key])
             own = [d for d in _drills(new) if _keys(d) == [key] and d.get('name') == data[key].get('DataName')]   # its drill
-            if plans:
+            if mine:
                 _keep(data[key])
             data[key]['DataName'] = full
             for d in own:
                 d['name'] = full
-            changes.append(f'Rename {old} to "{full}"' + (', and its drill' if own else '') + (YOURS if plans else ''))
+            changes.append(f'Rename {old} to "{full}"' + (', and its drill' if own else '') + (YOURS if mine else ''))
         elif do == 'plan':
             if plan is None:
                 raise ValueError('The training plan is not at hand to add from.')
@@ -489,28 +512,46 @@ def edit(current, steps, rng=None, plan=None, today=None):
             gone = sum(1 for d in _drills(new) if _dashboards(d, data))
             mine = [(d, sum(k in old for k in _keys(d))) for d in theirs if any(k in old for k in _keys(d))]
             info = _put_plan(new, items, today or datetime.date.today().isoformat(), made)
-            got = [a['number'] for a in info['added']]
+            got, n = [a['number'] for a in info['added']], len(info['items'])
             words = (f'Add {len(got)} preset{"s" if len(got) != 1 else ""} from your training plan as '
                      + (got[0] if len(got) == 1 else f'{got[0]} to {got[-1]}')
-                     + ((', each a drill of its own' if len(got) > 1 else ', a drill of its own') if info['added'][0]['drill'] else ''))
-            if old:
-                words += (f"; the plan's earlier preset{'s' if len(old) != 1 else ''}"
-                          + (f" and {'its' if len(old) == 1 else 'their'} drill{'s' if gone != 1 else ''}" if gone else '')
-                          + (' go' if gone or len(old) != 1 else ' goes'))
+                     + (',' if not info['added'][0]['drill'] else
+                        ', a drill of its own,' if len(got) == 1 else ', each a drill of its own,' if n == len(got) else
+                        f", in {n} drill{'s' if n != 1 else ''} (a combo's balls in order),"))
+            if old:                    # what they replace, said in full: a short "they go" read as cut off
+                words += (" in place of the plan's earlier preset" if len(old) == 1 else f" in place of the plan's {len(old)} earlier presets")
+                if gone:
+                    words += f" and {'its' if len(old) == 1 else 'their'} drill{'s' if gone != 1 else ''}"
             for d, n in mine:          # a drill of theirs (made in the game) that held n of them and keeps others
                 if any(d is x for x in _drills(new)):
-                    who = 'it' if len(old) == 1 else 'they' if n == len(old) else 'one of them' if n == 1 else f'{n} of them'
-                    words += f'; {who} {"leaves" if who in ("it", "one of them") else "leave"} your drill "{d.get("name") or "a drill with no name"}"'
+                    who = 'it is' if len(old) == 1 else 'they are' if n == len(old) else 'one of them is' if n == 1 else f'{n} of them are'
+                    words += f'; {who} taken out of your drill "{d.get("name") or "a drill with no name"}"'
             for title in info['emptied']:
-                words += f'; your drill "{title}" held only them, so it goes too'
+                words += f'; your drill "{title}" held only those, so it is removed too'
+            words = words.rstrip(',')
             if on:
                 words += '; your own presets are switched off'
             changes.append(words)
         else:
             raise ValueError('unknown change: ' + str(do)[:20])
-        for d in theirs:            # a drill of theirs left holding one plan preset must not read as the dashboard's
-            if any(d is x for x in _drills(new)) and _dashboards(d, data):
-                _keep(data[_keys(d)[0]])
+        # a drill of theirs left holding only plan presets must not read as the dashboard's, and a drill of the plan's a
+        # step made partly theirs (one of a combo's presets put in their own drill, or renamed) is theirs; the one can
+        # lead to the other, so until nothing changes. The change says which presets besides those it names go with it.
+        named, also = {st.get('key')} | set(st.get('keys') if isinstance(st.get('keys'), list) else []), []
+        while True:
+            mixed = [d for d in _drills(new) if any(d is x for x in theirs) and _dashboards(d, data)
+                     or any(d is x for x in plans) and not _dashboards(d, data) and any(ours(data[k]) for k in _keys(d) if k in data)]
+            if not mixed:
+                break
+            for d in mixed:
+                for k in _keys(d):
+                    if k in data and ours(data[k]):
+                        _keep(data[k])
+                        also += [name(k)] if k not in named else []
+        if also and changes:
+            one = len(also) == 1
+            changes[-1] += (f"; {', '.join(also)} {'is' if one else 'are'} yours now, in {'a drill' if one else 'drills'} of "
+                            f"yours (adding from the plan leaves {'it' if one else 'them'})")
     return dump(new), changes
 
 

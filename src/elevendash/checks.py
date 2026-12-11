@@ -313,9 +313,10 @@ MODES = {'ball_machine', 'ai_match', 'serve_practice', 'shadow', 'other'}
 
 def _ids(pack):
     ids = {e['id'] for e in pack['plan']} | {f['id'] for f in pack['findings']} | {g['id'] for g in pack['missed']}
+    ids |= {c['id'] for c in pack.get('combos', [])}       # a brief from before combos has none
     ids |= {s['id'] for s in pack['sessions']} | {m['id'] for m in pack['metrics'].values()} | {h['id'] for h in pack['history']}
     ids |= set(pack['investigations'])
-    presets = {m['id'] for e in pack['plan'] for m in e['machine_presets']}
+    presets = {m['id'] for e in pack['plan'] for m in e['machine_presets']}       # a combo's are facts, not for a focus's drill
     return ids, presets
 
 

@@ -57,6 +57,10 @@ BAND = 10        # 1 m/s, in the 0.1 m/s units of inSpeed
 # big enough to be worth training.
 GAP_MIN = 0.05
 Z_MIN = 2.5
+# Combos (builddata's plan_combos): two balls of the AI's in a row whose points you win clearly less often than the other
+# points that got as far, ranked from COMBO_MIN points (as the page's Tactics, Patterns) at COMBO_Z (the page's rule for
+# many comparisons, one in a hundred), at most MAX_COMBOS of them.
+COMBO_MIN, COMBO_Z, MAX_COMBOS = 30, 2.58, 5
 HOWS = {'net': 'n', 'own': 'h', 'short': 's', 'long': 'l', 'wide': 'w', 'unreached': 'x'}      # the miss codes of a record
 
 # One kind of ball and how the player does against it. kind is kind()'s tuple; key is its slug (letters, digits, hyphens);

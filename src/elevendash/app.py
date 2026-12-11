@@ -691,14 +691,15 @@ class App:
     # File Sharing, then reads it back. Undo writes back the newest copy kept. Both only on a button press, on the
     # computer only, never during an import.
     def _plan_rows(self):
+        """(the plan's items and the combos, their ball machine rows): what can be put on the ball machine."""
         out = []
-        for name in ('plan', 'plan_machine'):
+        for name in ('plan', 'plan_combos', 'plan_machine'):
             try:
                 with open(os.path.join(self.ws.build, name + '.json'), encoding='utf-8') as f:
                     out.append(json.load(f).get('rows') or [])
             except (OSError, ValueError, AttributeError):
                 out.append([])
-        return out
+        return out[0] + out[1], out[2]
 
     def _machine_host(self):
         host = self.ws.config().get('quest')
@@ -767,8 +768,8 @@ class App:
         if kept:
             m = re.search(r'(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)', kept[-1])
             at = f'{m[1]}-{m[2]}-{m[3]}T{m[4]}:{m[5]}'
-        return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': 1,
-                           'needs': need} for r, _m, need in machine.choices(plan, rows)],
+        return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': len(ms),
+                           'needs': need} for r, ms, need in machine.choices(plan, rows)],
                 'quest': bool(self.ws.config().get('quest')), 'undo': at, 'game': self._machine_seen()}
 
     def machine_read(self):

@@ -240,10 +240,11 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     if items is None and ai_keys:
         items = ai_keys
     if not put and not out:
-        for r, m, need in every:
+        for r, ms, need in every:
             on = r['key'] in ai_keys if ai_keys else need
-            say(f'{"[x]" if on else "[ ]"} {r["key"]:<10} {r.get("title", r["key"])}: {m["balls"]} balls '
-                f'({m["kind"]}){"" if need else ", already working"}'
+            combo = r['key'].startswith(machine.COMBO)
+            say(f'{"[x]" if on else "[ ]"} {r["key"]:<10} {r.get("title", r["key"])}: {ms[0]["balls"]} balls '
+                f'({" then ".join(m["kind"] for m in ms)}){", a combo" if combo else "" if need else ", already working"}'
                 f'{", in your AI plan " + ai[0]["plan"] if r["key"] in ai_keys else ""}')
         say(f'[x]: {"in your AI plan " + ai[0]["plan"] if ai_keys else "still to work on"}, put by default. elevendash '
             'machine --put puts them on the Quest (--item KEY for others); --out FILE writes the file here instead.')
@@ -264,7 +265,9 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     nums = [p['number'] for p in info['added']]
     span = f'numbers {nums[0]} to {nums[-1]}' if len(nums) > 1 else f'number {nums[0]}'
     own = f', after your own presets (up to {info["top"]})' if info['top'] else ''
-    each = ', each also a drill of its own with the same name' if any(p['drill'] for p in info['added']) else ''
+    each = ('' if not any(p['drill'] for p in info['added']) else ', each also a drill of its own with the same name'
+            if len({p['item'] for p in info['added']}) == len(info['added']) else
+            ", each item also a drill of its own (a combo's two presets in one, in order)")
     say(f"In the game's ball machine as {span}{own}{each}:")
     for p in info['added']:
         say(f'  {p["name"]}{"  (on)" if p["on"] else ""}')
