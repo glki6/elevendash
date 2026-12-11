@@ -420,7 +420,8 @@ def asked(rec, f):
 
 def done(ask, prows, after=None, upto=None):
     """What the logs show of that practice between after and upto (match keys; None: open): the ball machine balls
-    of the dashboard's presets for the focus's items (a run's preset says its item), the balls of them the bat touched,
+    of the presets made for the focus's items (a run's preset says its item: the dashboard's, or one the player kept in
+    a drill of theirs; never one of their own), the balls of them the bat touched,
     the days, and every other ball machine ball in that time (the dashboard's presets from before items were kinds of
     ball say no item, so theirs count as other). read False: no build has read the logs for practice yet.
     Nothing else the player practises shows in the logs."""
@@ -434,7 +435,7 @@ def done(ask, prows, after=None, upto=None):
             continue
         for p in _objs(r.get('presets')):
             n = p.get('balls') if isinstance(p.get('balls'), int) else 0
-            if p.get('ours') and set(p.get('items') or ()) & set(ask['keys']):
+            if set(p.get('items') or ()) & set(ask['keys']):        # practice.items_of: none for the player's own
                 balls += n
                 touched += p.get('touched') if isinstance(p.get('touched'), int) else 0
                 days.add(start[:10])

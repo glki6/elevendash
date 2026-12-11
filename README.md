@@ -249,6 +249,17 @@ drills, your own drills with their presets, your presets as the game lists them 
 how many shots you saved from play. **Read the Quest** reads it again (two read-only calls), for example after you
 change presets or drills in the game.
 
+There you can also change it. Tick presets to **Remove** them, to **Make a drill** of them (named as you type), or to
+**Put in** a drill of yours; in a drill, a tick switches a preset on, **Take out** takes it out of the drill, and
+**Remove this drill** removes the drill but keeps its presets. Each change shows at once as the file would be after
+it, listed under **Not written to the Quest yet**, with **Undo the last change** and **Discard the changes**. Nothing
+reaches the headset until **Write to the Quest**, which keeps a copy of the file first (so **Put back** undoes the
+lot) and writes only if the file there is still the one read: if Eleven saved it meanwhile, read it again and your
+changes are tried on that. A plan preset you put in a drill of yours becomes yours, so Add to game leaves it; its
+balls still count for its item, and your drill takes the place of the plan's own drill for it. A drill is never left empty: removing its only preset removes the drill too, and
+Take out keeps the last one (remove the drill instead). The last preset of all stays. The game's built-in drills are
+not in the file, so they cannot be changed here.
+
 ### Coaching with your own AI
 
 Under Ball machine manager, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
@@ -467,9 +478,9 @@ the fix message, nothing else).
 - Importing is two read-only calls (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it
   is on.
 - **Read the Quest** under the Ball machine manager makes the same two read-only calls for the game's ball machine file.
-- It never deletes anything on the headset, and it writes there only when you press **Add to game** (or run
-  `elevendash machine --put`): one file, the game's ball machine settings (`settings/BallLauncherSettings.json`),
-  after a copy of the one there is kept in `backups/ball-machine`.
+- It never deletes a file on the headset, and it writes there only when you press **Add to game**, **Write to the
+  Quest** or **Put back** (or run `elevendash machine --put` or `--undo`): one file, the game's ball machine settings
+  (`settings/BallLauncherSettings.json`), after a copy of the one there is kept in `backups/ball-machine`.
 - The app's server listens on this computer only (127.0.0.1). See `SECURITY.md`.
 
 ## From source

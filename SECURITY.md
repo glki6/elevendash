@@ -3,9 +3,9 @@
 Eleven's game logs hold your Eleven and Meta account tokens, your platform user id and name, the names and ids of
 people you played online, your location and the headset's device id. elevendash is built so that none of that leaves
 your computer: logs stay in your workspace, the dashboard file holds match data only, and the only network requests
-(besides a speech server or your own AI, if you set one: below) go to your own Quest: two read-only calls to import (and two to read its ball machine file, when you press **Read the Quest**), and, only when you press **Add to game** or **Put back** (or run
+(besides a speech server or your own AI, if you set one: below) go to your own Quest: two read-only calls to import (and two to read its ball machine file, when you press **Read the Quest**), and, only when you press **Add to game**, **Write to the Quest** or **Put back** (or run
 `elevendash machine --put` or `--undo`), one upload of the game's ball machine file, after a copy of the one there is
-kept. Nothing on the headset is ever deleted. If you set a speech server for the trainer (**Settings › Trainer ›
+kept. No file on the headset is ever deleted. If you set a speech server for the trainer (**Settings › Trainer ›
 Speech server**), the text of each tip read out goes to it, and nothing else; its key, if it needs one, is kept in
 `elevendash.json`, never sent to the page or the phone, left out of backups and bug reports, and dropped when you
 point the address at another server without giving a key for it.

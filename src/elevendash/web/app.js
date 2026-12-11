@@ -509,11 +509,15 @@
   const machPicks = () => (window.ER && window.ER.train ? window.ER.train() : null);
   const machState = () => {
     if (!mach || !mach.put) return;
-    const t = machPicks();
-    mach.put.disabled = mach.busy || !t || !t.any;
+    const t = machPicks(), held = mach.busy || mach.steps.length > 0;
+    mach.put.disabled = held || !t || !t.any;
+    mach.undo.disabled = held;
+    mach.read.disabled = mach.busy;
   };
   // What the Quest's ball machine file holds (app.py _machine_seen, machine.inventory): the plan's drills, the player's
-  // own drills, their presets as the game lists them (a run of one number together) and the shots saved from play.
+  // own drills, their presets as the game lists them (a run of one number together) and the shots saved from play. Each
+  // preset has a tick box and each drill its buttons. Changes are made on the page first (mach.steps, machine.edit's
+  // steps; the list shows the file as they would leave it) and sent only by Write to the Quest.
   const machGame = (g) => {
     const parts = [];
     const part = (head, ...kids) => {
@@ -526,54 +530,235 @@
       ul.append(...items);
       return ul;
     };
-    const line = (name, note) => {
-      const li = el('li', '', name);
+    const button = (text, fn) => {
+      const b = el('button', 'ed-app-link', text);
+      b.type = 'button';
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const tick = (p) => {
+      const lab = el('label', 'ed-bm-tick'), box = el('input');
+      box.type = 'checkbox';
+      box.checked = mach.sel.has(p.key);
+      box.addEventListener('change', () => {
+        if (box.checked) mach.sel.add(p.key);
+        else mach.sel.delete(p.key);
+        machTools();
+      });
+      lab.append(box, ' ' + p.name);
+      return lab;
+    };
+    const row = (p, note) => {
+      const li = el('li');
+      li.append(tick(p));
       if (note) li.append(' ', el('small', '', note));
       return li;
     };
     const plan = arr(g.plan), drills = arr(g.drills), groups = arr(g.groups);
     part('From your training plan', plan.length
-      ? list(plan.map((p) => line(p.name, p.drill ? 'a drill of its own' : p.on ? 'switched on' : 'off: switch it on in the game')))
+      ? list(plan.map((p) => row(p, p.drill ? 'a drill of its own' : p.on ? 'switched on' : 'off: switch it on in the game')))
       : el('p', '', 'None: Add to game puts them here.'));
     if (g.drillsKnown) {
       part('Your drills', drills.length ? list(drills.map((d) => {
         const li = el('li'), more = el('details'), sum = el('summary', '', d.name || 'A drill with no name');
         const ps = arr(d.presets);
         sum.append(' ', el('small', '', `${plural(ps.length, 'preset', 'presets')}, ${ps.filter((x) => x.on).length} on`));
-        more.append(sum, el('p', '', ps.map((x) => x.name).join(' · ')));
+        more.open = mach.open.has(d.id);
+        more.addEventListener('toggle', () => (more.open ? mach.open.add(d.id) : mach.open.delete(d.id)));
+        more.append(sum);
+        if (ps.length) {
+          more.append(el('small', '', 'A tick switches a preset on in this drill.'), list(ps.map((x) => {
+            const one = el('li'), lab = el('label', 'ed-bm-tick'), on = el('input');
+            on.type = 'checkbox';
+            on.checked = !!x.on;
+            on.addEventListener('change', () => machSteps([{do: 'switch', id: d.id, key: x.key, on: on.checked}]));
+            lab.append(on, ' ' + x.name);
+            one.append(lab, ' ', button('Take out', () => machSteps([{do: 'out', id: d.id, key: x.key}])));
+            return one;
+          })));
+        }
+        const foot = el('p');
+        foot.append(button('Remove this drill', () => machSteps([{do: 'ungroup', id: d.id}])), ' ', el('small', '', 'its presets stay in your list'));
+        more.append(foot);
         li.append(more);
         return li;
       })) : el('p', '', 'None of your own.'));
     }
     const rows = list(groups.map((x) => {
-      const li = el('li');
+      const li = el('li'), ps = arr(x.presets);
       if (x.number) li.append(el('b', '', x.number), ' ');
-      li.append(arr(x.names).join(' · '));
-      if (x.on) li.append(' ', el('small', '', `${x.on} on`));
+      ps.forEach((p, i) => {
+        if (i) li.append(' · ');
+        li.append(tick(p));
+        if (p.saved) li.append(' ', el('small', '', '(saved from play)'));
+      });
+      const on = ps.filter((p) => p.on).length;
+      if (on) li.append(' ', el('small', '', `${on} on`));
       return li;
     }));
-    const own = groups.reduce((n, x) => n + arr(x.names).length, 0);
+    const own = groups.reduce((n, x) => n + arr(x.presets).length, 0);
     const all = el('details'), sum = el('summary', '', `${plural(own, 'preset', 'presets')} of your own in the ball machine's list`);
-    all.open = groups.length <= 12;
+    all.open = mach.openAll === null ? groups.length <= 12 : mach.openAll;
+    all.addEventListener('toggle', () => { mach.openAll = all.open; });
     all.append(sum, own ? rows : el('p', '', 'None.'));
     part('Your presets', all);
     const foot = [g.saved ? `Shots you saved from play: ${g.saved}.` : '', "The game's built-in drills are part of the game, not of this file."];
     parts.push(el('p', 'ed-bm-foot', foot.filter(Boolean).join(' ')));
     return parts;
   };
+  // The ticked presets in the order the list shows them, and what can be done with them (refilled as boxes are ticked;
+  // the name box is the same element throughout, so what was typed stays).
+  const machTicked = (g) => [...arr(g.plan), ...arr(g.groups).flatMap((x) => arr(x.presets))]
+    .map((p) => p.key).filter((k) => mach.sel.has(k));
+  const machTools = () => {
+    const g = mach && (mach.view || mach.base);
+    if (!g) return;
+    const keys = machTicked(g);
+    if (!keys.length) {
+      return mach.tools.replaceChildren(el('small', '', g.drillsKnown ? 'Tick presets to remove them or to group them into a drill.'
+        : 'Tick presets to remove them.'));
+    }
+    const button = (text, fn) => {
+      const b = el('button', 'ed-app-link', text);
+      b.type = 'button';
+      b.disabled = mach.busy;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const kids = [el('b', '', `${keys.length} ticked:`), button('Remove', () => machSteps(keys.map((key) => ({do: 'remove', key}))))];
+    if (g.drillsKnown) {
+      kids.push(el('span', 'ed-bm-sep', '·'), mach.name, button('Make a drill', () => {
+        const name = mach.name.value.trim();
+        if (!name) return say(mach.msg, 'Name the new drill first.', '', 'bad');
+        return machSteps([{do: 'drill', name, keys}], () => { mach.name.value = ''; });
+      }));
+      const drills = arr(g.drills);
+      if (drills.length) {
+        const pick = el('select', 'ed-bm-pick');
+        pick.setAttribute('aria-label', 'Drill to put them in');
+        for (const d of drills) {
+          const o = el('option', '', d.name || 'A drill with no name');
+          o.value = d.id;
+          pick.append(o);
+        }
+        if (drills.some((d) => d.id === mach.into)) pick.value = mach.into;
+        pick.addEventListener('change', () => { mach.into = pick.value; });
+        kids.push(el('span', 'ed-bm-sep', '·'), button('Put in', () => {
+          const d = drills.find((x) => x.id === pick.value);
+          const have = new Set(arr(d && d.presets).map((x) => x.key)), add = keys.filter((k) => !have.has(k));
+          if (!d || !add.length) return say(mach.msg, 'Those presets are in that drill already.', '', 'bad');
+          return machSteps(add.map((key) => ({do: 'add', id: d.id, key})));
+        }), pick);
+      }
+    }
+    mach.tools.replaceChildren(...kids);
+  };
+  // The file as these changes would leave it (app.py machine_edit, nothing written), one preview at a time (mach.wait):
+  // on success they become the changes (steps, acts: how many steps each action made, view, changes, and sha: the file
+  // they were shown on, which Write sends back) and '' is returned; else nothing changes and the reason is returned.
+  const machPreview = async (steps, acts) => {
+    if (!steps.length) {
+      Object.assign(mach, {steps: [], acts: [], view: null, changes: [], sha: ''});
+      return '';
+    }
+    mach.wait = true;
+    try {
+      const r = await A.api('POST', '/api/machine', {action: 'edit', changes: steps});
+      Object.assign(mach, {steps, acts, view: r.game, changes: arr(r.changes), sha: r.base});
+      return '';
+    } catch (err) {
+      return err.message;
+    } finally {
+      mach.wait = false;
+    }
+  };
+  const machSteps = async (steps, done) => {
+    if (mach.busy || mach.wait) return;
+    const why = await machPreview([...mach.steps, ...steps], [...mach.acts, steps.length]);
+    if (why) {
+      say(mach.msg, why, '', 'bad');
+    } else {
+      say(mach.msg, '', '');
+      if (steps.some((x) => x.do === 'remove' || x.do === 'drill' || x.do === 'add')) mach.sel.clear();
+      if (done) done();
+    }
+    machRender();
+  };
+  const machDrop = () => {
+    Object.assign(mach, {steps: [], acts: [], view: null, changes: [], sha: ''});
+    mach.sel.clear();
+  };
+  const machPending = () => {
+    const box = el('div', 'ed-bm-pending'), row = el('div', 'ed-machine-row'), ul = el('ul', 'ed-bm-nums');
+    ul.append(...mach.changes.map((c) => el('li', '', c)));
+    const write = el('button', 'ed-app-btn ed-app-main', 'Write to the Quest'), back = el('button', 'ed-app-link', 'Undo the last change'),
+      drop = el('button', 'ed-app-link', 'Discard the changes');
+    for (const b of [write, back, drop]) {
+      b.type = 'button';
+      b.disabled = mach.busy;
+    }
+    write.id = 'ed-machine-write';
+    write.addEventListener('click', machWrite);
+    back.addEventListener('click', async () => {          // the last action, all the steps it made
+      if (mach.busy || mach.wait || !mach.acts.length) return;
+      const n = mach.acts[mach.acts.length - 1];
+      const why = await machPreview(mach.steps.slice(0, -n), mach.acts.slice(0, -1));
+      say(mach.msg, why, '', why ? 'bad' : '');
+      machRender();
+    });
+    drop.addEventListener('click', () => {
+      if (mach.busy || mach.wait) return;
+      machDrop();
+      say(mach.msg, '', '');
+      machRender();
+    });
+    row.append(write, back, drop);
+    box.append(el('h4', '', `Not written to the Quest yet: ${plural(mach.changes.length, 'change', 'changes')}`), ul, row,
+      el('small', '', 'Eleven must be open with File Sharing on. A copy of the file is kept first, so Put back undoes them all.'));
+    return box;
+  };
+  const machWrite = async () => {
+    if (mach.busy || mach.wait || !mach.steps.length) return;
+    mach.busy = true;
+    machRender();
+    say(mach.msg, 'Writing your changes to the ball machine file on the Quest…', '');
+    try {
+      const r = await A.api('POST', '/api/machine', {action: 'edit', changes: mach.steps, base: mach.sha});
+      machDrop();
+      say(mach.msg, r.same ? 'Nothing to write: the file on the Quest holds that already.'
+        : `Done: ${plural(arr(r.changes).length, 'change', 'changes')} written to the Quest, with a copy of the file before kept for Put back. ` +
+          'Quit Eleven and start it again, then Practice › Ball machine.', '', 'ok');
+    } catch (err) {
+      if (err.status === 502) say(mach.msg, 'The Quest did not answer. Is Eleven open with File Sharing on?', '', 'bad');
+      else say(mach.msg, err.message, '', 'bad');
+    }
+    mach.busy = false;
+    try {
+      machShow(await A.api('GET', '/api/machine'));
+    } catch (e) {
+      machRender();
+    }
+  };
+  const machRender = () => {
+    const g = mach.base;
+    if (!g) {
+      mach.when.textContent = 'Not read yet. With Eleven open and File Sharing on, Read the Quest lists what its ball machine holds.';
+      mach.list.replaceChildren();
+      return machState();
+    }
+    mach.when.textContent = mach.view ? 'As your changes would leave it: not written to the Quest yet.'
+      : g.written ? `As written on ${when(g.at, false)}. Eleven takes it when it starts: quit it and start it again.`
+        : `As read from the Quest on ${when(g.at, false)}.`;
+    machTools();
+    mach.list.replaceChildren(...(mach.steps.length ? [machPending()] : []), mach.tools, ...machGame(mach.view || g));
+    machState();
+  };
   const machShow = (v) => {
     if (!mach || !mach.undo) return;
     mach.undo.hidden = !v.undo;
     if (v.undo) mach.undo.replaceChildren(...two(`Put back the file from ${when(v.undo, false)}`, `放回 ${when(v.undo, true)} 的檔案`));
-    const g = v.game;
-    if (!g || !Array.isArray(g.plan)) {
-      mach.when.textContent = 'Not read yet. With Eleven open and File Sharing on, Read the Quest lists what its ball machine holds.';
-      return mach.list.replaceChildren();
-    }
-    mach.when.textContent = g.written
-      ? `As written on ${when(g.at, false)}. Eleven takes it when it starts: quit it and start it again.`
-      : `As read from the Quest on ${when(g.at, false)}.`;
-    mach.list.replaceChildren(...machGame(g));
+    mach.base = v.game && Array.isArray(v.game.plan) ? v.game : null;
+    machRender();
   };
   const machineUi = async (s) => {
     const host = document.getElementById('bm-act');
@@ -618,8 +803,15 @@
       row.append(put, undo);
       box.append(row, note, msg, now);
       host.append(box);
-      mach = {box, put, undo, read, msg, now, when: whenP, list, busy: false};
+      const name = el('input', 'ed-bm-name');
+      name.type = 'text';
+      name.maxLength = 40;
+      name.placeholder = 'New drill name';
+      name.setAttribute('aria-label', 'New drill name');
+      mach = {box, put, undo, read, msg, now, when: whenP, list, busy: false, wait: false, base: null, view: null, steps: [], acts: [],
+        changes: [], sha: '', sel: new Set(), open: new Set(), openAll: null, into: '', tools: el('div', 'ed-bm-tools'), name};
       const act = (action) => async () => {
+        if (mach.busy || mach.wait) return;
         const t = machPicks();
         if (action === 'put' && (!t || !t.any)) return say(msg, 'Pick at least one item above first.', '請先在上面至少選一個項目。', 'bad');
         mach.busy = true;
@@ -630,6 +822,11 @@
           const r = await A.api('POST', '/api/machine', action === 'put' ? {action, items: t.keys} : {action});
           if (action === 'read') {
             say(msg, '', '');
+            const why = mach.steps.length ? await machPreview(mach.steps, mach.acts) : '';   // shown again on the file read
+            if (why) {
+              machDrop();
+              say(msg, 'Your changes could not be made on the file as it is now, so they are dropped. ' + why, '', 'bad');
+            }
             machShow(r);
           } else if (action === 'put') {
             const nums = r.added.map((p) => p.number || String(p.name).split(' ')[0]);
@@ -648,7 +845,6 @@
           else say(msg, err.message, machZh(err.message), 'bad');
         }
         mach.busy = false;
-        undo.disabled = read.disabled = false;
         machState();
         try {
           machShow(await A.api('GET', '/api/machine'));
