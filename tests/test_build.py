@@ -461,7 +461,8 @@ class Levels(unittest.TestCase):
             before = [r for r in ms if r['session'] < s['key'] and r['level'] == s['level']]
             self.assertEqual((s['baseMatches'], s['basePoints']), (len(before), sum(r['points'] for r in before)), s['key'])
             checked += 1
-        self.assertEqual(sessions[3]['baseMatches'], 4)          # the third session's four matches at 100, not seven
+        # the third session's matches at 100, not all of them
+        self.assertEqual(sessions[3]['baseMatches'], sample.SESSIONS[2][1] - 3)
         self.assertGreaterEqual(checked, 1)
 
 

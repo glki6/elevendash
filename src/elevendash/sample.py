@@ -10,10 +10,29 @@ import datetime as dt
 import math
 import os
 import random
+from collections import namedtuple
 
-# (AI level, matches) for each session, one day apart. Two levels, so the level picker has something to pick. The last
-# session falls in the next month, so the demo and the tests cover point replays kept one dataset a month.
-SESSIONS = ((75, 5), (75, 6), (100, 7), (100, 8))
+from . import names as ball_names
+
+# (AI level, matches) for each session, one day apart. Two levels, so the level picker has something to pick. The level-100
+# sessions are enough that the training plan's recent window (the latest sessions holding 1000 points) is a part of them.
+# The month changes after the third session, so the demo and the tests cover point replays kept one dataset a month.
+SESSIONS = ((75, 5), (75, 6), (100, 10), (100, 10), (100, 10), (100, 13), (100, 13))
+
+# The made-up player's weaknesses, so that the demo has a training plan to show. They are invented for the demo: no real
+# player's results, and nothing in the game's logs, says these balls are hard. Each is a kind of ball that comes at the
+# player (the fields of came_as; a field left out matches any) and how much more often than the player's usual rate it is
+# missed, from the session `first` to `last` (index in SESSIONS; the online sessions follow the AI ones). One of them is
+# fixed before the latest sessions, so the plan shows an item reached as well as items still to work on.
+Weakness = namedtuple('Weakness', 'ball extra first last')
+WEAKNESSES = (
+    # a slow topspin ball to the backhand side that curves toward it: it swings in on the body
+    Weakness(dict(spin='t', side='B', fast=False, curve='b', serve=False), 0.22, 2, 99),
+    # the return of a long topspin serve to the backhand side that curves toward the forehand side
+    Weakness(dict(spin='t', side='B', depth='l', curve='f', serve=True), 0.22, 2, 6),
+    # a slow topspin ball to the middle that curves toward the forehand side: the player fixes it after the fifth session
+    Weakness(dict(spin='t', side='M', fast=False, curve='f', serve=False), 0.35, 2, 4),
+)
 FIRST = dt.datetime(2026, 1, 29, 18, 0, 0)
 # Online sessions, on the days after the AI ones: for each, whether each match is ranked. They draw from a random
 # stream of their own, so the AI matches come out the same with or without them.
@@ -69,6 +88,23 @@ class Log:
             self.lines.append(f'\trelativeSender: {sender}')
 
 
+def came_as(vel, rr, land, serve):
+    """A ball as kinds.kind() will name it for the made-up player (side A, right-handed), from the velocity and rotation
+    rate it left the bat with and where it bounced: spin kind, side (B backhand, M middle, F forehand), depth (s, h, l),
+    fast, curve (n none, b toward the backhand side, f toward the forehand side) and whether it is a serve."""
+    parts = ball_names.spin_parts(vel, rr)
+    bend = ball_names.curve(ball_names.bend(vel, parts[1]))
+    return dict(spin=ball_names.spin_kind(ball_names.ratio(vel, parts[0])),
+                side={'left': 'B', 'middle': 'M', 'right': 'F'}[ball_names.side_of(land[0])],
+                depth=ball_names.DEPTH_LETTER[ball_names.depth_of(land[2])], fast=math.hypot(*vel) >= ball_names.FAST,
+                curve='n' if bend == 0 else 'f' if bend > 0 else 'b', serve=serve)
+
+
+def active(i):
+    """The weaknesses the made-up player has in session i."""
+    return tuple(w for w in WEAKNESSES if w.first <= i <= w.last)
+
+
 def shot(rng, pos, target, speed, top, side_spin=0.0, down=False):
     """Velocity and rotation rate (degrees a second) for a hit from pos towards target with `top` r/s of top (+) or
     back (-) spin, as the log records them. A serve (down) leaves the bat heading down, to bounce on its own side first."""
@@ -85,8 +121,9 @@ def shot(rng, pos, target, speed, top, side_spin=0.0, down=False):
 HABIT = {'A': ((-0.4, 0.5, -35), (0.35, 1.05, 30)), 'B': ((0.3, 0.55, -30), (-0.35, 1.0, 25))}
 
 
-def play_point(log, rng, t, server, miss):
-    """One point from app second t. miss[side] is how often that side misses a shot. Returns (winner, time it ended)."""
+def play_point(log, rng, t, server, miss, weak=()):
+    """One point from app second t. miss[side] is how often that side misses a shot, and side A misses the balls of the
+    weaknesses in `weak` that much more. Returns (winner, time it ended)."""
     s = end(server)
     x = rng.uniform(-0.5, 0.5)
     log.contact(t, f'Toss{server}', (x, 0.95, s * 1.55), (0.0, 2.6, 0.0), game_time=0)
@@ -109,6 +146,7 @@ def play_point(log, rng, t, server, miss):
     t += 0.5
     log.contact(t, f'Table{other(server)}', land, sender=f'Ball{server}')
     hitter, incoming, n = other(server), top, 1
+    came = came_as(vel, rr, land, True)
     while True:
         h = end(hitter)
         # from the bounce to the bat: some balls taken early, on the rise, most later as they fall. The ball is met
@@ -129,7 +167,8 @@ def play_point(log, rng, t, server, miss):
         land = (rng.uniform(-0.65, 0.65), TABLE_Y, -h * rng.uniform(0.3, 1.25))
         vel, rr = shot(rng, pos, land, speed, top, rng.uniform(-15, 15))
         log.contact(t, f'Hit{hitter}', pos, vel, rr, f'Paddle{hitter}')
-        risk = miss[hitter] + (0.06 if speed >= 10.5 else 0) - (0.05 if push else 0) + (0.03 if n == 1 else 0)
+        weak_extra = sum(w.extra for w in weak if hitter == 'A' and w.ball.items() <= came.items())
+        risk = miss[hitter] + weak_extra + (0.06 if speed >= 10.5 else 0) - (0.05 if push else 0) + (0.03 if n == 1 else 0)
         flight = math.dist((pos[0], pos[2]), (land[0], land[2])) / (speed * 0.9)
         if rng.random() < risk:                   # into the net or off the end
             if rng.random() < 0.5:
@@ -143,10 +182,10 @@ def play_point(log, rng, t, server, miss):
         if rng.random() < (0.10 if speed >= 10.5 else 0.04):     # out of the other side's reach: a winner
             log.contact(t + 0.45, 'Floor', (land[0] * 1.5, 0.0, -h * 2.6), sender=f'Ball{hitter}')
             return hitter, t + 0.45
-        hitter, incoming, n = other(hitter), top, n + 1
+        hitter, incoming, n, came = other(hitter), top, n + 1, came_as(vel, rr, land, False)
 
 
-def play_game(log, rng, t, first, miss):
+def play_game(log, rng, t, first, miss, weak=()):
     score = {'A': 0, 'B': 0}
     log.say(t, '[Match] adding a round')
     n = 0
@@ -154,7 +193,7 @@ def play_game(log, rng, t, first, miss):
         deuce = score['A'] >= 10 and score['B'] >= 10
         server = first if (n % 2 == 0 if deuce else (n // 2) % 2 == 0) else other(first)
         t += rng.uniform(3.0, 6.0)
-        winner, t = play_point(log, rng, t, server, miss)
+        winner, t = play_point(log, rng, t, server, miss, weak)
         log.say(t + 0.2, '[Match] Local Response:Continue')
         log.say(t + 0.3, f'[Score] updating gameScore side {winner} from {score[winner]} to {score[winner] + 1}')
         score[winner] += 1
@@ -164,7 +203,7 @@ def play_game(log, rng, t, first, miss):
             return ('A' if a > b else 'B'), t + 1
 
 
-def play_match(log, rng, t, level, miss):
+def play_match(log, rng, t, level, miss, weak=()):
     log.say(t, f'[AI] Difficulty: {level} chosen for the next match')
     log.say(t, '[Match] Starting a single player match against AI')
     log.say(t, '[Match] MoveUserIntoPosition(TableSideA)')
@@ -174,7 +213,7 @@ def play_match(log, rng, t, level, miss):
     won = {'A': 0, 'B': 0}
     g = 0
     while max(won.values()) < 2:
-        winner, t = play_game(log, rng, t, 'A' if g % 2 == 0 else 'B', miss)
+        winner, t = play_game(log, rng, t, 'A' if g % 2 == 0 else 'B', miss, weak)
         won[winner] += 1
         g += 1
         t += rng.uniform(15, 30)
@@ -187,7 +226,7 @@ def expected(mine, theirs):
     return 1 / (1 + 10 ** ((theirs - mine) / 400))
 
 
-def play_online_match(log, rng, t, n, mine, theirs, ranked, miss):
+def play_online_match(log, rng, t, n, mine, theirs, ranked, miss, weak=()):
     """One match against a made-up person, with the server messages that carry the ratings. Returns (time, won)."""
     opp_id, opp = 2000000 + n, f'rival.{n}'
     home = n % 2 == 0           # you are the home player in every other match
@@ -215,7 +254,7 @@ def play_online_match(log, rng, t, n, mine, theirs, ranked, miss):
     won = {'A': 0, 'B': 0}
     g = 0
     while max(won.values()) < 2:
-        winner, t = play_game(log, rng, t, 'A' if g % 2 == 0 else 'B', miss)
+        winner, t = play_game(log, rng, t, 'A' if g % 2 == 0 else 'B', miss, weak)
         won[winner] += 1
         g += 1
         t += rng.uniform(15, 30)
@@ -248,7 +287,7 @@ def write_logs(logs_dir, seed=8):
         miss = {'A': 0.25 - 0.015 * i, 'B': 0.27 if level == 75 else 0.21}
         t = 40.0
         for _ in range(count):
-            t = play_match(log, rng, t, level, dict(miss, A=miss['A'] + form.gauss(0, FORM))) + rng.uniform(40, 80)
+            t = play_match(log, rng, t, level, dict(miss, A=miss['A'] + form.gauss(0, FORM)), active(i)) + rng.uniform(40, 80)
         log.say(t, '[App] Quit')
         name = log_name(start)
         with open(os.path.join(logs_dir, name), 'w', encoding='utf-8', newline='\n') as f:
@@ -277,7 +316,7 @@ def write_online_logs(logs_dir, seed, day):
                             f'"ELO":"{mine}","Rank":"0"}}}}]}}')
             theirs = mine + rng.randint(-160, 160)
             miss = {'A': 0.22 - 0.01 * i + form.gauss(0, FORM), 'B': min(0.34, max(0.14, 0.22 + (mine - theirs) / 1600))}
-            t, won = play_online_match(log, rng, t, n, mine, theirs, ranked, miss)
+            t, won = play_online_match(log, rng, t, n, mine, theirs, ranked, miss, active(day + i))
             if ranked:
                 e = expected(mine, theirs)
                 mine += max(1, round(32 * (1 - e))) if won else -max(1, round(32 * e))

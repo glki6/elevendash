@@ -86,6 +86,8 @@ class OnItemsThatAreKindsOfBall(Guards):
 
 
 class OnAPlanWithNoItem(Guards):
+    patches = {'Z_MIN': 1e9}         # the demo's own plan has items: this finder clears no kind of ball
+
     def test_there_is_no_brief_to_make_and_it_says_so(self):
         with self.assertRaisesRegex(ValueError, 'no training plan yet'):
             coach.make(self.build, 'standard')

@@ -1,6 +1,6 @@
-"""The training plan as the builder writes it, on the generated demo logs: a player whose plan has no item, and (with the
-finder's thresholds lowered, since the demo has too few balls to stand out under the real ones) one whose plan has the
-most items it can have. Every number is checked against the records the build itself holds."""
+"""The training plan as the builder writes it, on the generated demo logs: the made-up player's own plan, with the weaknesses
+sample.py plants in it; a plan of no item (the finder given a bar no kind of ball clears); and (with the finder's thresholds
+lowered) one whose plan has the most items it can have. Every number is checked against the records the build itself holds."""
 import contextlib
 import io
 import json
@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
-from elevendash import cli, drills, facts, kinds, machine, names, practice, trainplan  # noqa: E402
+from elevendash import cli, drills, facts, kinds, machine, names, practice, sample, trainplan  # noqa: E402
 
 PLAN_SETS = ('plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine')
 
@@ -51,8 +51,36 @@ class Built(unittest.TestCase):
         return out
 
 
+class Planted(Built):
+    """The demo player has the weaknesses sample.WEAKNESSES plants: one kind of ball each, so the demo shows every state."""
+
+    def test_the_planted_kinds_are_the_items_with_their_states(self):
+        got = {r['key']: r['status'] for r in self.rows('plan')}
+        # a slow topspin ball to the backhand side curving toward it; the return of a long topspin serve to the backhand
+        # side curving toward the forehand side; both still to work on. A slow topspin ball to the middle curving toward the
+        # forehand side was fixed in the latest sessions: reached.
+        self.assertEqual(got, {'A-t-B-s-bB': 'working', 'R-t-B-l-fF': 'working', 'A-t-M-s-fF': 'reached'})
+        self.assertEqual(len(sample.WEAKNESSES), len(got))
+
+    def test_the_recent_window_is_a_part_of_the_level_and_the_working_items_have_presets(self):
+        (w,) = self.rows('plan_window')
+        self.assertLess(w['recentSessions'], len([s for s in sample.SESSIONS if s[0] == w['level']]))
+        presets = {r['item'] for r in self.rows('plan_machine')}
+        self.assertLessEqual({r['key'] for r in self.rows('plan') if r['status'] == 'working'}, presets)
+        self.assertTrue(all(r['balls'] >= machine.MIN_BALLS for r in self.rows('plan_machine')))
+
+    def test_the_history_shows_the_fix(self):
+        states = {r['key']: r['states'] for r in self.rows('plan_progress')}
+        self.assertTrue(states['A-t-M-s-fF'].startswith('1') and states['A-t-M-s-fF'].endswith('0'))
+        self.assertTrue(all(s.endswith('1') for k, s in states.items() if k != 'A-t-M-s-fF'))
+
+    def test_the_online_side_has_an_item_too(self):
+        self.assertTrue(self.rows('plan_h'))
+
+
 class NoItems(Built):
-    """The demo player has no kind of ball that clearly costs him: the plan has no item, and says why."""
+    """With the finder given a bar no kind of ball clears the plan has no item, and says why."""
+    patches = {'Z_MIN': 1e9}
 
     def test_the_plan_is_empty_and_well_formed(self):
         for name in PLAN_SETS[1:]:
