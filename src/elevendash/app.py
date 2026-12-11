@@ -20,6 +20,7 @@ the phone key on every request; see "the phone, over Tailscale" below.
 """
 import contextlib
 import datetime
+import hashlib
 import http.server
 import ipaddress
 import json
@@ -714,13 +715,15 @@ class App:
     @staticmethod
     def _seen_of(data, written):
         """What a ball machine file (bytes) holds, as the page lists it (machine.inventory), with when (at) and whether
-        the app wrote it (the game takes a written file only when Eleven starts again). Worked out before a write, so a
-        file it cannot list is never sent."""
+        the app wrote it (the game takes a written file only when Eleven starts again), and the file itself (file, and
+        its sha256), which the player's changes are made on. Worked out before a write, so a file it cannot list is
+        never sent."""
         return dict(machine.inventory(machine.read(data)), at=datetime.datetime.now().isoformat(timespec='seconds'),
-                    written=written)
+                    written=written, file=data.decode('utf-8-sig'), sha256=hashlib.sha256(data).hexdigest())
 
     def _seen_keep(self, v):
-        """Keep v as what the Quest holds, for _machine_seen. The Quest is what counts: a failed write here is let go."""
+        """Keep v as what the Quest holds, for _machine_seen. The Quest is what counts: a failed write here is let go.
+        Returns v as the page gets it (_shown)."""
         path = os.path.join(self.ws.root, MACHINE_BACKUPS, MACHINE_SEEN)
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -730,17 +733,26 @@ class App:
             os.replace(path + '.tmp', path)
         except OSError:
             pass
-        return v
+        return self._shown(v)
 
-    def _machine_seen(self):
-        """What the Quest's ball machine file held when the app last read or wrote it (_seen_of), or None."""
+    @staticmethod
+    def _shown(v):
+        """What the page gets of a _seen_of: the list, without the file."""
+        return {k: x for k, x in v.items() if k not in ('file', 'sha256')}
+
+    def _machine_seen(self, whole=False):
+        """What the Quest's ball machine file held when the app last read or wrote it (_seen_of), or None (also for a
+        record from before the app kept the file: the player reads the Quest again). As the page gets it (_shown)
+        unless whole."""
         path = os.path.join(self.ws.root, MACHINE_BACKUPS, MACHINE_SEEN)
         try:
             with open(path, encoding='utf-8') as f:
                 v = json.load(f)
-            return v if isinstance(v, dict) and isinstance(v.get('plan'), list) else None
         except (OSError, ValueError):
             return None
+        if not (isinstance(v, dict) and isinstance(v.get('plan'), list) and isinstance(v.get('file'), str)):
+            return None
+        return v if whole else self._shown(v)
 
     def machine_view(self):
         """Every plan item with ball machine settings (needs: still to work on, picked unless the page says otherwise),
@@ -783,20 +795,55 @@ class App:
                 raise ValueError('There is no ball machine file on the Quest yet. In Eleven, open the ball machine, save '
                                  'any preset once, then try again.')
             text, info = machine.merge(before, plan, rows, picks)
-            data = text.encode('utf-8')
-            if data == before:
-                return dict(info, same=True, backup='', game=self._seen_keep(self._seen_of(before, False)))
-            seen = self._seen_of(data, True)            # before anything is kept or sent
-            if fetch.machine_get(host) != before:
-                raise ValueError('The ball machine file on the Quest changed while this ran. Close the ball machine menu '
-                                 'in Eleven and try again.')
-            d, _ = self._machine_kept()
-            os.makedirs(d, exist_ok=True)
-            kept = os.path.join(d, datetime.datetime.now().strftime('BallLauncherSettings-%Y%m%d-%H%M%S.json'))
-            with open(kept, 'wb') as f:
-                f.write(before)
-            fetch.machine_put(host, data)
-            return dict(info, same=False, backup=kept, game=self._seen_keep(seen))
+            return self._machine_write(host, before, text.encode('utf-8'), info)
+        finally:
+            self.machine_lock.release()
+
+    def _machine_write(self, host, before, data, info):
+        """Send data in place of before (the file as read a moment ago, under machine_lock), after keeping a copy of
+        before for Put back. Nothing is sent when nothing changed, or when the file changed again meanwhile."""
+        if data == before:
+            return dict(info, same=True, backup='', game=self._seen_keep(self._seen_of(before, False)))
+        seen = self._seen_of(data, True)            # before anything is kept or sent
+        if fetch.machine_get(host) != before:
+            raise ValueError('The ball machine file on the Quest changed while this ran. Close the ball machine menu '
+                             'in Eleven and try again.')
+        d, _ = self._machine_kept()
+        os.makedirs(d, exist_ok=True)
+        at = datetime.datetime.now()
+        while True:                                 # one copy a second at most: never over an earlier one
+            kept = os.path.join(d, at.strftime('BallLauncherSettings-%Y%m%d-%H%M%S.json'))
+            if not os.path.exists(kept):
+                break
+            at += datetime.timedelta(seconds=1)
+        with open(kept, 'wb') as f:
+            f.write(before)
+        fetch.machine_put(host, data)
+        return dict(info, same=False, backup=kept, game=self._seen_keep(seen))
+
+    def machine_edit(self, steps, base=None):
+        """The player's own changes to the ball machine file (machine.edit), made on the file as the app last read or
+        wrote it. Without base, what it would hold (game), the changes in words and the file they were made on (base:
+        its sha256), and nothing is sent. With base, the same sent to the Quest as Add to game sends (a copy kept
+        first), provided both the app's copy and the Quest's file are still that file: else the player reads it again
+        and sees the changes on what it holds then."""
+        seen = self._machine_seen(whole=True)
+        if not seen:
+            raise ValueError('Read the Quest first: the app has no copy of its ball machine file to change yet.')
+        if base is None:
+            text, changes = machine.edit(seen['file'], steps)
+            return {'game': self._shown(dict(self._seen_of(text.encode('utf-8'), seen.get('written')), at=seen.get('at'))),
+                    'changes': changes, 'base': seen['sha256']}
+        host = self._machine_host()
+        if not self.machine_lock.acquire(blocking=False):
+            raise ValueError('the ball machine file is being written already')
+        try:
+            before = fetch.machine_get(host)
+            if before is None or base != seen.get('sha256') or hashlib.sha256(before).hexdigest() != base:
+                raise ValueError('The ball machine file on the Quest changed since it was read (Eleven saves it too). '
+                                 'Read the Quest again: your changes are tried on what it holds then.')
+            text, changes = machine.edit(before, steps)
+            return self._machine_write(host, before, text.encode('utf-8'), {'changes': changes})
         finally:
             self.machine_lock.release()
 
@@ -1404,10 +1451,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/machine' and m == 'GET':
                 return self._send(200, app.machine_view())
             if path == '/api/machine' and m == 'POST':
-                body = self._body(4096)
+                body = self._body(1 << 16)
                 action, picks = body.get('action'), body.get('items')
-                if action not in ('put', 'undo', 'read'):
-                    raise ValueError('action must be put, undo or read')
+                if action not in ('put', 'undo', 'read', 'edit'):
+                    raise ValueError('action must be put, undo, read or edit')
+                if action == 'edit':
+                    steps, base = body.get('changes'), body.get('base')
+                    if not isinstance(steps, list) or len(steps) > 500 or not (base is None or isinstance(base, str) and len(base) == 64):
+                        raise ValueError('changes must be a list of at most 500, and base the sha256 of the file they were shown on')
+                    try:
+                        return self._send(200, app.machine_edit(steps, base))
+                    except fetch.QuestUnreachable:
+                        return self._send(502, {'error': 'unreachable'})
                 if picks is not None and (not isinstance(picks, list) or len(picks) > 50
                                           or not all(isinstance(k, str) and len(k) <= 40 for k in picks)):
                     raise ValueError('items must be a list of plan item keys')

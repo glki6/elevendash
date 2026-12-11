@@ -163,7 +163,9 @@ KEEP = {
     "item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own "
     "with the same name. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy "
     "back. In the game lists what the file holds, as the app last read or wrote it: the plan's drills, your own drills, "
-    "your presets and the shots you saved from play.",
+    "your presets and the shots you saved from play. There you can remove presets and drills, group presets into drills "
+    "of your own and switch them on in a drill: nothing is sent until Write to the Quest, which keeps a copy of the "
+    "file first.",
 }
 
 _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"), "your opponent's"),

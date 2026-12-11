@@ -231,6 +231,9 @@ class FollowUp(unittest.TestCase):
         self.assertEqual(plans.done_text(dict(d, balls=0, other_balls=0), 'in its time'), 'No ball machine practice of it in its time.')
         self.assertEqual(plans.done(ask, RUNS, after=r['created'], upto='2030-01-02 09:30:00')['balls'], 0)
         self.assertEqual(plans.done(ask, None), {'read': False})
+        # a preset the player kept in a drill of theirs (machine.KEPT) is theirs, and still counts for its item
+        kept = [dict(r, presets=[dict(x, ours=False) for x in r['presets']]) for r in RUNS]
+        self.assertEqual(plans.done(ask, kept, after=r['created'])['balls'], 30)
         self.assertEqual(plans.practice_state(ask, {'read': False}), 'not read')
         self.assertEqual(plans.practice_state(ask, dict(d, balls=5)), 'too little')
         self.assertEqual(plans.practice_state(ask, dict(d, balls=0)), 'not found')
