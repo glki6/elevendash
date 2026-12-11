@@ -245,6 +245,7 @@
 .er-psince b{color:var(--color-fg);font-variant-numeric:tabular-nums}
 .er-psince .er-chg{min-width:0;margin-left:0;white-space:nowrap}
 .er-ptrend{position:relative;min-height:118px;min-width:0}
+.er-ptrend.er-pnochart{min-height:0}
 .er-ptrend svg{display:block;max-width:100%}
 .er-plan.keep{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
 .er-plan.keep .er-pitem{grid-template-columns:minmax(0,1fr)}
@@ -4191,6 +4192,16 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
 
   const trend = (box, r, pts, g, level) => {
+    // too few sessions to draw: say why in its place (a rare kind of ball may never come 10 times in one session)
+    const need = (planWindow() || {}).trendTries;
+    box.classList.toggle('er-pnochart', pts.length < 3 && need != null);
+    if (pts.length < 3 && need != null) {
+      box.replaceChildren(ER.el('p', 'er-muted', pts.length === 0
+        ? ER.tr('No chart yet: a session is a point on the chart once it had {0} or more of these balls, and none of yours has had that many.', need)
+        : ER.tr(pts.length === 1 ? 'No chart yet: a session is a point on the chart once it had {0} or more of these balls; 1 of yours has, and the chart needs 3.'
+          : 'No chart yet: a session is a point on the chart once it had {0} or more of these balls; {1} of yours have, and the chart needs 3.', need, pts.length)));
+      return;
+    }
     if (!pts.length || ER.few(box, pts.length)) return;
     const W = Math.max(220, box.clientWidth || 320), H = 118;
     const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), level));
@@ -4600,7 +4611,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   // A focus of the AI's plan that names no item of the Training plan (one made while the plan had no item): its title,
   // what the data shows and its coaching, without the dashboard's numbers or ball machine settings
   const freeItem = (ai, level) => {
-    const li = ER.el('li', 'er-pitem er-pai'), a = ER.el('div'), b = ER.el('div');
+    const li = ER.el('li', 'er-pitem er-pai er-pfree'), a = ER.el('div'), b = ER.el('div');
     const head = ER.el('div', 'er-phead');
     head.appendChild(ER.el('h3', null, ai.title || ai.item || ''));
     a.append(head, ER.el('span', 'er-ptag ai', ER.tr("Your AI's focus · {0}", ai.plan)));

@@ -218,7 +218,7 @@
           if (li.length !== 1) wrong.push(r.key + ': ' + li.length + ' elements');
           else if (!li[0].closest(r.status === 'reached' ? '#plan-keep' : '#plan-items')) wrong.push(r.key + ': in the wrong group for ' + r.status);
         }
-        const all = qa('#plan-items > li.er-pitem, #plan-keep > li.er-pitem');
+        const all = qa('#plan-items > li.er-pitem:not(.er-pfree), #plan-keep > li.er-pitem');
         check('plan: every item is on the page under its key, in the group its status says', !wrong.length && all.length === items.length,
           items.length + ' items, ' + all.length + ' on the page' + (wrong.length ? '; ' + wrong.join('; ') : ''));
       }
@@ -258,28 +258,32 @@
       const keep = qa('#plan-keep .er-pitem'), trendRows = ER.rows('plan_trend') || [];
       const folded = keep.every((li) => li.classList.contains('er-pshort') && li.querySelector('.er-pline')
         && li.querySelector('details.er-more') && !li.querySelector('details.er-more').open && !li.querySelector('.er-ptrend svg'));
-      // (2026-12-09) a trend of three sessions or more is drawn when the fold opens; one of one or two is left out, as
-      // every line chart of fewer than three points is, and the item's line says where it stands
+      // (2026-12-11) a trend of three sessions or more is drawn when the fold opens; in place of one of fewer, a note says
+      // why there is no chart (a session counts once it had the window's trendTries of these balls)
       let drawn = true, left = true;
       const nOf = (li) => trendRows.filter((r) => 'plan-' + r.item === li.id && r.value != null).length;
-      const k0 = keep.find((li) => nOf(li) >= 3), k1 = keep.find((li) => nOf(li) > 0 && nOf(li) < 3);
+      const noChart = (li) => {
+        const n = li.querySelector('.er-ptrend.er-pnochart');
+        return !!n && /^No chart yet: a session is a point on the chart once it had \d+ or more/.test(n.textContent) && !li.querySelector('.er-ptrend svg');
+      };
+      const k0 = keep.find((li) => nOf(li) >= 3), k1 = keep.find((li) => nOf(li) < 3);
       for (const [li, full] of [[k0, true], [k1, false]]) {
         if (!li) continue;
         const d = li.querySelector('details.er-more');
         d.open = true;
         if (full) drawn = !!(await until(() => li.querySelector('.er-ptrend svg'), 3000));
-        else left = !!(await until(() => li.querySelector('.er-ptrend.er-few') && !li.querySelector('.er-ptrend svg'), 3000));
+        else left = !!(await until(() => noChart(li), 3000));
         d.open = false;
       }
       const quiet = !/nothing to compare yet|so there is nothing to follow/.test(q('#plan').innerText);
       if (!keep.length) skip('coaching: an item already working is one line, its chart drawn when opened', 'no item is already working');
       else check('coaching: an item already working is one line, its chart drawn when opened', folded && drawn && left,
-        keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn') + (left ? '' : '; a chart of under three sessions drawn'));
+        keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn') + (left ? '' : '; under three sessions, and no note saying why'));
       check('coaching: no item says there is nothing to compare', quiet, quiet ? '' : 'says nothing to compare');
 
-      // a chart for an item still to work on: a point for each session it has a number in (three or more), or the short
-      // note (one or two); none for an item with no number
-      const lis = qa('#plan-items > li.er-pitem');
+      // a chart for an item still to work on: a point for each session it has a number in (three or more), or a note
+      // saying why there is none (fewer, none included: a rare kind of ball may never come often enough in one session)
+      const lis = qa('#plan-items > li.er-pitem:not(.er-pfree)');
       if (!lis.length) skip('plan trend: each item still to work on has a point for each session it has a number in', 'no item is still to work on');
       else {
         const wrong = [];
@@ -289,9 +293,7 @@
           if (n >= 3) {
             const pts = svg ? svg.querySelectorAll('circle').length - 1 : -1;     // the ring that follows the pointer is the extra one
             if (pts !== n) wrong.push(key + ': ' + pts + ' points for ' + n + ' sessions');
-          } else if (n > 0) {
-            if (svg || !li.querySelector('.er-ptrend.er-few')) wrong.push(key + ': ' + n + ' sessions, not the short note');
-          } else if (svg) wrong.push(key + ': a chart with no number');
+          } else if (!noChart(li)) wrong.push(key + ': ' + n + ' sessions, and no note saying why there is no chart');
         }
         check('plan trend: each item still to work on has a point for each session it has a number in', !wrong.length, lis.length + ' items' + (wrong.length ? '; ' + wrong.join('; ') : ''));
       }
