@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from elevendash import machine  # noqa: E402
+from elevendash import app, machine  # noqa: E402
 
 # (preset as saved: x, y, z, horizontalAngle, verticalAngle, topBottom, leftRight, speed),
 # (the launch the game logged for it: position, velocity, rotation rate). Three presets with no spread, from a log of
@@ -260,13 +260,14 @@ class File(unittest.TestCase):
         text2, info2 = machine.merge(machine.dump(v), PLAN, ROWS, ['A-CP-b', 'A-t-B-f-n'], today='2026-12-02', rng=random.Random(1))
         new2 = machine.read(text2)
         drills2, data2 = new2['userDrills'], new2['shots']['data']
-        self.assertEqual([d['name'] for d in drills2], ['Mine', 'Empty', 'Two of the plan'] + [a['name'] for a in info2['added']])
-        self.assertEqual(drills2[2]['shots'], [])                               # kept, less the plan's old presets
-        for d in drills2[3:]:
+        # the player's drill of the plan's old presets alone goes (no drill is left empty); one already empty stays
+        self.assertEqual([d['name'] for d in drills2], ['Mine', 'Empty'] + [a['name'] for a in info2['added']])
+        self.assertEqual(info2['emptied'], ['Two of the plan'])
+        for d in drills2[2:]:
             self.assertEqual([data2[x['shotKey']]['DataName'] for x in d['shots']], [d['name']])
-        self.assertEqual(new2['selectedDrillId'], drills2[4]['id'])
+        self.assertEqual(new2['selectedDrillId'], drills2[3]['id'])
         v2 = machine.read(text2)
-        v2['selectedDrillId'] = drills2[4]['id']
+        v2['selectedDrillId'] = drills2[3]['id']
         new3 = machine.read(machine.merge(machine.dump(v2), PLAN, ROWS, ['A-t-M-s-n'], today='2026-12-03')[0])
         self.assertEqual(new3['selectedDrillId'], new3['userDrills'][-1]['id'])
         v2['selectedDrillId'] = 'builtin_forehand_warmup'                       # a drill of the game's own stays picked
@@ -377,7 +378,7 @@ class File(unittest.TestCase):
         self.assertEqual(new['shots'], old['shots'])
         self.assertEqual(new['userDrills'][:-1], [d for d in old['userDrills'] if d['id'] != own])   # the plan's drill for it goes
         self.assertEqual(new['selectedDrillId'], made['id'])                                      # the pick follows it
-        # Add to game again: the kept preset and the new drill stay, the other plan preset and its drill are replaced
+        # adding from the plan again: the kept preset and the new drill stay, the other plan preset and its drill are replaced
         again = machine.read(machine.merge(machine.dump(new), PLAN, ROWS, ['A-t-M-s-n'], today='2026-12-02')[0])
         self.assertIn(plan_key, again['shots']['data'])
         self.assertIn(made, again['userDrills'])
@@ -388,7 +389,7 @@ class File(unittest.TestCase):
 
     def test_a_drill_of_yours_stays_yours(self):
         # "Mine" holds a plan preset and one of the player's: taking out or removing theirs leaves it looking like one
-        # of the dashboard's, so the plan preset left is kept, and Add to game leaves the drill
+        # of the dashboard's, so the plan preset left is kept, and adding from the plan leaves the drill
         for step in ({'do': 'out', 'id': 'usr_11111111', 'key': 'GHIJKL'}, {'do': 'remove', 'key': 'GHIJKL'}):
             with self.subTest(step=step['do']):
                 text, _ = machine.edit(self.drilled_file(), [step])
@@ -439,7 +440,7 @@ class File(unittest.TestCase):
                             ([{'do': 'drill', 'name': 'None', 'keys': []}], 'Tick the presets'),
                             ([{'do': 'switch', 'id': 'usr_11111111', 'key': 'GHIJKL', 'on': 'yes'}], 'on \\(true or false\\)'),
                             ([{'do': 'add', 'id': 'usr_22222222', 'key': 'ABCDEF'}], 'one the training plan made'),
-                            ([{'do': 'rename'}], 'unknown change'),
+                            ([{'do': 'shuffle'}], 'unknown change'),
                             ({'do': 'remove'}, 'must be a list')):
             with self.subTest(steps=steps), self.assertRaisesRegex(ValueError, said):
                 machine.edit(self.drilled_file(), steps)
@@ -451,6 +452,90 @@ class File(unittest.TestCase):
             machine.edit(made_up_file(), [{'do': 'drill', 'name': 'New', 'keys': ['ABCDEF']}])
         self.assertEqual(machine.read(machine.edit(made_up_file(), [{'do': 'remove', 'key': 'GHIJKL'}])[0])['shots']['data'].keys(),
                          {'ABCDEF', 'MNOPQR'})                                  # removing works in an older file
+
+    def test_the_plan_as_a_change(self):
+        import json
+        import random
+        step = [{'do': 'plan', 'items': ['A-CP-b', 'A-t-B-f-n']}]
+        text, changes = machine.edit(self.drilled_file(), step, plan=(PLAN, ROWS), today='2026-12-01')
+        # what adding from the plan made, its keys and ids following from the steps up to it, and said in words
+        self.assertEqual(text, machine.merge(self.drilled_file(), PLAN, ROWS, ['A-CP-b', 'A-t-B-f-n'], today='2026-12-01',
+                                             rng=random.Random(json.dumps(step, sort_keys=True)))[0])
+        self.assertEqual(changes, ["Add 2 presets from your training plan as 13.1 to 14.1, each a drill of its own; the plan's "
+                                   'earlier preset and its drill go; it leaves your drill "Mine"; your own presets are switched '
+                                   'off'])
+        # so a later step can name a preset it made, on the file as Eleven saved it since too
+        made = [k for k, p in machine.read(text)['shots']['data'].items() if machine.ours(p)]
+        more = step + [{'do': 'remove', 'key': made[1]}]
+        v = machine.read(self.drilled_file())
+        v['shots']['data']['GHIJKL']['DataName'] = '12.2 Long push, renamed'
+        for start in (self.drilled_file(), machine.dump(v)):
+            text2, _ = machine.edit(start, more, plan=(PLAN, ROWS), today='2026-12-01')
+            self.assertEqual([k for k, p in machine.read(text2)['shots']['data'].items() if machine.ours(p)], made[:1])
+        # a drill made in the game of the plan's presets alone, picked there: it goes, and the pick moves to a drill left
+        v = machine.read(text)
+        v['userDrills'].append(dict(v['userDrills'][0], id='usr_44444444', name='Both',
+                                    shots=[{'shotKey': k, 'isActive': 'True'} for k in made]))
+        v['selectedDrillId'] = 'usr_44444444'
+        again = [{'do': 'plan', 'items': ['A-CP-b']}]
+        text3, changes = machine.edit(machine.dump(v), again, plan=(PLAN, ROWS), today='2026-12-01')
+        self.assertEqual(changes, ["Add 1 preset from your training plan as 13.1, a drill of its own; the plan's earlier presets "
+                                   'and their drills go; your drill "Both" held only them, so it goes too'])
+        after = machine.read(text3)
+        self.assertNotIn('usr_44444444', [d['id'] for d in after['userDrills']])
+        self.assertIn(after['selectedDrillId'], [d['id'] for d in after['userDrills']])
+        self.assertTrue(all(d['shots'] for d in after['userDrills'] if d['name'] != 'Empty'))
+        self.assertEqual(machine.merge(machine.dump(v), PLAN, ROWS, ['A-CP-b'], today='2026-12-01',
+                                       rng=random.Random(json.dumps(again, sort_keys=True)))[0], text3)   # the CLI's too
+        for steps, plan, said in (([{'do': 'plan', 'items': ['A-CP-b']}], None, 'not at hand'),
+                                  ([{'do': 'plan'}], (PLAN, ROWS), 'must be a list'),
+                                  ([{'do': 'plan', 'items': []}], (PLAN, ROWS), 'at least one item'),
+                                  ([{'do': 'plan', 'items': ['nope']}], (PLAN, ROWS), 'no ball machine settings')):
+            with self.subTest(steps=steps), self.assertRaisesRegex(ValueError, said):
+                machine.edit(self.drilled_file(), steps, plan=plan)
+
+    def test_rename(self):
+        old, new, changes = self.changed([{'do': 'rename', 'key': 'GHIJKL', 'name': ' Short push '},
+                                          {'do': 'rename', 'id': 'usr_11111111', 'name': 'Warm-up'}])
+        self.assertEqual(changes, ['Rename 12.2 Long push to "12.2 Short push"', 'Rename the drill "Mine" to "Warm-up"'])
+        old['shots']['data']['GHIJKL']['DataName'] = '12.2 Short push'          # its number stays
+        old['userDrills'][0]['name'] = 'Warm-up'
+        self.assertEqual(new, old)                                              # and nothing else changes
+        # a plan preset renamed is yours, with the plan's drill for it, so adding from the plan leaves both
+        _, new, changes = self.changed([{'do': 'rename', 'key': 'MNOPQR', 'name': 'Topspin, slow'}])
+        self.assertEqual(changes, ['Rename 40.1 Slower ball topspin to "40.1 Topspin, slow", and its drill (yours now: adding '
+                                   'from the plan leaves it)'])
+        self.assertFalse(machine.ours(new['shots']['data']['MNOPQR']))
+        self.assertEqual(new['userDrills'][1]['name'], '40.1 Topspin, slow')
+        after = machine.read(machine.merge(machine.dump(new), PLAN, ROWS, ['A-CP-b'], today='2026-12-02')[0])
+        self.assertEqual(after['shots']['data']['MNOPQR']['DataName'], '40.1 Topspin, slow')
+        self.assertIn('usr_22222222', [d['id'] for d in after['userDrills']])
+        # renamed again: its drill, named as it is, follows
+        _, new, changes = self.changed([{'do': 'rename', 'key': 'MNOPQR', 'name': 'One'}, {'do': 'rename', 'key': 'MNOPQR', 'name': 'Two'}])
+        self.assertEqual(changes[1], 'Rename 40.1 One to "40.1 Two", and its drill')
+        self.assertEqual(new['userDrills'][1]['name'], '40.1 Two')
+        # a drill the plan made, renamed: yours too
+        _, new, changes = self.changed([{'do': 'rename', 'id': 'usr_22222222', 'name': 'Slow topspin'}])
+        self.assertEqual(changes, ['Rename the drill "40.1 Slower ball topspin" to "Slow topspin" (yours now: adding from the plan '
+                                   'leaves it)'])
+        self.assertFalse(machine.ours(new['shots']['data']['MNOPQR']))
+        # the number counts in the 40 characters a name may have
+        self.changed([{'do': 'rename', 'key': 'GHIJKL', 'name': 'x' * 35}])
+        for steps, said in (([{'do': 'rename', 'key': 'GHIJKL', 'name': 'x' * 36}], 'name of 1 to 35 characters'),
+                            ([{'do': 'rename', 'id': 'usr_11111111', 'name': 'x' * 41}], 'name of 1 to 40 characters'),
+                            ([{'do': 'rename', 'key': 'GHIJKL', 'name': '  '}], 'name of 1 to'),
+                            ([{'do': 'rename', 'key': 'GHIJKL', 'name': 'a\tb'}], 'name of 1 to'),
+                            ([{'do': 'rename', 'key': 'GHIJKL', 'name': 'Long push'}], 'has that name already'),
+                            ([{'do': 'rename', 'id': 'usr_11111111', 'name': 'Mine'}], 'has that name already'),
+                            ([{'do': 'rename', 'key': 'GONE00', 'name': 'x'}], 'no longer in the ball machine file'),
+                            ([{'do': 'rename', 'id': 'usr_99999999', 'name': 'x'}], 'That drill is no longer')):
+            with self.subTest(steps=steps), self.assertRaisesRegex(ValueError, said):
+                machine.edit(self.drilled_file(), steps)
+        # a preset with no number: the whole name
+        v = machine.read(self.drilled_file())
+        v['shots']['data']['GHIJKL']['DataName'] = 'Push'
+        _, new, _ = self.changed([{'do': 'rename', 'key': 'GHIJKL', 'name': 'x' * 40}], machine.dump(v))
+        self.assertEqual(new['shots']['data']['GHIJKL']['DataName'], 'x' * 40)
 
     def test_not_a_file(self):
         for bad in ('', 'nope', '[]', '{"shots": {}}', '{"shots": {"data": {"A": 1}}}'):
@@ -465,7 +550,7 @@ class OnTheQuest(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        from elevendash import app, workspace
+        from elevendash import workspace
         from fake_quest import FakeQuest
         self.tmp = tempfile.TemporaryDirectory()
         self.quest = FakeQuest({'logs/ALL-12.01.2026.4.59.08.PM.log': b'a log', machine.QUEST_DIR + '/' + machine.FILE: made_up_file().encode('utf-8'),
@@ -569,7 +654,7 @@ class OnTheQuest(unittest.TestCase):
         # written: exactly the file shown, the earlier one kept for Put back
         before = self.on_quest()
         self.assertEqual(r['base'], hashlib.sha256(before).hexdigest())
-        w = self.app.machine_edit(steps, r['base'])
+        w = self.app.machine_edit(steps, r['base'], r['result'])
         self.assertFalse(w['same'])
         self.assertEqual(len(puts()), 1)
         self.assertEqual(self.on_quest(), machine.edit(before, steps)[0].encode('utf-8'))
@@ -579,7 +664,7 @@ class OnTheQuest(unittest.TestCase):
             self.assertEqual(f.read(), before)
         # more changes on the file as written; a second write in the same second keeps its own copy
         r2 = self.app.machine_edit([{'do': 'ungroup', 'id': w['game']['drills'][-1]['id']}])
-        w2 = self.app.machine_edit([{'do': 'ungroup', 'id': w['game']['drills'][-1]['id']}], r2['base'])
+        w2 = self.app.machine_edit([{'do': 'ungroup', 'id': w['game']['drills'][-1]['id']}], r2['base'], r2['result'])
         self.assertNotEqual(w2['backup'], w['backup'])
         self.assertEqual(len(self.app._machine_kept()[1]), 2)
         self.app.machine_undo()
@@ -589,17 +674,46 @@ class OnTheQuest(unittest.TestCase):
         with self.quest.lock:
             self.quest.files[path] = File.drilled_file().encode('utf-8')
         n = len(puts())
-        with self.assertRaisesRegex(ValueError, 'changed since it was read'):
-            self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], shown['base'])
+        with self.assertRaisesRegex(app.Stale, 'changed since it was read'):
+            self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], shown['base'], shown['result'])
         # read again (in another tab, say): the changes shown before are on a file no longer held, so still refused,
         # until they are shown again on the file read
         self.app.machine_read()
-        with self.assertRaisesRegex(ValueError, 'changed since it was read'):
-            self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], shown['base'])
+        with self.assertRaisesRegex(app.Stale, 'changed since it was read'):
+            self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], shown['base'], shown['result'])
         self.assertEqual(len(puts()), n)
         again = self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}])
-        self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], again['base'])
+        self.app.machine_edit([{'do': 'remove', 'key': 'GHIJKL'}], again['base'], again['result'])
         self.assertNotIn(b'GHIJKL', self.on_quest())
+
+    def test_the_plan_added_with_your_changes(self):
+        with self.quest.lock:
+            self.quest.files[machine.QUEST_DIR + '/' + machine.FILE] = File.drilled_file().encode('utf-8')
+        self.app.machine_read()
+        before = self.on_quest()
+        # the plan's presets added in the list of changes, renamed and grouped there before one write
+        r = self.app.machine_edit([{'do': 'plan', 'items': ['A-CP-b', 'A-t-B-f-n']}])
+        made = [p['key'] for p in r['game']['plan']]
+        steps = [{'do': 'plan', 'items': ['A-CP-b', 'A-t-B-f-n']}, {'do': 'rename', 'key': made[0], 'name': 'My chop'},
+                 {'do': 'drill', 'name': 'Plan session', 'keys': made}]
+        r = self.app.machine_edit(steps)
+        self.assertEqual(r['changes'][1:], ['Rename 13.1 Light backspin chop/push to "13.1 My chop", and its drill (yours now: '
+                                            'adding from the plan leaves it)',
+                                            'New drill "Plan session" with 2 presets (in place of the plan\'s own drill for it)'])
+        w = self.app.machine_edit(steps, r['base'], r['result'])
+        self.assertEqual(hashlib.sha256(self.on_quest()).hexdigest(), r['result'])
+        self.assertEqual(w['game']['drills'], r['game']['drills'])
+        with open(w['backup'], 'rb') as f:
+            self.assertEqual(f.read(), before)
+        # a rebuild between showing the changes and writing them changes the plan: refused, nothing sent
+        shown = self.app.machine_edit([{'do': 'plan', 'items': ['A-CP-b']}])
+        rows = [dict(m, top=m.get('top', 0) + 1) if m['item'] == 'A-CP-b' else m for m in ROWS]
+        with open(os.path.join(self.ws.build, 'plan_machine.json'), 'w', encoding='utf-8') as f:
+            json.dump({'rows': [dict(m, speed=m.get('speed', 10.0) + 1) for m in rows]}, f)
+        puts = len([m for m in self.quest.methods() if m == 'PUT'])
+        with self.assertRaisesRegex(app.Stale, 'training plan changed'):
+            self.app.machine_edit([{'do': 'plan', 'items': ['A-CP-b']}], shown['base'], shown['result'])
+        self.assertEqual(len([m for m in self.quest.methods() if m == 'PUT']), puts)
 
     def test_a_record_without_the_file_is_not_read_yet(self):
         os.makedirs(self.kept, exist_ok=True)

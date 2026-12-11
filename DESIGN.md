@@ -230,21 +230,27 @@ The owner kept this board over four new directions; it was refined inside its lo
   nothing), and a target from the player's own better sessions (when sessions differ only by chance it sits at the
   player's average, so reaching it was a coin flip).
 - **Ball machine manager** (2026-12-11). Since the game's drill update, Eleven's ball machine is used by picking a
-  drill, and the presets are one long list to scroll. So Add to game (once Train in game) makes each plan item a drill
-  of its own, holding its one preset, named as the preset is. The dashboard's drills are told apart only by what they
-  hold (exactly one preset, the dashboard's), never by a name or id, since the game rewrites those on its own saves;
-  a drill of the player's own keeps its other presets, and the game's picked drill moves to the new one of its item.
-  In the game lists the file as the app last read or wrote it, in the game's own order and with each drill's own
+  drill, and the presets are one long list to scroll. So adding from the plan (once Train in game, then Add to game)
+  makes each plan item a drill of its own, holding its one preset, named as the preset is. The dashboard's drills are
+  told apart only by what they hold (exactly one preset, the dashboard's), never by a name or id, since the game
+  rewrites those on its own saves; a drill of the player's own keeps its other presets (one made in the game of the
+  plan's old presets alone goes, since none is left empty), and the game's picked drill moves to the new one of its
+  item. In the game lists the file as the app last read or wrote it, in the game's own order and with each drill's own
   switches; a file written is labelled so until it is read back, because Eleven takes it only when it starts again.
-  The player changes it there too (remove presets and drills, make a drill, put in, take out, switch in a drill): the
-  page keeps the changes as steps naming presets by key and drills by id, the app shows the file as machine.edit
-  would leave it, and only Write to the Quest sends it, after a copy, and only onto the very file it was shown on
-  (sha256, which the preview returns and the write sends back). New drill ids follow from the steps up to them, so a
-  later step names a drill an earlier one made, also after a read of a file Eleven saved since. A plan preset put in
-  a player's drill, or left alone in one, is relabelled "Kept from Eleven Dashboard": Add to game leaves it, and the
-  plan follow-up still credits its item; grouping one so removes the plan's own drill for it (the group replaces it) (credit goes by the item a preset's Description names). What the game was
+  The player changes it there (remove, rename, make a drill, put in, take out, switch in a drill), and adding from the
+  plan is one more such change rather than a write of its own (2026-12-11, at the user's word: one list of changes and
+  one Write instead of two buttons that both wrote). The page keeps the changes as steps naming presets by key and
+  drills by id, the app shows the file as machine.edit would leave it, and only Write to the Quest sends it, after a
+  copy, and only if it is exactly what was shown: the preview returns the sha256 of the file it was made on and of the
+  file it makes, the write sends both back, and the app refuses (412) when the Quest's file, the plan or the date (in
+  a plan preset's description) changed since, so the page reads again and shows the changes on what is there now. New
+  drill ids and plan preset keys follow from the steps up to them, so a later step names one an earlier step made,
+  also after a read of a file Eleven saved since. A plan preset put in a player's drill, left alone in one, or renamed
+  is relabelled "Kept from Eleven Dashboard": adding from the plan leaves it, and the plan follow-up still credits its
+  item (credit goes by the item a preset's Description names); grouping one so removes the plan's own drill for it
+  (the group replaces it). A renamed preset keeps its number, which groups it in the game's list. What the game was
   never seen to hold is refused: no presets at all, an empty drill. Seen 2026-12-11: Eleven took two drills written
-  from outside on its next start.
+  from outside on its next start, and kept their 28-character names; longer names (up to 40) are untried.
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
   item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why

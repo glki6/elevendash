@@ -101,6 +101,15 @@ class AppServer(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn('No Quest address', v['error'])
         self.assertEqual(self.call('POST', '/api/machine', {'action': 'delete'})[0], 400)
+        # changes: shown only on a file read, and written only with both files' sha256 the preview gave
+        code, v = self.call('POST', '/api/machine', {'action': 'edit', 'changes': [{'do': 'remove', 'key': 'ABCDEF'}]})
+        self.assertEqual(code, 400)
+        self.assertIn('Read the Quest first', v['error'])
+        for bad in ({'changes': 'x'}, {'changes': [{}] * 501}, {'changes': [], 'base': 'a' * 64},
+                    {'changes': [], 'base': 'a' * 64, 'result': 'short'}, {'changes': [], 'result': 'a' * 64}):
+            code, v = self.call('POST', '/api/machine', dict(bad, action='edit'))
+            self.assertEqual(code, 400, bad)
+            self.assertIn('changes must be a list', v['error'])
         for bad in ('steady', [1], ['x' * 41], ['a'] * 51):
             code, v = self.call('POST', '/api/machine', {'action': 'put', 'items': bad})
             self.assertEqual((code, v['error']), (400, 'items must be a list of plan item keys'))
