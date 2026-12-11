@@ -27,22 +27,23 @@ sys.path.insert(0, HERE)
 import highlights as hl     # noqa: E402  (the cutter, the clock and the workspace)
 import yt                   # noqa: E402
 from elevendash import extract as ett_extract     # noqa: E402
+from elevendash import names     # noqa: E402
 
 GROUPS, MISSES, MADE = 4, 4, 2      # kinds of ball in the reel; misses and landed shots shown for each
 MIN_MISSES = 3                      # a kind of ball needs this many misses in the session to get in
 BEFORE, AFTER_MISS, AFTER_MADE = 0.9, 1.3, 1.4      # seconds before your previous shot; after the point; after your shot
 SHOT_FIELDS = ['at', 'n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop',
                'bx', 'bz', 'since', 'rise', 'cls', 'up', 'cz']
-SPIN = {'t': 'topspin', 'n': 'little spin', 'b': 'backspin'}
+SPIN = names.KIND_NAME       # spin kinds by letter, as the dashboard names them
 SIDE = {'B': 'your backhand side', 'M': 'the middle', 'F': 'your forehand side'}
-DEPTH = {'s': 'short', 'h': 'half-long', 'l': 'long'}
+DEPTH = {'s': 'short', 'h': 'middle-third', 'l': 'long'}
 HOW = {'n': 'into the net', 'l': 'long', 'w': 'wide', 'o': 'missed', 'u': 'missed', 'x': 'not reached'}
 
 
 def group_of(r):
     """The kind of ball a shot record answers, as the shot explorer groups it; None for serves and unplaced balls."""
     c = r['cls']
-    if r['role'] == 'S' or len(c) != 4 or c[1] == '-':
+    if r['role'] == 'S' or len(c) < 4 or c[0] == '-' or c[1] == '-':
         return None
     if r['role'] == 'R':
         return None if c[2] == '-' else ('R', c[0], c[1], c[2])
@@ -52,9 +53,8 @@ def group_of(r):
 def label(g):
     role, spin, side, last = g
     if role == 'R':
-        return f"Returning a {DEPTH[last]} {'no-spin' if spin == 'n' else SPIN[spin]} serve to {SIDE[side]}"
-    ball = {'t': 'topspin', 'b': 'backspin', 'n': 'ball with little spin'}[spin]
-    return f"{'Fast' if last == 'f' else 'Slower'} {ball} to {SIDE[side]}"
+        return f"Returning a {DEPTH[last]} {SPIN[spin]} serve to {SIDE[side]}"
+    return f"{'Fast' if last == 'f' else 'Slower'} {SPIN[spin]} to {SIDE[side]}"
 
 
 def shot_rows(build):

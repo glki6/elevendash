@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 
-from . import fetch
+from . import fetch, names
 from .extract import extract_log
 
 POLL = 3.0              # seconds between two looks at the Quest's list of logs, unless the player set how often
@@ -36,7 +36,7 @@ EVERY = ('10', '5', '20', '30', '60')   # what the player may set (trainer_every
 IDLE_GAP = 20.0         # ... while no match is being played
 ONLINE_GAP = 60.0       # ... while the match in the log is against a person
 TAIL = 400_000          # characters before the last match start that are read: its set-up lines are in them
-PACE, HARD = 10.0, 12.0     # m/s: a fast ball, a hard shot (as on the dashboard)
+PACE, HARD = names.FAST, names.HARD     # m/s: a fast ball, a hard shot (as on the dashboard)
 NAME = re.compile(r'ALL-(\d\d)\.(\d\d)\.(\d{4})\.(\d{1,2})\.(\d\d)\.(\d\d)\.(AM|PM)\.log')
 KEEP = 8                # tips kept for the page
 
@@ -98,9 +98,10 @@ def points_to_end(m):
 def _side(x, you, hand):
     """'bh' or 'fh' for a bounce at x on your side ('mid' in the middle), as you face the AI."""
     v = x * (1 if you == 'A' else -1)       # + is your right
-    if abs(v) <= 0.25:
+    side = names.side_of(v)             # the thirds of the table's width, as the dashboard splits it
+    if side == 'middle':
         return 'mid'
-    right = v > 0
+    right = side == 'right'
     return 'fh' if right == (hand != 'left') else 'bh'
 
 

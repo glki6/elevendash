@@ -84,6 +84,13 @@ class File(unittest.TestCase):
         self.assertFalse(text.endswith('\n'))
         self.assertEqual(machine.dump(machine.read(text)), text)
         self.assertEqual(machine.dump(machine.read(text.encode('utf-8'))), text)
+        # the newer files' drills: lists as the game writes them (from a save of 2026-12, values made up)
+        drills = ('{\n  "noDrillDrill":{\n    "id":"__bm_noDrill__",\n    "shots":[\n      {\n        "shotKey":"ABCDEF",\n'
+                  '        "isActive":"True"\n      },\n      {\n        "shotKey":"GHIJKL",\n        "isActive":"False"\n      }\n'
+                  '    ]\n  },\n  "userDrills":[\n  ],\n  "specialDrills":[\n    {\n      "id":"bm_all",\n      "shots":[\n      ]\n'
+                  '    }\n  ]\n}')
+        import json as j
+        self.assertEqual(machine.dump(j.loads(drills)), drills)
 
     def test_plan_items(self):
         items = machine.plan_items(PLAN, ROWS)
@@ -145,6 +152,42 @@ class File(unittest.TestCase):
         # again on its own output: the dashboard's presets are replaced, not added twice
         again, info2 = machine.merge(text, PLAN, ROWS, today='2026-12-02')
         self.assertEqual((info2['removed'], info2['kept'], len(machine.read(again)['shots']['data'])), (3, 2, 5))
+
+    def test_spread(self):
+        # the machine draws each setting on its own, so a rally ball's spread is half the half-width of the AI's middle
+        # half; a serve's stays whole
+        self.assertEqual(machine.spread(1.0, 3.0, 'bh'), 1.0)
+        self.assertEqual(machine.spread(1.0, 3.0, 'fh'), 1.0)
+        for item in ('easy', 'steady', 'fast'):
+            self.assertEqual(machine.spread(1.0, 3.0, item), 0.5)
+        self.assertEqual(machine.RALLY_SPREAD, 0.5)
+
+    def test_drills_kept_in_step(self):
+        # the newer layout: the plain machine as a drill listing every preset with its switch, the game's lists of saved
+        # shots, and a drill of the player's own that holds one of the dashboard's presets from before
+        v = machine.read(made_up_file())
+        keys = list(v['shots']['data'])
+        v['noDrillDrill'] = {'id': '__bm_noDrill_id__', 'name': 'ballMachine', 'order': '0', 'ballsPerShot': '1', 'stopMode': '0',
+                             'stopValue': '0', 'speed': '1',
+                             'shots': [{'shotKey': k, 'isActive': v['shots']['data'][k].get('isActive', 'False')} for k in keys]}
+        v['userDrills'] = [{'id': 'mine', 'name': 'Mine', 'shots': [{'shotKey': 'MNOPQR', 'isActive': 'True'}, {'shotKey': 'ABCDEF', 'isActive': 'True'}]}]
+        v['specialDrills'] = [{'id': 'bm_all', 'name': 'bm_special_allSavedShots', 'shots': []}]
+        text, info = machine.merge(machine.dump(v), PLAN, ROWS, today='2026-12-01', rng=__import__('random').Random(1))
+        new = machine.read(text)
+        data = new['shots']['data']
+        plain = new['noDrillDrill']['shots']
+        # every preset listed once, the removed one gone, each switch as in shots.data, the new ones at the end
+        self.assertEqual(sorted(s['shotKey'] for s in plain), sorted(data))
+        self.assertEqual([s['shotKey'] for s in plain[:2]], [k for k in keys if k != 'MNOPQR'])
+        self.assertTrue(all(s['isActive'] == data[s['shotKey']]['isActive'] for s in plain))
+        self.assertEqual([tuple(s) for s in plain], [('shotKey', 'isActive')] * len(plain))
+        self.assertEqual(sum(s['isActive'] == 'True' for s in plain), sum(a['on'] for a in info['added']))
+        # the player's drill keeps their own preset (switch and all) and loses the one taken out
+        self.assertEqual(new['userDrills'][0]['shots'], [{'shotKey': 'ABCDEF', 'isActive': 'True'}])
+        self.assertEqual(new['specialDrills'], v['specialDrills'])
+        self.assertEqual({k: x for k, x in new['noDrillDrill'].items() if k != 'shots'}, {k: x for k, x in v['noDrillDrill'].items() if k != 'shots'})
+        # a file without drills gets none
+        self.assertNotIn('noDrillDrill', machine.read(machine.merge(made_up_file(), PLAN, ROWS, today='2026-12-01')[0]))
 
     def test_not_a_file(self):
         for bad in ('', 'nope', '[]', '{"shots": {}}', '{"shots": {"data": {"A": 1}}}'):

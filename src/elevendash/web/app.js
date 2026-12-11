@@ -857,6 +857,7 @@
     'too few tries yet': ['Too early to judge', ''],
     'not played yet': ['Not played yet', ''],
     'unknown metric': ['Not a measure the dashboard knows', ''],
+    'measure changed': ['Measured another way since this plan was kept: not compared', ''],
   };
   const PRACTICE = {'done': ['Practised', 'good'], 'too little': ['Too little to count', ''], 'not found': ['Not in your logs', ''],
     'not visible': ['Not visible in your logs', ''], 'not read': ['Not read yet', '']};
@@ -873,7 +874,7 @@
   // a target's pills: one while there is no verdict (not played, too few tries), else the change and the target apart
   const verdictOf = (t) => {
     const ev = txt(t.evidence);
-    if (!ev || t.status === 'unknown metric') return [statusOf(t)];          // an app started before the split
+    if (!ev || t.status === 'unknown metric' || t.status === 'measure changed') return [statusOf(t)];          // an app started before the split
     if (ev !== 'enough') return [statusOf(t)];
     const change = {'better': ['Better than before', 'good'], 'worse': ['Worse than before', 'bad']}[txt(t.change)]
       || ['No clear change from before', ''];
@@ -884,7 +885,7 @@
   const labelOf = (h, t) => txt(t.label) || txt(obj(h.labels)[metricKey(t.metric)]) || txt(t.metric);
   const numsOf = (h, t) => {
     const parts = [`Before: ${pctOf(t.then_pct)}${txt(t.then_tries) ? ' of ' + many(t.then_tries) + ' tries' : ''}`];
-    if (t.status !== 'unknown metric') {
+    if (t.status !== 'unknown metric' && t.status !== 'measure changed') {
       parts.push(`${h.newest ? 'since' : 'in its time'}: ${t.after_tries ? pctOf(t.after_pct) + ' of ' + many(t.after_tries) + ' tries' : 'no tries'}`);
     }
     if (txt(t.target_pct)) parts.push(`target: ${pctOf(t.target_pct)}${txt(t.by) ? ' ' + txt(t.by) : ''}, judged after ${many(t.min_tries)} tries`);

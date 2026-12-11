@@ -84,12 +84,22 @@ class Build(unittest.TestCase):
         sums = {r['key']: r for r in self.rows('match_sums')}
         points = {r['key'] for r in self.rows('points')}
         self.assertTrue(self.rows('shots'))
+        curves = {}         # the sidespin letter of the ball that came (names.curve): the demo's players both use some
+        online = {r['key'] for r in self.rows('matches') if r['vs'] != 'AI'}
+        curves_h = {}       # the same over the online matches alone
+        mine = {}           # the sidespin of your own shots (sk)
         for row in self.rows('shots'):
             n = {}
             recs = [s.split(',') for s in row['s'].split(';')]
             self.assertEqual(row['n'], len(recs))
             for a in recs:
-                self.assertEqual(len(a), 23, a)
+                self.assertEqual(len(a), 27, a)
+                self.assertIn(a[26], ('lLrRn-' if a[3] != 'X' else ['']), a)     # your shot's sidespin, as you see it
+                if a[26]:
+                    mine[a[26]] = mine.get(a[26], 0) + 1
+                self.assertIn(a[23], 'BbtT-', a)                    # the shot's spin kind (names.py)
+                if a[3] in 'DLPC':                                  # the stroke follows from the kind
+                    self.assertIn(a[23], {'D': 't', 'L': 'T', 'P': 'Bb', 'C': 'Bb'}[a[3]], a)
                 self.assertEqual(a[21] == '', a[22] == '', a)       # where your shot landed: both or neither
                 self.assertTrue(a[21] == '' or (a[4] == '1' and int(a[22]) > 0), a)     # only a shot that landed, on the far half
                 self.assertEqual(a[20] == '', a[3] == 'X', a)       # where you met it: every shot you hit
@@ -99,7 +109,11 @@ class Build(unittest.TestCase):
                 self.assertIn(a[2], 'SRA')
                 self.assertEqual(a[5] == '', a[4] == '1', a)        # a miss says how, a shot that landed does not
                 self.assertEqual(a[3] == 'X', a[5] == 'x', a)       # a ball you did not reach
-                self.assertEqual(len(a[18]), 0 if a[2] == 'S' else 4, a)
+                self.assertEqual(len(a[18]), 0 if a[2] == 'S' else 5, a)
+                if a[18]:
+                    curves[a[18][4]] = curves.get(a[18][4], 0) + 1
+                    if row['key'] in online:
+                        curves_h[a[18][4]] = curves_h.get(a[18][4], 0) + 1
                 if a[3] != 'X':
                     n[a[2]] = n.get(a[2], 0) + 1
                     n[a[2] + 'ok'] = n.get(a[2] + 'ok', 0) + int(a[4])
@@ -107,11 +121,32 @@ class Build(unittest.TestCase):
             g = lambda k: n.get(k, 0)
             self.assertEqual([g('S'), g('R'), g('R') + g('A'), g('Sok'), g('Rok'), g('Rok') + g('Aok')],
                              [t['serves'], t['ret'], t['rally'], t['servesOk'], t['retOk'], t['rallyOk']])
-        for r in self.rows('shot_groups'):
+        # light (lower case) and heavy (upper case) sidespin both ways, none, in all the matches and online alone
+        self.assertTrue(all(curves.get(c) for c in 'bBfFn') and set(curves) <= set('bBfFn-'), curves)
+        self.assertTrue(all(curves_h.get(c) for c in 'bBfF'), curves_h)
+        self.assertTrue(all(mine.get(c) for c in 'lLrRn'), mine)
+        sv = self.rows('serves')      # each serve's sidespin as its server sees it; the demo's serves carry some
+        self.assertTrue(sv and all(r['sk'] in ('l', 'L', 'r', 'R', 'n', '-') for r in sv))
+        self.assertTrue({r['sk'] for r in sv} & set('lLrR'))
+        # sidespin: the demo's players put some on, so both tables split by it on both sides (the game's AI puts none)
+        for name in ('serve_flow', 'serve_flow_h'):
+            flow = self.rows(name)
+            for who, letters in (('recv', 'nbBfF'), ('serve', 'nlLrR')):
+                curves = [r for r in flow if r['who'] == who and r['group'] == 'curve']
+                self.assertTrue(len({r['value'] for r in curves}) >= 2 and all(r['value'] in letters and r['n'] >= 30 for r in curves), (name, who))
+                self.assertTrue(all(r['label'] for r in curves))
+        for name in ('shot_groups', 'shot_groups_h'):
+            self.assertTrue(any(r['curve'] in ('bB', 'fF') for r in self.rows(name)), name)
+        for r in self.rows('shot_groups') + self.rows('shot_groups_h'):
             self.assertIn(r['scope'], ('recent', 'all'))
             self.assertTrue(r['n'] >= 30 and r['rate'] > r['usual'] and r['extra'] >= 0, r)
             self.assertTrue(r['failed'] >= r['net'] + r['long'] + r['wide'] + r['unreached'], r)
             self.assertTrue(r['label'] and r['label_zh'])
+            self.assertIn(r['came'], ('', 'CP'), r)          # chops and pushes: by spin kind alone, with no side or speed
+            self.assertIn(r['curve'], ('n', 'bB', 'fF') if not r['came'] else ('',), r)       # sidespin: the way it curves
+            if r['came']:
+                self.assertEqual((r['role'], r['side'], r['pace']), ('A', '', ''), r)
+                self.assertIn(r['spin'], ('B', 'b'), r)
         # form: the rolling shares are the plain shares over the last matches at the level, inside their ranges
         ms = [r for r in self.rows('matches') if r['vs'] == 'AI']
         form = self.rows('form')
@@ -174,6 +209,63 @@ class Build(unittest.TestCase):
             with open(os.path.join(self.ws, 'build', name), encoding='utf-8') as f:
                 for row in json.load(f)['rows']:          # flat rows only: hosts may turn nested values into text
                     self.assertFalse([k for k, v in row.items() if isinstance(v, (list, dict))], name)
+
+    def test_points_end_as_insights_count_them(self):
+        """How points end: the page puts each point in a row (its Replay) from who won it, its ending and its number of
+        shots; each row's points are as many as the bar's count (insights n), at every level and online."""
+        def end_of(p):
+            e, h = p['ending'], p['hits']
+            if p['won']:
+                return ('ace' if h == 1 else 'winner') if e == 'your winner' else \
+                    ('aiServeMiss' if h == 1 else 'aiReturnMiss' if h == 2 else 'aiMiss') if e == 'AI error' else 'other'
+            return ('serveMiss' if h == 1 else 'returnMiss' if h == 2 else 'rallyMiss') if e == 'your error' else \
+                ('aiAce' if h == 1 else 'aiWinner') if e == 'AI winner' else 'other'
+        level = {m['key']: m['level'] for m in self.rows('matches')}
+        got = {}
+        for p in self.rows('points'):
+            k = f"{level[p['match']]}|{'won' if p['won'] else 'lost'}|{end_of(p)}"
+            got[k] = got.get(k, 0) + 1
+        checked = 0
+        for suffix in ('', '_h'):
+            for r in self.rows('insights' + suffix):
+                if r['topic'] in ('lost', 'won') and r['item'] not in ('yourMisses', 'aiOutright'):
+                    self.assertEqual(got.get(r['key'], 0), r['n'], r['key'])
+                    checked += 1
+        self.assertGreater(checked, 20)
+
+    def test_sidespin_finding(self):
+        """The sidespin finding, on both sides: your rally shots with heavy sidespin against those with light or none hit at
+        the same speeds (the light-or-none landing rate in each speed band, weighted by the heavy shots in it; a band with
+        fewer than 10 light-or-none shots left out), and a headline that follows from its numbers."""
+        from elevendash import names
+        for suffix in ('', '_h'):
+            fs = self.rows('findings' + suffix)
+            main = next(r for r in fs if r['key'] == 'main')
+            f = next((r for r in fs if r['key'] == 'sidespin'), None)
+            self.assertIsNotNone(f, suffix)          # the demo's players put sidespin on, heavy and light
+            self.assertTrue(0 < f['n'] <= f['nAll'], suffix)      # the shots it compared, of all it had
+            keys = {m['key'] for m in self.rows('matches') if (m['vs'] == 'AI') == (suffix == '') and m['level'] == main['level']}
+            H, O = {}, {}
+            for row in self.rows('shots'):
+                if row['key'] not in keys:
+                    continue
+                for s in row['s'].split(';'):
+                    a = s.split(',')
+                    if a[2] == 'A' and a[26] in ('l', 'L', 'r', 'R', 'n'):
+                        c = (H if a[26] in 'LR' else O).setdefault(names.band(int(a[6]) / 10, names.SPEED_EDGES), [0, 0])
+                        c[0] += 1
+                        c[1] += int(a[4])
+            bands = [b for b in H if b in O and O[b][0] >= 10]
+            hn = sum(H[b][0] for b in bands)
+            self.assertGreaterEqual(hn, 50, suffix)
+            self.assertAlmostEqual(f['bar1'], 100 * sum(H[b][1] for b in bands) / hn, delta=0.051)
+            self.assertAlmostEqual(f['bar2'], 100 * sum(H[b][0] * O[b][1] / O[b][0] for b in bands) / hn, delta=0.051)
+            self.assertIn(f'({hn:,} shots)', f['text'])
+            if f['flat']:
+                self.assertIn('no clear difference', f['title'])
+            else:
+                self.assertGreaterEqual(abs(f['bar2'] - f['bar1']), 3)
+                self.assertIn('less' if f['bar2'] > f['bar1'] else 'more', f['title'])
 
     def test_match_sums(self):
         """Each match's sums give back its 11hero metrics, and added up over a session they give the session's rates

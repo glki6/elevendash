@@ -11,7 +11,8 @@ you can open in any browser. In it:
 
 - win rates by session and AI level, and a report written after every session;
 - a point-by-point replay of every match drawn from the ball contacts, from above or in 3D, with a slow-motion replay
-  of the shot that decided the point and its spin;
+  of the shot that decided the point and its spin; any list of points, and each way of losing or winning a point,
+  plays through in it one point after another;
 - serve and return breakdowns, and the patterns that win you points;
 - a shot explorer that finds any of your shots by the ball that came at you, lists the kinds of ball you miss most and
   shows how your misses differ from the shots you land;
@@ -167,8 +168,12 @@ The bar across the top picks the area (on a phone it runs along the foot of the 
 numbers are about. An area can be narrowed to one of its parts, and **Jump to** lists the cards of the area on screen
 and takes you to one. A link from one card to another brings its area with it and leaves a **Back** button at the foot
 of the screen. A point opened from any list (Find shots, patterns, records) plays in the replay in a window over the
-page you are on: close it and you are at the list again, ready for the next one. The area and the part are kept in the
-address, so the browser's Back works too.
+page you are on: close it and you are at the list again, ready for the next one. **Play all** on a list, or
+**Replay** on a row of How you lose points and How you win points, plays its points one after another, each moving on
+when the last has played out (Next in the list and Stop the list are in the window). A finding opens what it counted
+where the page can show exactly that: the points lost on your own miss in the replay, the shots with heavy sidespin in
+the shot explorer. The area and the part are kept in
+the address, so the browser's Back works too.
 
 It is still one file that works offline, and the PDF prints every area, one after another. The cards below are a few
 of them.
@@ -212,8 +217,10 @@ What to practise next, ranked by how many points a match each item is worth, wit
 better recent matches, and the trend. An item already working is one line, its number against the target, with the
 rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you
 the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it
-uses there. Plan history, at the end, shows session by session when each item joined the plan, whether it left, and
-whether it came back.
+uses there. **See these tries** opens an item's tries in the shot explorer: the same balls its number counts, over the
+same recent sessions (all but Serve with heavy topspin, as the explorer does not pick serves by their own spin). Plan
+history, at the end, shows session by session when each item joined the plan, whether it left, and whether it came
+back.
 
 ### Ball machine training
 
@@ -319,7 +326,12 @@ The other side of the training plan: your three best serves, the stroke that win
 ![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
 
 The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball
-that came at you. For the balls you pick it also has these views, one at a time, picked under Look at (the PDF prints
+that came at you: its spin, sidespin, side, depth and speed, and the stroke that sent it, and by your own stroke and
+sidespin. Sidespin is light or heavy by how far it bends the ball, apart from topspin and backspin, so a side-top loop
+counts as both. Chops and pushes (any ball
+hit with backspin) are grouped by how heavy their backspin is, not split further by side or speed, so a weakness
+against them shows up. Other balls are also split by the way their sidespin curves them. Every name is a rule on the ball as it left the bat, the same for both players, set by the
+game's physics and the table: see `research/DEFINITIONS.md`. For the balls you pick it also has these views, one at a time, picked under Look at (the PDF prints
 them all):
 
 - **Side by side** (the first): a shot you landed and one you missed against a similar ball, on two 3D tables that
@@ -357,7 +369,7 @@ Rolling win rates with the range chance allows, so a lucky week does not look li
 
 ![Points won by the side the serve comes to, the serves you miss and the hardest serve to face, then a bar for each kind of serve showing how its points ended.](pages/img/serves.png)
 
-Where points on each serve end: by the side, spin and depth of the serve, for the AI's serves and your own. Below that, the first shots of a point as one pattern (your serve, the ball that came back and your third ball; or the AI's serve, your return, its next ball and your fourth), with the points you win from each pattern against your average, and its points one click from the replay.
+Where points on each serve end: by the side, spin, depth and sidespin of the serve, for the AI's serves and your own. Below that, the first shots of a point as one pattern (your serve, the ball that came back and your third ball; or the AI's serve, your return, its next ball and your fourth), with the points you win from each pattern against your average, and its points one click from the replay.
 
 ### Online matches and ratings
 
@@ -539,6 +551,7 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `src/elevendash/extract.py` | Log to matches, games, points, ball contacts (bat, table, net, floor) |
 | `src/elevendash/health.py` | Warns after a build when a log does not read as expected, as after a game update that changes the log format |
 | `src/elevendash/metrics.py` | Per-player match metrics with 11hero's definitions |
+| `src/elevendash/names.py` | Every rule that names a ball or a shot (spin kinds, strokes, thirds of the table, bands): `research/DEFINITIONS.md` |
 | `src/elevendash/builddata.py` | All dashboard datasets, including the written session notes and the training plan, by fixed rules |
 | `src/elevendash/landing.py` | How a shot ended (into the net, long, wide …), as the point replay calls it |
 | `src/elevendash/parsed.py` | What each log reads as, kept in `build/parsed.sqlite` so a build reads only new or grown logs |
@@ -559,7 +572,7 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `packaging/windows/` | The Windows app (PyInstaller) and its release notes |
 | `tests/` | `python -m unittest discover -s tests` |
 | `integrations/claude_dashboard/` | Keeps a hosted copy of the dashboard on claude.ai in step with a workspace (optional) |
-| `research/` | Calibration against 11hero |
+| `research/` | Calibration against 11hero; how balls and shots are named |
 | `tools/pagetest/` | Opens a built dashboard in headless Chrome and Firefox and checks that it works: `python tools/pagetest/run.py site/index.html` |
 | `tools/prepush/`, `tools/hooks/` | A check, run by git before every push, that nothing private from your workspace is about to be published |
 | `tools/fxtest/` | Scroll tests in a private headless Firefox |

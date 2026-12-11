@@ -641,6 +641,9 @@ class Plans(Base):
             got = plans.judge(t, rows, rec)
             self.assertEqual((got['status'], got['after_tries']), ('not played yet', 0))
         self.assertEqual(plans.judge({'metric': 'nonsense'}, rows, rec)['status'], 'unknown metric')
+        # a measure renamed with the ball names of version 2: a plan kept before then is not compared across the change
+        self.assertEqual(plans.judge({'metric': 'serve'}, rows, dict(rec, names=None))['status'], 'measure changed')
+        self.assertNotEqual(plans.judge({'metric': 'serve'}, rows, dict(rec, names=2))['status'], 'measure changed')
 
     def test_judge_measures_the_matches_since(self):
         """With the plan dated far back, every match counts as played since; the verdict waits for min_tries."""

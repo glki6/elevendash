@@ -20,6 +20,8 @@ the plan:
 """
 import re
 
+from . import names
+
 BODY = re.compile(r"(?i)\b(elbows?|wrists?|shoulders?|hips?|knees?|feet|foot|stance|grip|grips|posture|backswing|"
                   r"follow[- ]?through|weight (shift|transfer)|racket angle|bat angle|bat face|racket face|blade angle|"
                   r"swing path|your swing|footwork|legs?|torso|trunk|forearm|arm)\b")
@@ -80,8 +82,11 @@ NEEDS_LATE = {'ball faster after it drops'}       # only where this sentence or 
 # the other items).
 LATE_IS_WRONG = {'easy': 'putting pace on the slower ball', 'fast': 'getting the fast ball back'}
 # An open bat (or getting under the ball) lifts backspin; against topspin it sends the ball long. A cue that asks for
-# it on an item whose incoming balls are mostly topspin (topspin share minus backspin share at least TOPSPIN_LEAN),
-# without limiting it to backspin or a ball with little spin. A mistake models make often, even while citing book
+# it on an item whose incoming balls are mostly topspin (topspin share minus backspin share at least TOPSPIN_LEAN; the
+# shares count the spin kinds of names.py as they reach the bat: topspin and heavy topspin against heavy backspin, the
+# one kind that keeps backspin through the bounce; light backspin is turned into light topspin by it, so it counts for
+# neither, as "little spin" did before; a heavy backspin serve arrives with topspin after two bounces, so on a return
+# item the backspin share overstates what arrives and the check errs toward not flagging), without limiting it to backspin or a ball with light spin. A mistake models make often, even while citing book
 # passages that say the opposite; "too open" and "less open" are about closing it.
 TOPSPIN_LEAN = 0.3
 _BAT = r'(?:bat|racket|racquet|blade|paddle)'
@@ -109,7 +114,7 @@ TECHNIQUE_FIX = {
     'sends topspin long: keep the bat closed and get the lift to clear the net from the swing, brushing upward and '
     'forward through the back of the ball and finishing high (against net misses, close the bat a little less rather '
     'than opening it, and say the same in any cause that blames a bat that is too closed); open it only for backspin '
-    'or a ball with little spin, and name that ball if the cue is only for it',
+    'or a ball with light spin, and name that ball if the cue is only for it',
     'contact below centre without backspin': 'contact below the centre is for lifting backspin; for the ball that comes '
     'in here (see its incoming spin) say where to contact it, or name backspin if the cue is only for backspin',
     'weight onto the racket-side leg': 'in a forehand the weight moves from the racket-side leg onto the other leg',
@@ -183,8 +188,10 @@ def _timing(pack, e):
 
 # the kinds of incoming ball a cause can name, as the investigations' spin_in groups call them; a cause about backspin
 # balls is checked against the backspin balls' timing, not the item's overall timing ("too early" against backspin
-# can be right where the item's overall timing shows no difference)
-SPIN_GROUPS = {'backspin': re.compile(r'(?i)back\s?spin|under\s?spin'), 'little spin': re.compile(r'(?i)little[- ]spin|no[- ]spin')}
+# can be right where the item's overall timing shows no difference). The groups are named by names.KIND_NAME. A cause that says only "backspin" is about both backspin groups; one that says heavy or light is
+# about that group alone.
+SPIN_GROUPS = {names.KIND_NAME['B']: re.compile(r'(?i)(?<!light[- ])(?:back|under)\s?spin'),
+               names.KIND_NAME['b']: re.compile(r'(?i)(?<!heavy[- ])(?:back|under)\s?spin')}
 # the kinds of miss a cause can name, as the investigations' miss groups call them (facts.MISS_NAME); a cause about the
 # balls that went into the net is checked against those balls' timing (set against all the landed balls), which can
 # differ from the timing of all the misses together
@@ -219,17 +226,20 @@ _TOP_TOO = r'\bat the (top|peak) of (the |its )?bounce|\bas it rises|\bon the ri
 
 
 def spin_shares(pack, e):
-    """(topspin share, backspin share) of the item's incoming balls (little spin is the rest), or None."""
+    """(topspin share, backspin share) of the item's incoming balls, or None: topspin and heavy topspin against heavy
+    backspin. Light backspin (the bounce turns it to about no spin) and a ball whose spin the log does not give are in
+    neither."""
     inv = (pack or {}).get('investigations', {}).get((e or {}).get('investigation')) or {}
     groups = (inv.get('breakdowns') or {}).get('spin_in') or {}
     total = sum(g.get('n', 0) for g in groups.values())
     if not total:
         return None
-    return groups.get('topspin', {}).get('n', 0) / total, groups.get('backspin', {}).get('n', 0) / total
+    share = lambda kinds: sum(groups.get(names.KIND_NAME[k], {}).get('n', 0) for k in kinds) / total     # noqa: E731
+    return share('tT'), share('B')
 
 
 def topspin_lean(pack, e):
-    """The item's incoming topspin share minus its backspin share (little spin counts for neither), or None."""
+    """The item's incoming topspin share minus its backspin share (a ball with no measured spin counts for neither), or None."""
     s = spin_shares(pack, e)
     return s[0] - s[1] if s else None
 
@@ -237,13 +247,13 @@ def topspin_lean(pack, e):
 def item_flags(rx, pack):
     """[(where, rule name, sentence)] for what is wrong on this plan item in particular:
     - a cue for an open bat (or getting under the ball) on an item whose balls are mostly topspin (TOPSPIN_LEAN),
-      unless it is for backspin or a ball with little spin, or a correction after net misses;
+      unless it is for backspin or a ball with light spin, or a correction after net misses;
     - a cue to wait for the ball to drop on an item where that works against the item (LATE_IS_WRONG), unless it is
       for backspin or for buying time;
     - a cue to take the ball later (or earlier) where the item's missed balls were already met later (or earlier)
       than the landed ones;
     - a cause with medium or high confidence that blames late (or early) contact where the numbers show no real
-      difference, or the opposite: the numbers of the spin groups (backspin, little spin) and the kinds of miss (into
+      difference, or the opposite: the numbers of the spin groups (heavy backspin, light backspin) and the kinds of miss (into
       the net, own side, short of the net) the cause names, else the item's overall numbers."""
     out = []
     for i, f in enumerate((rx or {}).get('focus') or [], 1):
@@ -256,7 +266,7 @@ def item_flags(rx, pack):
         if shares and shares[0] - shares[1] >= TOPSPIN_LEAN:
             for kind, text, _ in _texts(f):
                 # the ball a clause is for may be named earlier in the same sentence, before a colon or a dash:
-                # "Against backspin incoming: more open bat"; "Against little spin, still loop — open the racket"
+                # "Against backspin incoming: more open bat"; "Against light spin, still loop — open the racket"
                 for whole in re.split(r'(?<=[.;!?])\s+', text) if kind == 'cue' else []:
                     lead = ''
                     for sentence in _sentences(whole):

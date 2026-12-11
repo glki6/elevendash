@@ -13,10 +13,11 @@ Coordinates are "your view": your half of the table is z < 0, the AI's half z > 
 """
 import glob, json, math, os, sys
 from collections import Counter, defaultdict
-from . import health, i18n, logstore, parsed
+from . import health, i18n, logstore, names, parsed
+from . import kinds as ball_kinds         # "kinds" is a local name in places below
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
-from .machine import preset as machine_preset
+from .machine import preset as machine_preset, spread as machine_spread
 from .metrics import player_metrics, match_metrics, metric_sums, from_sums
 from .landing import GAP, call as landing_call
 
@@ -30,11 +31,10 @@ i18n.set_voice('people' if PEOPLE else None)
 os.makedirs(out_dir, exist_ok=True)
 r1 = lambda x: None if x is None else round(x, 1)
 pc = lambda a, b: round(100 * a / b, 1) if b else None
-SPIN_T = 20
 METRICS = ['serveSpeed', 'serveTop', 'serveBack', 'rallySpeed', 'rallyTop', 'rallyBack', 'serveScore', 'returnScore',
            'thirdBallScore', 'wonAsServer', 'wonAsReturner', 'serveSuccess', 'returnSuccess', 'openUpAttempt',
            'openUpSuccess', 'wonByOppServiceError', 'wonByServe', 'wonByReturn', 'wonByThird', 'wonByFourth', 'wonByLater']
-SHOT_ORDER = ['Drive', 'SlowLoop', 'FastLoop', 'Push', 'Chop']
+SHOT_ORDER = list(names.STROKES)          # the strokes as names.py names them (not 11hero's)
 ENDS = {0: 'your winner', 1: 'AI error', 2: 'your error', 3: 'AI winner', 4: 'other'}
 
 # only files named as the game names its logs: a renamed copy ("ALL-... - Copy.log") would count its matches twice;
@@ -51,8 +51,21 @@ def write(name, rows):
     print(f'{name}: {len(rows)} rows, {os.path.getsize(os.path.join(out_dir, name + ".json")) // 1024} KB')
 
 
+def curve_letter(c, plus, minus):
+    """A hit's sidespin (names.curve) as one letter: plus for a ball curving to its hitter's left, minus to the right,
+    lower case light and upper case heavy; n no sidespin; - not measured."""
+    if c is None:
+        return '-'
+    if c == 0:
+        return 'n'
+    letter = plus if c > 0 else minus
+    return letter.upper() if abs(c) == 2 else letter
+
+
 def spin_kind(h):
-    return 'topspin' if h['top'] > SPIN_T else 'backspin' if h['top'] < -SPIN_T else 'little spin'
+    """The hit's spin off the bat by names.py: heavy backspin, light backspin, topspin, heavy topspin; None if the log
+    has no state after the hit."""
+    return names.KIND_NAME.get(h.get('kind'))
 
 
 def ending(p, you):
@@ -69,14 +82,13 @@ def ending(p, you):
     return end
 
 
-SIDE_OF = lambda x: 'left' if x < -0.25 else 'right' if x > 0.25 else 'middle'     # x in your view: + is your right
+SIDE_OF = names.side_of        # thirds of the table's width; x in your view: + is your right
+DEPTH_OF = names.depth_of      # thirds of a half's length: short, middle, long
 
 
 def zone(x, z):
     """Zone of a bounce in your-view coordinates: (col by your left/right, depth from the net)."""
-    col = SIDE_OF(x)
-    d = abs(z)
-    return col, ('short' if d < 0.5 else 'mid' if d < 1.0 else 'long')
+    return SIDE_OF(x), DEPTH_OF(z)
 
 
 # ---------------- extract ----------------
@@ -130,6 +142,13 @@ else:
     # level, so it is left out rather than put at a level guessed, and its log's problems say so (health.check_log)
     M = [t for t in M if not (t[0]['ai'] and t[0].get('difficulty') is None)]
 
+# Every hit gets its names here (names.py: its spin kind, stroke, sidespin), from the ball as the log measured it off the
+# bat. extract.py's own shot names are 11hero's and stay for the 11hero metrics only. Both passes do it; it is the same
+# for the same hit.
+for _m, _you, _ai, _pts in M:
+    for _p in _pts:
+        names.describe_point(_p)
+
 # Your paddle hand decides which side is your backhand. The game's paddle settings say which hand holds the paddle;
 # the hand used in most AI matches counts, unless the workspace sets one (elevendash config hand=left).
 if hand_setting in ('right', 'left'):
@@ -151,10 +170,10 @@ def mix_rows(scope, items):
     tot = Counter()
     for you, p in items:
         for h in p['hits']:
-            if h['serve']:
+            if h['serve'] or not h.get('stroke'):        # a hit the log has no state after has no stroke
                 continue
             who = 'You' if h['side'] == you else 'AI'
-            a = acc[(who, h['shot'])]
+            a = acc[(who, h['stroke'])]
             a[0] += 1; a[1] += h['ok']; a[2] += h['speed']; a[3] += h['spin']; a[4] += h['win']
             tot[who] += 1
     rows = []
@@ -175,7 +194,7 @@ def expected(mine, theirs):
     return 1 / (1 + 10 ** ((theirs - mine) / 400))
 
 
-SHOT_CODE = {'Serve': 'S', 'Drive': 'D', 'SlowLoop': 'L', 'FastLoop': 'F', 'Push': 'P', 'Chop': 'C'}
+SHOT_CODE = {'Serve': 'S', 'Drive': 'D', 'Loop': 'L', 'Push': 'P', 'Chop': 'C', None: '-'}      # names.stroke; - not measured
 
 
 def contact_fields(p, you, sx):
@@ -197,7 +216,7 @@ def contact_fields(p, you, sx):
         if k == 'h':
             h = p['hits'][hi]
             hi += 1
-            f += ['y' if e['side'] == you else 'a', round(h['speed'] * 10), round(h['top']), SHOT_CODE[h['shot']], int(h['ok'])]
+            f += ['y' if e['side'] == you else 'a', round(h['speed'] * 10), round(h['top']), SHOT_CODE[h['stroke']], int(h['ok'])]
             vel = e.get('vel')
         f += v3(e.get('pre'), 10)
         if k == 'h':
@@ -243,10 +262,19 @@ def replay_track(p, you, sx):
 # your shots travel to z above 0.
 # up is the angle the ball left your bat at, above level, in tenths of a degree; cz is where you met it, in cm from the net.
 # lx, lz is where a shot of yours that landed bounced on the far half, in cm (lz is from the net).
-FAST = 10           # a fast ball, in m/s
-SPIN_C = {'topspin': 't', 'little spin': 'n', 'backspin': 'b'}
+# Every name is names.py's, and the same for both players: shot and inShot the stroke (D drive, L loop, P push, C chop,
+# S serve, - not measured, X a ball you never touched); kind your shot's spin off the bat (B heavy backspin, b light
+# backspin, t topspin, T heavy topspin, - not measured); sd and inSd the sidespin of your shot and of the ball that came,
+# in r/s, + when it curves to its hitter's left (the opponent's left is your right); sk your shot's sidespin by how far
+# it bends the ball (names.curve) as you see it: l or L curving to your left, r or R to your right, lower case light and
+# upper case heavy, n none, - not measured.
+# cls is the ball that came at you in five letters: its spin kind (as kind), the side it came to (B backhand, M middle, F
+# forehand, by thirds of the width), its depth on your half (s short, h middle, l long, by thirds), its pace (f fast,
+# names.FAST m/s or more, s slower), and its sidespin (b or B curving toward your backhand side, f or F toward your
+# forehand side, lower case light and upper case heavy, n none); - where the log does not say.
+FAST = names.FAST
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
-               'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz']
+               'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz', 'kind', 'sd', 'inSd', 'sk']
 
 
 def shot_records(p, you, sx):
@@ -265,24 +293,30 @@ def shot_records(p, you, sx):
         """Fill in what came at you: the opponent's shot j, and its first bounce on your half."""
         prev = hits[j]
         b = next((e for e in tr[at[j] + 1:at[j + 1] if j + 1 < len(at) else len(tr)] if e['k'] == 'table' and e['side'] == you), None)
-        r.update(inShot=SHOT_CODE[prev['shot']], inSpeed=round(prev['speed'] * 10), inTop=round(prev['top']))
+        r.update(inShot=SHOT_CODE[prev['stroke']], inSpeed=round(prev['speed'] * 10), inTop=round(prev['top']))
+        if prev.get('sd') is not None:
+            r['inSd'] = round(prev['sd'])
         if b:
             r.update(bx=round(b['pos'][0] * sx * 100), bz=round(b['pos'][2] * sx * 100))
         x = b['pos'][0] * sx if b else contact
         side = '-' if x is None else SIDE_OF(x)
-        depth = (lambda d: 's' if d < 0.5 else 'h' if d < 1.0 else 'l')(abs(b['pos'][2])) if b else '-'
-        r['cls'] = (SPIN_C[spin_kind(prev)] + {BH: 'B', FH: 'F', 'middle': 'M', '-': '-'}[side] + depth
-                    + ('f' if prev['speed'] >= FAST else 's'))
+        depth = names.DEPTH_LETTER[DEPTH_OF(b['pos'][2])] if b else '-'
+        # its sidespin in your view: + curves to its hitter's left, which is your right
+        curve = curve_letter(prev.get('curve'), *(('f', 'b') if FH == 'right' else ('b', 'f')))
+        r['cls'] = ((prev.get('kind') or '-') + {BH: 'B', FH: 'F', 'middle': 'M', '-': '-'}[side] + depth
+                    + ('f' if prev['speed'] >= FAST else 's') + curve)
         return b
 
     for i, h in enumerate(hits):
         if h['side'] != you:
             continue
         e = tr[at[i]]
-        r = {'n': h['n'], 'role': 'S' if i == 0 else 'R' if i == 1 else 'A', 'shot': SHOT_CODE[h['shot']], 'ok': int(h['ok']),
+        r = {'n': h['n'], 'role': 'S' if i == 0 else 'R' if i == 1 else 'A', 'shot': SHOT_CODE[h['stroke']], 'ok': int(h['ok']),
              'miss': '' if h['ok'] else landing_call(fields, at[i]) or 'o', 'speed': round(h['speed'] * 10),
              'top': round(h['top']), 'win': int(bool(h.get('win'))), 'cx': round(e['pos'][0] * sx * 100), 'cy': round(e['pos'][1] * 100),
-             'cz': round(e['pos'][2] * sx * 100)}
+             'cz': round(e['pos'][2] * sx * 100), 'kind': h.get('kind') or '-', 'sk': curve_letter(h.get('curve'), 'l', 'r')}
+        if h.get('sd') is not None:
+            r['sd'] = round(h['sd'])
         v = e.get('vel')
         if v and any(v):
             r['up'] = round(math.degrees(math.atan2(v[1], math.hypot(v[0], v[2]))) * 10)
@@ -383,7 +417,8 @@ for m, you, ai, pts in M:
                 rb = next((b for b in p['bounces'] if b['side'] != sv['side']), None)
                 serves.append({'key': f'{mid}|{gi + 1}|{pi + 1}', 'match': mid, 'server': 'You' if sv['side'] == you else 'AI',
                                'youWon': int(p['winner'] == you), 'landed': int(sv['ok']), 'speed': r1(sv['speed']),
-                               'spin': r1(sv['spin']), 'top': r1(sv['top']), 'kind': spin_kind(sv),
+                               'spin': r1(sv['spin']), 'top': r1(sv['top']), 'kind': spin_kind(sv), 'sd': r1(sv.get('sd')),
+                               'sk': curve_letter(sv.get('curve'), 'l', 'r'),      # as the server sees it
                                'x': None if not rb else round(rb['pos'][0] * sx, 3),
                                'z': None if not rb else round(rb['pos'][2] * sx, 3)})
     shot_mix.extend(mix_rows(mid, [(you, p) for p in pts]))
@@ -643,7 +678,7 @@ if scope_ms:
     #   now    = your recent sessions at that level, pooled (the latest ones holding at least RECENT_POINTS points)
     #   target = what your better matches among those recent ones reach (plan_target)
     #   gain   = tries a match x (target - now) x what one more success is worth in points, from all your points there
-    PACE, HARD, RECENT_POINTS, MIN_TARGET = 10, 12, 1000, 40      # m/s, m/s, points, tries
+    PACE, HARD, RECENT_POINTS, MIN_TARGET = names.FAST, names.HARD, 1000, 40      # m/s, m/s, points, tries
     # A target comes from the same recent matches as now, not from the matches you won: picking matches by their result
     # picks the ones where things went your way, partly by luck, and that sets every target too high; and older matches
     # would hold it back as you improve. Each match's number is pulled toward your average over them, by as much as
@@ -678,10 +713,10 @@ if scope_ms:
             sv, sx = hits[0], 1 if you == 'A' else -1
             rb = next((b for b in p['bounces'] if b['side'] != sv['side']), None)
             if sv['side'] == you:
-                top = spin_kind(sv) == 'topspin'
+                top = sv.get('kind') == 'T'          # heavy topspin: it lands rolling or more and kicks on
                 c['sv'] += 1; c['svTop'] += top; c['svTopWon'] += top and won; c['svFlatWon'] += (not top) and won
                 if rb:
-                    band = 'svShort' if abs(rb['pos'][2]) < 0.5 else 'svMid' if abs(rb['pos'][2]) < 1.0 else 'svLong'
+                    band = {'short': 'svShort', 'middle': 'svMid', 'long': 'svLong'}[DEPTH_OF(rb['pos'][2])]
                     c[band] += 1; c[band + 'Won'] += won
             for i, h in enumerate(hits):
                 if h['side'] != you or h['serve'] or i == 0:
@@ -726,10 +761,10 @@ if scope_ms:
          'fhOk', 'fh', lambda c: fr(c, 'fhOkWon', 'fhOk') or 0,
          W("Serve practice to the middle and your forehand side. Keep attacking, at three-quarter pace, aiming a hand's width "
            "inside the lines. Sets of 20 serves, aiming for 15 on the table.")),
-        ('serve', W('Serve with topspin'), W('Serves you hit with topspin'),
+        ('serve', W('Serve with heavy topspin'), W('Serves you hit with heavy topspin'),
          'svTop', 'sv', lambda c: (fr(c, 'svTopWon', 'svTop') or 0) - ((c['svFlatWon'] / (c['sv'] - c['svTop'])) if c['sv'] > c['svTop'] else 0),
-         W("Ten minutes of serves on their own: topspin, to both corners, bouncing in the middle of the AI's half rather than "
-           "close to the net.")),
+         W("Ten minutes of serves on their own: heavy topspin, to both corners, bouncing in the middle of the AI's half rather "
+           "than close to the net.")),
     ]
 
 
@@ -773,10 +808,10 @@ if scope_ms:
             return T('You land {land} of returns from the middle and forehand side, and win {won} of the points when one lands.',
                      land=pf(fr(c, 'fhOk', 'fh')), won=pf(fr(c, 'fhOkWon', 'fhOk')))
         flat = c['sv'] - c['svTop']
-        s = T('Your topspin serves win {top} of points and your other serves {other}.',
+        s = T('Your heavy topspin serves win {top} of points and your other serves {other}.',
               top=pf(fr(c, 'svTopWon', 'svTop')), other=pf(c['svFlatWon'] / flat if flat else None))
         if c['svShort'] >= MIN_TARGET and c['svMid'] >= MIN_TARGET:
-            s += T(" Serves that bounce within 50 cm of the net win {short}; those in the middle of the AI's half win {mid}.",
+            s += T(" Serves that bounce in the third of the AI's half nearest the net win {short}; those in its middle third win {mid}.",
                    short=pf(fr(c, 'svShortWon', 'svShort')), mid=pf(fr(c, 'svMidWon', 'svMid')))
         return s
 
@@ -842,15 +877,24 @@ if scope_ms:
     # ---------------- plan_machine: each plan item's ball as settings for the game's own ball machine ----------------
     # The ball an item is about, over the same recent sessions as its number now: the AI's slower rally balls (both
     # slower-ball items), its fast ones, its serves to your backhand side, its serves to the middle or your forehand
-    # side. Serve with topspin has none. Each ball as it left the AI's bat turns into ball machine settings
-    # (machine.py). The balls are split by spin as everywhere else on the page (topspin, little spin, backspin: the AI's
-    # serves come in two clusters, and one preset between them would throw neither), and each kind that is at least
+    # side. Serve with heavy topspin has none. Each ball as it left the AI's bat turns into ball machine settings
+    # (machine.py). The balls are split by spin kind as everywhere else on the page (names.py: heavy backspin, light
+    # backspin, topspin, heavy topspin; one preset between kinds would throw neither), and each kind that is at least
     # MACHINE_SHARE of the item's balls, with MACHINE_MIN balls or more, gets a preset: each setting the median over its
-    # balls, its spread half the width of their middle half (the machine adds up to the spread either way at random).
+    # balls, its spread half the width of their middle half, halved again for rally balls (machine.spread; the
+    # machine adds up to the spread either way at random).
     # The game runs several presets in turn, or shuffled. Rally balls come as often as the AI's do in your rallies (the
     # median time between two of its shots); serves every 2 s. The machine adds about MACHINE_ADDS seconds of its own to
     # the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26, 0.94 gave
     # 1.14), so 'every' is the setting that gives that time between balls.
+    # The machine draws each setting on its own, evenly within its spread (the logged launches of the dashboard's
+    # presets: quartiles at half the spread either way, no correlation between settings). A rally preset comes from
+    # balls the player played, so balls that landed, and in those the settings go together: a ball at the edge of its
+    # speed or its elevation has the rest that keeps it on the table. Drawn on its own, the speed or the elevation alone
+    # at the edge of the full width sends the ball long or into the net (the flight model of the logs, measured on one
+    # player's presets and practice, 2026-12-10); at half of it nearly all land, at the cost of a little variety. So a
+    # rally ball's spread is machine.RALLY_SPREAD of that half-width. Serves keep it whole: the flight model reads a
+    # serve's two bounces too poorly to say.
     MACHINE_MIN, MACHINE_SHARE, MACHINE_SERVE_EVERY, MACHINE_ADDS = 20, 0.15, 2.0, 0.2
     MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
     MACHINE_BALL = {'easy': 'easy', 'steady': 'easy', 'fast': 'fast', 'bh': 'bh', 'fh': 'fh'}
@@ -894,7 +938,7 @@ if scope_ms:
     plan_machine = []
     for key, *_ in PLAN:
         balls = machine_balls.get(MACHINE_BALL.get(key), [])
-        kinds = [(k, [s for kk, s in balls if kk == k]) for k in ('topspin', 'little spin', 'backspin')]
+        kinds = [(k, [s for kk, s in balls if kk == k]) for k in (names.KIND_NAME[c] for c in names.KINDS)]
         kinds = [(k, bs) for k, bs in kinds if len(bs) >= MACHINE_MIN and len(bs) >= MACHINE_SHARE * len(balls)]
         for order, (kind, bs) in enumerate(sorted(kinds, key=lambda t: -len(t[1]))):
             row = {'key': f'{key}|{kind}', 'item': key, 'kind': kind, 'order': order, 'level': plan_level, 'balls': len(bs),
@@ -903,7 +947,7 @@ if scope_ms:
             for f, nd in MACHINE_FIELDS:
                 xs = sorted(b[f] for b in bs)
                 row[f] = round(quantile(xs, 0.5), nd) + 0.0
-                row[f + 'Spread'] = round((quantile(xs, 0.75) - quantile(xs, 0.25)) / 2, nd) + 0.0
+                row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), key), nd) + 0.0
             plan_machine.append(row)
     write('plan_machine', plan_machine)
 
@@ -1074,8 +1118,10 @@ if scope_ms:
 
     # ---------------- serves and returns, level by level ----------------
     # who 'recv' = points the AI served, 'serve' = points you served. Sides are as you face the AI; for the AI's serves your
-    # left is your backhand side. Depth is the first bounce on the receiver's half: short = within 50 cm of the net,
-    # half-long = 50 cm to 1 m, long = the last 37 cm.
+    # left is your backhand side. Depth is the first bounce on the receiver's half, by thirds of it (names.py): short is
+    # the third nearest the net, then middle, then long. Spin is the serve's kind off the bat (names.py). Sidespin is how far
+# the serve bends (names.curve: none, light, heavy) and the way it curves: as you see it for your serves, toward your
+# backhand or forehand side for the opponent's. It is a breakdown of its own, not part of a serve type.
     # Every point falls in one of five stages, in the order a point runs:
     #   recv:  miss = return missed or serve not touched | next = lost to the AI's third ball (not reached, or missed)
     #          | lostLater | wonLater | early = won by the return (not reached, or the AI missed it) or an AI service fault
@@ -1083,20 +1129,33 @@ if scope_ms:
     #          | lostLater | wonLater | early = won by the serve or the third ball (not reached, or the AI missed it)
     STAGES = ['miss', 'next', 'lostLater', 'wonLater', 'early']
     MIN_ROW, MIN_NOTE = 30, 50
-    DEPTH_OF = lambda z: 'short' if abs(z) < 0.5 else 'half-long' if abs(z) < 1.0 else 'long'
-    SIDE_ORDER, DEPTH_ORDER, SPIN_ORDER = ['left', 'middle', 'right'], ['short', 'half-long', 'long'], ['topspin', 'little spin', 'backspin']
+    SIDE_ORDER, DEPTH_ORDER = ['left', 'middle', 'right'], ['short', 'middle', 'long']
+    SPIN_ORDER = [names.KIND_NAME[c] for c in reversed(names.KINDS)]      # heavy topspin first
+    CURVE_ORDER = {'recv': ['n', 'b', 'B', 'f', 'F'], 'serve': ['n', 'l', 'L', 'r', 'R']}
+    CURVE_CAP = {'recv': {'n': W('No sidespin'), 'b': W('Light sidespin, curving toward your backhand side'),
+                          'B': W('Heavy sidespin, curving toward your backhand side'),
+                          'f': W('Light sidespin, curving toward your forehand side'),
+                          'F': W('Heavy sidespin, curving toward your forehand side')},
+                 'serve': {'n': W('No sidespin'), 'l': W('Light sidespin, curving to your left'),
+                           'L': W('Heavy sidespin, curving to your left'), 'r': W('Light sidespin, curving to your right'),
+                           'R': W('Heavy sidespin, curving to your right')}}
     RECV_ORDER = [BH, 'middle', FH]          # the AI's serves, by the side they come to: backhand first
     RECV_SIDE = {BH: W('Backhand side'), 'middle': W('Middle'), FH: W('Forehand side')}
     SERVE_SIDE = {'left': W('To your left'), 'middle': W('To the middle'), 'right': W('To your right')}
     SERVE_SIDE_LOW = {'left': W('to your left'), 'middle': W('to the middle'), 'right': W('to your right')}
     LAND_SIDE = {'left': W('your left'), 'middle': W('the middle'), 'right': W('your right')}
     LAND_SIDE_CAP = {'left': W('Your left'), 'middle': W('The middle'), 'right': W('Your right')}
-    SPIN_WORD = {'topspin': W('topspin'), 'little spin': W('little spin'), 'backspin': W('backspin')}
-    SPIN_CAP = {'topspin': W('Topspin'), 'little spin': W('Little spin'), 'backspin': W('Backspin')}
-    DEPTH_WORD = {'short': W('short'), 'half-long': W('half-long'), 'long': W('long')}
-    DEPTH_CAP = {'short': W('Short'), 'half-long': W('Half-long'), 'long': W('Long')}
-    RETURN_BANDS = [(0, 8, W('Under 8 m/s')), (8, 10, W('8 to 10 m/s')), (10, 12, W('10 to 12 m/s')), (12, 99, W('12 m/s or more'))]
-    AI_RETURN_BANDS = [(0, 7, W('Under 7 m/s')), (7, 9, W('7 to 9 m/s')), (9, 11, W('9 to 11 m/s')), (11, 99, W('11 m/s or more'))]
+    SPIN_WORD = {'heavy topspin': W('heavy topspin'), 'topspin': W('topspin'), 'light backspin': W('light backspin'),
+                 'heavy backspin': W('heavy backspin')}
+    SPIN_CAP = {'heavy topspin': W('Heavy topspin'), 'topspin': W('Topspin'), 'light backspin': W('Light backspin'),
+                'heavy backspin': W('Heavy backspin')}
+    DEPTH_WORD = {'short': W('short'), 'middle': W('middle third'), 'long': W('long')}
+    DEPTH_CAP = {'short': W('Short'), 'middle': W('Middle third'), 'long': W('Long')}
+    # speeds in the bands of names.py, the same for your returns and the AI's
+    _e = names.SPEED_EDGES
+    RETURN_BANDS = ([(0, _e[0], T('Under {a} m/s', a=_e[0]))] + [(a, b, T('{a} to {b} m/s', a=a, b=b)) for a, b in zip(_e, _e[1:])]
+                    + [(_e[-1], 999, T('{a} m/s or more', a=_e[-1]))])
+    AI_RETURN_BANDS = RETURN_BANDS
     lower = lambda b: b.map(lambda s: s[:1].lower() + s[1:], lambda s: s)      # a label inside a sentence
     rbi = lambda r, f: Bi(r[f], r.get(f + '_zh'))                               # a row's text in both languages
     band_of = lambda v, bands: next(i for i, (lo, hi, _) in enumerate(bands) if lo <= v < hi)
@@ -1127,10 +1186,14 @@ if scope_ms:
             who = 'serve' if serving else 'recv'
             rb = next((b for b in p['bounces'] if b['side'] != sv['side']), None)
             st, kind = stage_of(hits, serving, won), spin_kind(sv)
-            groups = [('all', 'all'), ('spin', kind)]
+            groups = [('all', 'all')] + ([('spin', kind)] if kind else [])     # a serve the log has no state after: no kind
+            # its sidespin: as you see your own serve; the opponent's toward your backhand or forehand side
+            curve = curve_letter(sv.get('curve'), *(('l', 'r') if serving else ('f', 'b') if FH == 'right' else ('b', 'f')))
+            if curve != '-':
+                groups.append(('curve', curve))
             if rb:
                 side, depth = SIDE_OF(rb['pos'][0] * sx), DEPTH_OF(rb['pos'][2])
-                groups += [('side', side), ('depth', depth), ('type', (side, kind, depth))]
+                groups += [('side', side), ('depth', depth)] + ([('type', (side, kind, depth))] if kind else [])
             for g, v in groups:
                 c = ST[who, g, v]
                 c['n'] += 1; c['won'] += won; c[st] += 1; c['speed'] += sv['speed']
@@ -1177,7 +1240,12 @@ if scope_ms:
             for g, values, name in (('all', ['all'], lambda v: W("All the AI's serves") if who == 'recv' else W('All your serves')),
                                     ('side', RECV_ORDER if who == 'recv' else SIDE_ORDER, lambda v: side_names[v]),
                                     ('spin', SPIN_ORDER, lambda v: SPIN_CAP[v]),
-                                    ('depth', DEPTH_ORDER, lambda v: DEPTH_CAP[v])):
+                                    ('depth', DEPTH_ORDER, lambda v: DEPTH_CAP[v]),
+                                    ('curve', CURVE_ORDER[who], lambda v: CURVE_CAP[who][v])):
+                # sidespin is shown when at least two of its rows have enough serves: a player whose serves (or whose
+                # opponent's, as the AI's) carry none would get one row the same as all of them
+                if g == 'curve' and sum(ST[who, g, v]['n'] >= MIN_ROW for v in values) < 2:
+                    continue
                 for v in values:
                     c = ST[who, g, v]
                     if c['n'] < (1 if g == 'all' else MIN_ROW):
@@ -1260,22 +1328,28 @@ if scope_ms:
                                fh_early=p1(fh['early']), fh_miss=p1(fh['miss']), bh_miss=p1(bh['miss']), bh_early=p1(bh['early']),
                                rallies=T(', and the rallies that follow go against you') if bh['next'] + bh['lostLater'] > bh['wonLater'] else '',
                                **kw))
-                if big('depth', 'long') and big('depth', 'half-long') and f('depth', 'long')['miss'] - f('depth', 'half-long')['miss'] >= 5:
+                if big('depth', 'long') and big('depth', 'middle') and f('depth', 'long')['miss'] - f('depth', 'middle')['miss'] >= 5:
                     note(T('Long serves are the ones you miss'), W('Serves you miss'),
-                         [(f('depth', 'long')['miss'], W('Long serves'), 'lost'), (f('depth', 'half-long')['miss'], W('Half-long serves'), 'lost')],
-                         T("Long serves are the ones you miss: {long} of them, against {half} of half-long ones. {share} of the AI's "
-                           "serves are long.", long=p1(f('depth', 'long')['miss']), half=p1(f('depth', 'half-long')['miss']),
-                           share=p1(pc(f('depth', 'long')['n'], landed))))
-                if big('spin', 'topspin') and big('spin', 'little spin') and f('spin', 'topspin')['early'] - f('spin', 'little spin')['early'] >= 5:
-                    note(T('Your return scores less against little spin'), W('Won by the return'),
-                         [(f('spin', 'little spin')['early'], W('Little-spin serves')), (f('spin', 'topspin')['early'], W('Topspin serves'))],
-                         T('Against its serves with little spin your return wins the point only {little} of the time, against {top} '
-                           'on its topspin serves.', little=p1(f('spin', 'little spin')['early']), top=p1(f('spin', 'topspin')['early'])))
-                dl, dh = ST[who, 'land-depth', 'long'], ST[who, 'land-depth', 'half-long']
+                         [(f('depth', 'long')['miss'], W('Long serves'), 'lost'), (f('depth', 'middle')['miss'], W('Serves to the middle third'), 'lost')],
+                         T("Long serves are the ones you miss: {long} of them, against {half} of those bouncing in the middle third of "
+                           "your half. {share} of the AI's serves are long.", long=p1(f('depth', 'long')['miss']),
+                           half=p1(f('depth', 'middle')['miss']), share=p1(pc(f('depth', 'long')['n'], landed))))
+                kinds_ = [k for k in SPIN_ORDER if big('spin', k)]
+                if len(kinds_) >= 2:
+                    lo_k = min(kinds_, key=lambda k: f('spin', k)['early'])
+                    hi_k = max(kinds_, key=lambda k: f('spin', k)['early'])
+                    if f('spin', hi_k)['early'] - f('spin', lo_k)['early'] >= 5:
+                        note(T('Your return scores less against {kind}', kind=SPIN_WORD[lo_k]), W('Won by the return'),
+                             [(f('spin', lo_k)['early'], T('{kind} serves', kind=SPIN_CAP[lo_k])),
+                              (f('spin', hi_k)['early'], T('{kind} serves', kind=SPIN_CAP[hi_k]))],
+                             T('Against its serves with {lo} your return wins the point only {lo_rate} of the time, against {hi_rate} '
+                               'on its serves with {hi}.', lo=SPIN_WORD[lo_k], hi=SPIN_WORD[hi_k],
+                               lo_rate=p1(f('spin', lo_k)['early']), hi_rate=p1(f('spin', hi_k)['early'])))
+                dl, dh = ST[who, 'land-depth', 'long'], ST[who, 'land-depth', 'middle']
                 if dl['n'] >= MIN_NOTE and dh['n'] >= MIN_NOTE and dl['won'] / dl['n'] - dh['won'] / dh['n'] >= 0.05:
                     note(T('A long return wins more points'), POINTS,
-                         [(pc(dl['won'], dl['n']), W('Return lands long')), (pc(dh['won'], dh['n']), W('Return lands half-long'))],
-                         T('A return that lands long wins you {long} of points, a half-long one {half}.',
+                         [(pc(dl['won'], dl['n']), W('Return lands long')), (pc(dh['won'], dh['n']), W('Return lands in the middle third'))],
+                         T('A return that lands long wins you {long} of points, one in the middle third of the half {half}.',
                            long=p1(pc(dl['won'], dl['n'])), half=p1(pc(dh['won'], dh['n']))))
                 if tot['untouched'] and pc(tot['untouched'], tot['n']) >= 2:
                     note(T('Serves you did not touch'), W("Share of the AI's serves"),
@@ -1317,19 +1391,24 @@ if scope_ms:
                            worst=join(', ', [LAND_SIDE[wv[0]], DEPTH_WORD[wv[1]]], '、'), worst_rate=p1(pc(wc['won'], wc['n'])),
                            worst_n=f"{wc['n']:,}", best=join(', ', [LAND_SIDE[bv[0]], DEPTH_WORD[bv[1]]], '、'),
                            best_rate=p1(pc(bc['won'], bc['n'])), best_n=f"{bc['n']:,}"))
-                if big('depth', 'long') and big('depth', 'half-long') and f('depth', 'long')['returnSpeed'] - f('depth', 'half-long')['returnSpeed'] >= 0.5:
+                if big('depth', 'long') and big('depth', 'middle') and f('depth', 'long')['returnSpeed'] - f('depth', 'middle')['returnSpeed'] >= 0.5:
                     note(T('Your long serves come back faster'), W("Speed of the AI's return, m/s"),
-                         [(f('depth', 'long')['returnSpeed'], W('After a long serve')), (f('depth', 'half-long')['returnSpeed'], W('After a half-long serve'))],
-                         T('Your long serves come back faster: {long} m/s on average, against {half} for half-long ones. You land '
-                           '{long_land} of third balls after a long serve and {half_land} after a half-long one.',
-                           long=f('depth', 'long')['returnSpeed'], half=f('depth', 'half-long')['returnSpeed'],
-                           long_land=p1(f('depth', 'long')['thirdLanded']), half_land=p1(f('depth', 'half-long')['thirdLanded'])),
+                         [(f('depth', 'long')['returnSpeed'], W('After a long serve')), (f('depth', 'middle')['returnSpeed'], W('After a serve to the middle third'))],
+                         T('Your long serves come back faster: {long} m/s on average, against {half} for those to the middle third. '
+                           'You land {long_land} of third balls after a long serve and {half_land} after one to the middle third.',
+                           long=f('depth', 'long')['returnSpeed'], half=f('depth', 'middle')['returnSpeed'],
+                           long_land=p1(f('depth', 'long')['thirdLanded']), half_land=p1(f('depth', 'middle')['thirdLanded'])),
                          unit='ms')
-                if big('spin', 'topspin') and big('spin', 'little spin') and abs(f('spin', 'topspin')['pointRate'] - f('spin', 'little spin')['pointRate']) >= 3:
-                    top, little = f('spin', 'topspin')['pointRate'], f('spin', 'little spin')['pointRate']
-                    note(T('Topspin serves win more points') if top > little else T('Little-spin serves win more points'), POINTS,
-                         [(top, W('Topspin serves')), (little, W('Little-spin serves'))],
-                         T('Topspin serves win {top} of points, serves with little spin {little}.', top=p1(top), little=p1(little)))
+                kinds_ = [k for k in SPIN_ORDER if big('spin', k)]
+                if len(kinds_) >= 2:
+                    hi_k = max(kinds_, key=lambda k: f('spin', k)['pointRate'])
+                    lo_k = min(kinds_, key=lambda k: f('spin', k)['pointRate'])
+                    top, little = f('spin', hi_k)['pointRate'], f('spin', lo_k)['pointRate']
+                    if top - little >= 3:
+                        note(T('{kind} serves win more points', kind=SPIN_CAP[hi_k]), POINTS,
+                             [(top, T('{kind} serves', kind=SPIN_CAP[hi_k])), (little, T('{kind} serves', kind=SPIN_CAP[lo_k]))],
+                             T('Serves with {hi} win {top} of points, serves with {lo} {little}.', hi=SPIN_WORD[hi_k],
+                               lo=SPIN_WORD[lo_k], top=p1(top), little=p1(little)))
                 rare = [s for s in SIDE_ORDER if ST[who, 'side', s]['n'] < 0.05 * landed]
                 if rare and landed >= 200:
                     note(T('You rarely serve {where}', where=bilist([SERVE_SIDE_LOW[s] for s in rare])), W('Share of your serves'),
@@ -1436,7 +1515,7 @@ if scope_ms:
                 elif h[0]['ok']:                       # AI serves that landed: how your return did
                     a[0] += 1; a[1] += len(h) >= 2 and h[1]['ok']; a[2] += p['winner'] == y
             tot = sum(a[0] for a in acc.values())
-            for kind in ('topspin', 'little spin', 'backspin'):
+            for kind in (names.KIND_NAME[c] for c in reversed(names.KINDS)):
                 if kind in acc:
                     a = acc[kind]
                     ins(who + 'Serve', kind, a[0], a[2], a[1], total=tot)
@@ -1465,44 +1544,36 @@ if scope_ms:
 
     # ---------------- shot explorer: the kinds of ball that cost you most ----------------
     # At the plan's level, your returns are grouped by the serve (side, spin, depth) and your rally shots by the ball that
-    # came (spin, side, fast or slower). A try is a ball you hit or one that landed untouched; it fails when you miss it or
-    # never reach it. A group's cost is how many more of its balls fail in a match than would at your usual rate for that
-    # kind of shot. Two scopes: recent (every match at that level from the plan's recent sessions on) and all.
+    # came: chops and pushes (any backspin off the bat) as one kind, every other ball by spin kind, side, fast or slower;
+    # returns and those balls also by the way the ball's sidespin curves it, if it has any
+    # (kinds.py; the names are names.py's). A try is a ball you
+    # hit or one that landed untouched; it fails when you miss it or never reach it. A group's cost is how many more of
+    # its balls fail in a match than would at your usual rate for that kind of shot. Two scopes: recent (every match at
+    # that level from the plan's recent sessions on) and all.
     assert FAST == PACE
     MIN_GROUP, TOP_GROUPS = 30, 8
     SIDE_TO = {'B': W('to your backhand side'), 'M': W('into the middle'), 'F': W('to your forehand side')}
     PACE_WORD = {'f': W('fast'), 's': W('slower')}
-    C_SPIN = {v: k for k, v in SPIN_C.items()}
-    C_DEPTH = {'s': 'short', 'h': 'half-long', 'l': 'long'}
+    CURVE_TO = {'bB': W('sidespin curving toward your backhand side'), 'fF': W('sidespin curving toward your forehand side')}
+    C_SPIN = names.KIND_NAME
+    C_DEPTH = {v: k for k, v in names.DEPTH_LETTER.items()}
     shot_groups = []
     recent_from = plan[0]['recentFrom']
     for scope, ms in (('recent', [r for r in lv_ms if r['date'] >= recent_from]), ('all', lv_ms)):
-        base, groups = defaultdict(Counter), defaultdict(Counter)
-        for r in (r for m in ms for r in shot_items.get(m['key'], [])):
-            c = r.get('cls')
-            if r['role'] == 'S' or not c or c[1] == '-' or (r['role'] == 'R' and c[2] == '-'):
-                continue
-            key = (r['role'], c[0], c[1], c[2], '') if r['role'] == 'R' else (r['role'], c[0], c[1], '', c[3])
-            for t in (base[r['role']], groups[key]):
-                t['n'] += 1
-                t['failed'] += not r['ok']
-                t['miss_' + r['miss']] += 1
-        found = []
-        for (role, spin, side, depth, pace), t in groups.items():
-            usual = base[role]['failed'] / base[role]['n']
-            if t['n'] >= MIN_GROUP and t['failed'] / t['n'] > usual:
-                found.append((round((t['failed'] / t['n'] - usual) * t['n'] / len(ms), 3), role, spin, side, depth, pace, t, usual))
-        found.sort(key=lambda g: (-g[0], g[1:6]))
-        for i, (extra, role, spin, side, depth, pace, t, usual) in enumerate(found[:TOP_GROUPS]):
+        found = ball_kinds.costly((r for m in ms for r in shot_items.get(m['key'], [])), len(ms), MIN_GROUP)
+        for i, (extra, (role, came, spin, side, depth, pace, curve), t, usual) in enumerate(found[:TOP_GROUPS]):
             row = {'key': f'{scope}|{i + 1}', 'scope': scope, 'rank': i + 1, 'level': plan_level, 'matches': len(ms),
-                   'from': recent_from if scope == 'recent' else None, 'role': role, 'spin': spin, 'side': side, 'depth': depth,
-                   'pace': pace, 'n': t['n'], 'failed': t['failed'], 'rate': pc(t['failed'], t['n']), 'usual': r1(100 * usual),
+                   'from': recent_from if scope == 'recent' else None, 'role': role, 'came': came, 'spin': spin, 'side': side,
+                   'depth': depth, 'pace': pace, 'curve': curve, 'n': t['n'], 'failed': t['failed'], 'rate': pc(t['failed'], t['n']), 'usual': r1(100 * usual),
                    'extra': round(extra, 2), 'net': t['miss_n'], 'own': t['miss_h'], 'short': t['miss_s'], 'long': t['miss_l'], 'wide': t['miss_w'],
                    'unreached': t['miss_x']}
-            put(row, 'label', T('Returns of serves: {type}', type=lower(type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side],
-                                                                                    C_SPIN[spin], C_DEPTH[depth])))
-                if role == 'R' else T('Rally shots against {pace} {spin} {side}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
-                                      side=SIDE_TO[side]))
+            kind_of = type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side], C_SPIN[spin], C_DEPTH[depth]) if role == 'R' else None
+            put(row, 'label', T('Returns of serves: {type}', type=lower(join(', ', [kind_of, CURVE_TO[curve]], '、') if curve in CURVE_TO else kind_of))
+                if role == 'R' else T('Rally shots against {spin} (chops and pushes)', spin=SPIN_WORD[C_SPIN[spin]]) if came
+                else T('Rally shots against {pace} {spin} {side}, with {curve}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
+                       side=SIDE_TO[side], curve=CURVE_TO[curve]) if curve in CURVE_TO
+                else T('Rally shots against {pace} {spin} {side}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
+                       side=SIDE_TO[side]))
             shot_groups.append(row)
     write('shot_groups', shot_groups)
 
@@ -1517,14 +1588,14 @@ if scope_ms:
     FIND_PACE_GAP = 0.5     # m/s of rally speed
     FIND_MIN = 30           # fewest serves behind a serve comparison
     FIND_MIN_SHOTS = 50     # fewest shots of a type behind a shot comparison
+    FIND_BAND = 10          # fewest shots in a speed band for that band's rate to stand for the speed (the sidespin finding)
     FIND_MIN_MATCHES = 3    # fewest matches won (and lost) behind the won-versus-lost finding
     FIND_MIN_POINTS = 100   # fewest points at the level behind any finding (a single match is too few to say anything)
-    SHOT_ONE = {'Drive': W('drive'), 'SlowLoop': W('slow loop'), 'FastLoop': W('fast loop'), 'Push': W('push'), 'Chop': W('chop')}
-    SHOT_MANY = {'Drive': W('drives'), 'SlowLoop': W('slow loops'), 'FastLoop': W('fast loops'), 'Push': W('pushes'), 'Chop': W('chops')}
-    SERVE_SUBJECT = {'topspin': W('Your topspin serves'), 'backspin': W('Your backspin serves'),
-                     'little spin': W('Your serves with little spin')}
-    SERVE_ADJ = {'topspin': W('topspin'), 'backspin': W('backspin'), 'little spin': W('little-spin')}
-    AI_SERVES = {'topspin': W('its topspin serves'), 'backspin': W('its backspin serves'), 'little spin': W('its serves with little spin')}
+    SHOT_ONE = {'Drive': W('drive'), 'Loop': W('loop'), 'Push': W('push'), 'Chop': W('chop')}
+    SHOT_MANY = {'Drive': W('drives'), 'Loop': W('loops'), 'Push': W('pushes'), 'Chop': W('chops')}
+    SERVE_SUBJECT = {k: T('Your {kind} serves', kind=SPIN_WORD[k]) for k in SPIN_WORD}
+    SERVE_ADJ = dict(SPIN_WORD)
+    AI_SERVES = {k: T('its {kind} serves', kind=SPIN_WORD[k]) for k in SPIN_WORD}
     cap = lambda b: b.map(lambda s: s[:1].upper() + s[1:], lambda s: s)
 
 
@@ -1612,7 +1683,7 @@ if scope_ms:
             if bh and fh and bh['serves'] >= FIND_MIN and fh['serves'] >= FIND_MIN:
                 text += T(' When its serve lands on your backhand side ({where}) you win {bh} of points, on your forehand side {fh}.',
                           where=LAND_SIDE[BH], bh=bold(bh['youWonRate']), fh=bold(fh['youWonRate']))
-            spins = [(k, I[f'{L}|aiServe|{k}']) for k in ('topspin', 'backspin', 'little spin')
+            spins = [(k, I[f'{L}|aiServe|{k}']) for k in SPIN_ORDER
                      if f'{L}|aiServe|{k}' in I and I[f'{L}|aiServe|{k}']['n'] >= FIND_MIN and I[f'{L}|aiServe|{k}']['rate'] is not None]
             if len(spins) >= 2:
                 parts = [T('{rate} of points against {what}' if i == 0 else '{rate} against {what}', rate=bold(r['rate']), what=AI_SERVES[k])
@@ -1637,9 +1708,9 @@ if scope_ms:
                 [(W('Won when it ends by shot 2'), r12, 'you'), (W('Won when it reaches shot 3'), r3, 'you')], flat=-FIND_GAP < d < FIND_GAP)
 
         # your serve: spin and depth
-        kinds = [(k, I[f'{L}|youServe|{k}']) for k in ('topspin', 'backspin', 'little spin')
+        kinds = [(k, I[f'{L}|youServe|{k}']) for k in SPIN_ORDER
                  if f'{L}|youServe|{k}' in I and I[f'{L}|youServe|{k}']['n'] >= FIND_MIN and I[f'{L}|youServe|{k}']['rate'] is not None]
-        # depth: short serves (first bounce within 50 cm of the net) against all your other serves that landed
+        # depth: short serves (first bounce in the third of the half nearest the net) against all your other serves that landed
         short, every = Z.get(f'{L}|You|all|short'), Z.get(f'{L}|You|all|all')
         depth, rest = None, None
         if short and every and short['serves'] >= FIND_MIN and every['serves'] - short['serves'] >= FIND_MIN:
@@ -1653,7 +1724,7 @@ if scope_ms:
             best = max(kinds, key=lambda t: t[1]['rate'])
             spin = None
             if best[0] != used[0] and best[1]['rate'] - used[1]['rate'] >= FIND_GAP:
-                spin = W('Serve with less spin') if best[0] == 'little spin' else T('Serve with more {kind}', kind=SPIN_WORD[best[0]])
+                spin = T('Serve {kind} more often', kind=SPIN_WORD[best[0]])
             title = (T('{spin}, and not too short', spin=spin) if spin and depth == 'short' else
                      T('{spin}, and keep it short', spin=spin) if spin and depth == 'long' else
                      spin if spin else W('Your short serves win less than the rest') if depth == 'short' else
@@ -1665,7 +1736,7 @@ if scope_ms:
                 if k != used[0]:
                     text += T(' {what} win {rate}.', what=SERVE_SUBJECT[k], rate=bold(r['rate']))
             if rest is not None:
-                text += T(' Serves that bounce within 50 cm of the net win {short} ({n} serves); the rest win {rest}.',
+                text += T(' Serves that bounce in the third of the half nearest the net win {short} ({n} serves); the rest win {rest}.',
                           short=bold(short['youWonRate']), n=f"{short['serves']:,}", rest=bold(rest))
             if len(kinds) >= 2 and (spin or not depth):
                 other = best if best[0] != used[0] else max((t for t in kinds if t[0] != used[0]), key=lambda t: t[1]['rate'])
@@ -1700,6 +1771,30 @@ if scope_ms:
             add('shots', title, text,
                 [(T('Your {shots} that land', shots=many(best)), best['landed'], 'you'),
                  (T('Your {shots} that land', shots=many(most)), most['landed'], 'you')], flat=flat)
+
+        # your rally shots with heavy sidespin (names.curve, by how far it bends the ball) against those with light or none,
+        # hit at the same speeds (kinds.at_same_speeds): the two may differ in speed, and speed changes how often a shot
+        # lands. The headline says the heavy ones land less (or more) often when the gap is FIND_LAND_GAP points or more
+        # and a gap that large turns up by chance about one time in ten or less (MIN_Z); else it finds no clear
+        # difference. It says nothing of why: the logs carry the ball, not the swing.
+        mine = [(names.band(r['speed'] / 10, names.SPEED_EDGES), r['ok'], r['miss'] == 'w', r['sk'] in 'LR')
+                for m in scope_ms if m['level'] == L for r in shot_items.get(m['key'], [])
+                if r['role'] == 'A' and r.get('sk') in ('l', 'L', 'r', 'R', 'n')]
+        c = ball_kinds.at_same_speeds([t[:3] for t in mine if t[3]], [t[:3] for t in mine if not t[3]],
+                                      FIND_BAND, FIND_MIN_SHOTS, FIND_LAND_GAP, MIN_Z)
+        if c:
+            title = (W('Your shots with heavy sidespin land less often') if c['clear'] < 0 else
+                     W('Your shots with heavy sidespin land more often') if c['clear'] > 0 else
+                     W('Sidespin makes no clear difference to how often you land'))
+            add('sidespin', title,
+                T('{heavy} of your rally shots with heavy sidespin landed ({n} shots), and {heavy_wide} went wide. Your shots with '
+                  'light or no sidespin, hit at the same speeds, landed {other} and went wide {other_wide}.',
+                  heavy=bold(r1(c['landed'])), n=f"{c['n']:,}", heavy_wide=bold(r1(c['wide'])), other=bold(r1(c['other_landed'])),
+                  other_wide=bold(r1(c['other_wide']))),
+                [(W('Heavy sidespin: landed'), r1(c['landed']), 'you'), (W('Light or none, same speeds: landed'), r1(c['other_landed']), 'you')],
+                flat=not c['clear'])
+            # how many shots it compared, and how many there were: the page opens them in Find shots only when it is all of them
+            out[-1].update(n=c['n'], nAll=sum(1 for t in mine if t[3]))
         out.sort(key=lambda r: r['flat'])
         for i, r in enumerate(out):
             r['rank'] = i + 1
@@ -1810,6 +1905,10 @@ if scope_ms:
 if not PEOPLE:
     if other_ms:    # the online matches' shot mix as a whole, beside the mix at each AI level
         shot_mix.extend(mix_rows(f'L{H_LEVEL}', [(you, p) for m, you, _, pts in M if not m['ai'] for p in pts]))
+    # every rule that names a ball, as names.py sets it: the page reads its numbers here instead of keeping copies
+    # (a cell holds no list: the band edges go as text, "6,8,10,12,14")
+    write('definitions', [dict(names.DEFS, key=f'v{names.VERSION}', **{k: ','.join(str(x) for x in names.DEFS[k])
+                                                                       for k in ('speedEdges', 'timeEdges')})])
     write('shots', shots)
     write('matches', matches)
     write('match_sums', match_sums)

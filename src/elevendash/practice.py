@@ -247,8 +247,8 @@ def runs(lines, idle=IDLE):
 
 
 def item_of(name):
-    """The training plan items a preset the dashboard wrote is for, and its kind: '49.1 Slower ball little spin' ->
-    (['easy', 'steady'], 'littlespin'), as machine.merge names them. None for a name of another shape."""
+    """The training plan items a preset the dashboard wrote is for, and its kind: '49.1 Slower ball light backspin' ->
+    (['easy', 'steady'], 'lightbackspin'), as machine.merge names them. None for a name of another shape."""
     m = re.match(r'\s*\d+\.\d+\s+(.+)$', name or '')
     if not m:
         return None
