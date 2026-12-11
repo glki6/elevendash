@@ -213,14 +213,21 @@ against your average before it.
 
 ![Training plan items, each with a drill, what it is worth in points a match, and a chart of the number against its target.](pages/img/plan.png)
 
-What to practise next, ranked by how many points a match each item is worth, with a drill, a target taken from your
-better recent matches, and the trend. An item already working is one line, its number against the target, with the
-rest under In full. Every item, already working or not, comes with settings for Eleven's own ball machine that send you
-the ball the item is about, worked out from the AI's balls in your recent sessions: one preset for each kind of spin it
-uses there. **See these tries** opens an item's tries in the shot explorer: the same balls its number counts, over the
-same recent sessions (all but Serve with heavy topspin, as the explorer does not pick serves by their own spin). Plan
-history, at the end, shows session by session when each item joined the plan, whether it left, and whether it came
-back.
+What to practise next. An item is a kind of ball you miss or do not reach clearly more often than other balls that came
+just as fast (a fast ball is hard for anyone, so a kind is held against balls at its own speed, not against all your
+balls): rally shots against slow topspin to the middle, fast topspin to your backhand side, returns of a long topspin
+serve to the backhand. Items are ranked by what they cost you, in points a match (the extra misses a match times
+what landing a ball of that kind is worth), six at most, each with a drill for its kind, a target and the trend. The
+target is to land them about as well as balls that came just as fast (within 5 points): the same comparison that found
+the item, so an item your recent sessions do not show clearly fixed is never counted as done. An item at its target is
+one line, its number against the target, with the rest under In full; it stays on the plan while your matches at the
+level still show it. When no kind stands out, the plan says so
+and why (too few balls to compare, or none clearly worse) and the rest of the page goes on. An item with at least 20
+balls that have ball machine settings in your logs comes with a preset for Eleven's own ball machine that sends you the
+ball the item is about, worked out from the AI's balls its tries faced in your recent sessions. **See these tries** opens
+an item's tries in the shot explorer: the same balls its number counts (every ball of the kind, landed, missed or not
+reached) over the same recent sessions. Plan history, at the end, shows session by session when each item joined the
+plan, whether it left, and whether it came back.
 
 ### Ball machine training
 
@@ -229,15 +236,20 @@ in use, the items it works on), and **Train this** on an item ticks the same box
 ticked items' presets in the game's ball machine for you (Eleven and its File Sharing on; then restart Eleven):
 
 - your own presets stay, switched off, and **Put back** undoes it;
-- the new ones are numbered after your own highest preset (with yours up to 12: 13.1, 13.2 for the first item, 14.1 …
-  for the next), and the page lists the numbers, by item, until you put the file back.
+- the new ones are numbered after your own highest preset and named by the item's ball (with yours up to 12:
+  13.1 Slow topspin to middle for the first item, 14.1 Fast topspin to backhand for the next), and the page lists the
+  numbers, by item, until you put the file back. Each preset's description names its item, so the follow-up of a plan
+  counts the balls it launched for that item.
 
 ### Coaching with your own AI
 
 Under Ball machine training, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
 Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the
 facts measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball
-only, because the game does not log your body or your bat, and your AI chooses what to work on from them.
+only, because the game does not log your body or your bat, and your AI chooses what to work on from them. Each item of
+your training plan is in it by the kind of ball it names, with the share of those balls you landed over your recent
+sessions (the number the plan shows), its target and what closing the gap is worth; your AI sets its targets on those
+shares, and the dashboard judges them on the sessions you play next.
 
 1. **Pick its length.** Each shows its size for your data:
 
@@ -323,7 +335,7 @@ The other side of the training plan: your three best serves, the stroke that win
 
 ### Shot explorer
 
-![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the usual rate.](pages/img/shots.png)
+![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the other balls that came just as fast.](pages/img/shots.png)
 
 The kinds of ball you miss most, each one click away from its replays, and a filter that finds any shot by the ball
 that came at you: its spin, sidespin, side, depth and speed, and the stroke that sent it, and by your own stroke and

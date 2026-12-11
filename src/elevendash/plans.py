@@ -1,10 +1,10 @@
 """Coaching plans from the player's own AI: the rules a brief gives it, reading its answer, checking it, keeping it.
 
 The way round (the Coaching area, app.py /api/coach and /api/plan):
-1. coach.py writes a brief: these RULES, the measured facts (facts.py) and the answer format. Copying it keeps it in
+1. coach.py writes a brief: these rules, the measured facts (facts.py) and the answer format. Copying it keeps it in
    export/coaching with the facts it gave, so an answer is checked against the brief it answers.
 2. The player pastes the brief into their own AI (any chat AI). It answers with one JSON object, a plan of the shape
-   RULES asks for (schema elevendash.prescription/1).
+   the rules ask for (schema elevendash.prescription/1).
 3. The player pastes the answer back. read() finds the JSON, normalise() fixes what is only notation, and checks.py
    checks it against the brief's facts. Errors come back as one message (fix_message) to paste to the AI, which sends
    the plan again.
@@ -28,7 +28,7 @@ import math
 import os
 import re
 
-from . import books, checks, facts, names, practice
+from . import books, checks, facts, names
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
@@ -44,7 +44,7 @@ speed, spin at every bat contact and bounce). It does not log the player's body,
 
 Rules:
 1. observations: only facts that are in the EVIDENCE. Cite the ids of the facts you use, exactly as written inside \
-the square brackets (e.g. "P1", "I-fh/miss=into the net"); every number in an observation must appear in a \
+the square brackets (e.g. {cite}); every number in an observation must appear in a \
 fact it cites. Copy numbers exactly; do not compute new numbers (no differences, ratios or sums) in observations. \
 Never describe the body, grip, racket or swing in an observation: those are not measured.
 2. likely_causes: the technical causes (bat angle, swing direction, contact point on the ball, timing after the \
@@ -54,12 +54,13 @@ player can check it (a feel, a test in practice, a video of themselves).
 3. technique: specific cues for how to play the stroke differently in the next practice (bat angle, swing direction, \
 contact, timing, position), not only which shot or pace to choose; each with why. Prefer one or two changes over many.
 4. drills: concrete drills the player can do in the game. mode is one of ball_machine (use a preset id from the \
-evidence, e.g. "P1-topspin", which the dashboard can load into the game's ball machine), ai_match (play the AI at a \
+evidence{preset}, which the dashboard can load into the game's ball machine), ai_match (play the AI at a \
 level you name, with one focus), serve_practice, shadow, other. Give sets and repetitions, a measurable success \
 criterion (e.g. "15 of 20 land"), and a progression of 2-4 steps from easy to match-like.
-5. targets: measurable targets ONLY on metric keys from the METRICS list (e.g. "fh", "return_net_share"). Percentages \
+5. targets: measurable targets ONLY on metric keys from the METRICS list: the key is what follows "M-" in its id \
+(e.g. "return_net_share"{keys}). Percentages \
 are written 0-100 (72.5, not 0.725). Copy now_pct exactly from that list; set target_pct better than now and \
-reachable in a few sessions (the MEASURES show what the player's better recent matches reached); give min_tries (how \
+reachable in a few sessions{step}; give min_tries (how \
 many tries before judging) and by (when to judge).
 6. sources: cite passage ids (e.g. "B3") only where a passage actually supports the point. Do not invent what a book \
 says. If no passages are given, cite none and coach from your own knowledge, unless the Books part \
@@ -74,27 +75,73 @@ on medium and large differences and on miss counts and breakdown rates.
 10. Technique cues must be things the player can feel or see in the headset (where on the bounce to meet the ball, \
 bat angle, swing direction, where to stand, how hard), never milliseconds or centimetres: numbers belong in \
 observations and targets.
-11. You choose what to coach. The MEASURES list what the dashboard tracks, each with what closing its gap would be \
-worth in points a match; the INVESTIGATIONS break each measure down, and BALLS MISSED MORE THAN USUAL shows where \
-misses pile up. Choose one or two measures (their ids, P1 to P6) where practice will win the most points and the \
-evidence shows a pattern you can coach. If one cause shows up under several measures, coach it under the one where \
-it costs most and say so. Say in the summary why you chose these."""
+11. You choose what to coach. {pick} Say in the summary why you chose these."""
+
+# What differs by the plan's number of items (the P ids of the brief): rules 1, 4, 5 and 11
+WITH_ITEMS = {
+    'cite': '"P1", "I-P1/miss=into the net"',
+    'preset': ', e.g. "P1-topspin"',
+    'keys': ", or the key of a plan measure (P1 and the others), as its M- line gives it",
+    'step': " (the MEASURES give the dashboard's own target for each, as well as balls that came just as fast: set a "
+            "step toward it; on a measure already at or above it, target_pct may equal now, to hold it there)",
+    'pick': "The MEASURES are what the dashboard tracks: each is a kind of ball, named in its line, that the player misses "
+            "or does not reach more often than other balls that came just as fast, with what closing its gap would be "
+            "worth in points a match; the INVESTIGATIONS break each one down, and BALLS MISSED MORE THAN OTHER BALLS THAT "
+            "CAME AS FAST shows where misses pile up. Choose one or two measures (their ids, {ids}; each focus names "
+            "its own in plan_item) where practice will "
+            "win the most points and the evidence shows a pattern you can coach. If one cause shows up under several "
+            "measures, coach it under the one where it costs most and say so. A measure with status reached is already "
+            "landed as well as other balls that came just as fast: choose it only to keep it up.",
+}
+NO_ITEMS = {
+    'cite': '"F1", "G1"',
+    'preset': ' if it lists any',
+    'keys': '',
+    'step': '',
+    'pick': "The dashboard found no kind of ball that the player misses or does not reach clearly more often than other "
+            "balls that came just as fast, so the plan has no item and the brief has no P ids: leave plan_item out. Choose "
+            "one or two things to coach from the MATCH-LEVEL FACTS, the BALLS MISSED MORE THAN OTHER BALLS THAT CAME AS FAST "
+            "(a kind marked as not clearly beyond chance may be only chance: say so), the RECENT SESSIONS and the METRICS, "
+            "where practice will win the most points.",
+}
+
+
+def rules(items):
+    """The coaching rules for a brief whose plan has `items` items (P1 to P<items>; none when the player has no clear
+    weakness)."""
+    out = RULES
+    for k, v in (WITH_ITEMS if items else NO_ITEMS).items():
+        out = out.replace('{' + k + '}', v.replace('{ids}', 'P1' if items == 1 else f'P1 to P{items}'))
+    return out
+
 
 ANSWER = """Answer with one JSON object only, in a ```json block, of this shape:
 {"schema": "elevendash.prescription/1",
  "brief": "{brief}",
  "summary": "two sentences: what to work on first and why",
  "focus": [
-  {"plan_item": "P1", "title": "...",
-   "observations": [{"text": "...", "evidence": ["P1", "I-fh/miss=..."]}],
+  {<plan_item>"title": "...",
+   "observations": [{"text": "...", "evidence": [<evidence>]}],
    "likely_causes": [{"text": "...", "confidence": "medium", "evidence": ["..."], "how_to_check": "...", "sources": []}],
    "technique": [{"cue": "...", "why": "...", "sources": []}],
-   "drills": [{"name": "...", "mode": "ball_machine", "ball_machine_preset": "P1-topspin", "setup": "...",
+   "drills": [{"name": "...", "mode": "<mode>",<preset> "setup": "...",
                "sets": "3 sets of 20 balls", "success": "...", "progression": ["...", "..."], "sources": []}],
-   "targets": [{"metric": "fh", "now_pct": <percent now, copied>, "target_pct": <percent>, "min_tries": 150, "by": "after the next 4 sessions"}]}
- ],
+   "targets": [{"metric": "<the key of a metric in the METRICS list>", "now_pct": <percent now, copied>, "target_pct": <percent>, "min_tries": 150, "by": "after the next 4 sessions"}]}
+  ],
  "not_measurable": "what the coach would want to see that the data cannot show"}
 Keep "brief" exactly as it is: it tells the dashboard which facts your answer is about."""
+ANSWER_WITH = {'<plan_item>': '"plan_item": "P1", ', '<evidence>': '"P1", "I-P1/miss=..."', '<mode>': 'ball_machine',
+               '<preset>': ' "ball_machine_preset": "P1-topspin",'}
+ANSWER_WITHOUT = {'<plan_item>': '', '<evidence>': '"F1", "G1"', '<mode>': 'ai_match', '<preset>': ''}
+
+
+def answer(brief, items):
+    """The answer format for the brief of this name, whose plan has `items` items (the example names one when it has)."""
+    out = ANSWER
+    for k, v in (ANSWER_WITH if items else ANSWER_WITHOUT).items():
+        out = out.replace(k, v)
+    return out.replace('{brief}', brief)
+
 
 NO_BOOKS = books.NONE
 
@@ -129,7 +176,7 @@ def normalise(rx, pack):
         for t in f.get('targets') or []:
             if not isinstance(t, dict):
                 continue
-            m = pack['metrics'].get(str(t.get('metric', '')).replace('M-', ''))
+            m = pack['metrics'].get(facts.metric_id(t.get('metric')))
             now, tgt = t.get('now_pct'), t.get('target_pct')
             if m and isinstance(now, (int, float)) and 0 < now <= 1 and abs(now * 100 - m['now_pct']) <= 0.15:
                 t['now_pct'] = round(now * 100, 1)
@@ -286,6 +333,8 @@ def tries(v, default=100):
 # ---------------------------------------------------------------- what happened since --------------------------------
 # Measures whose meaning changed with the ball names of version 2 (names.py, 2026-12): a plan kept before then took
 # its number under the old names, so that number and one taken now are not compared (status 'measure changed').
+# The plan's old six measures (facts.LEGACY) kept their definitions when they stopped being plan items: of them only
+# 'serve' is here, and a plan kept before the plan's items were kinds of ball is judged on all six as it always was.
 RENAMED_V2 = {'serve', 'return_vs_backspin_landed', 'return_vs_topspin_landed'}
 
 
@@ -297,6 +346,13 @@ def _z(p1, n1, p0, n0):
     return (a - b) / se
 
 
+def _label(rec, m, spec):
+    """A metric's words: as the plan's brief had them (a plan item's measure has left the plan by now, and its words were
+    its ball's), else the metric's own."""
+    labels = rec.get('labels') if isinstance(rec.get('labels'), dict) else {}
+    return labels[m] if isinstance(labels.get(m), str) else spec['label']
+
+
 def judge(t, rows, rec, upto=None):
     """A target measured on the matches after the plan (up to the moment `upto`, if given), at its level. evidence:
     'none' (not played), 'too few' (fewer than its min_tries: no verdict) or 'enough'. Then change: better or worse
@@ -304,12 +360,14 @@ def judge(t, rows, rec, upto=None):
     number is at or past the target. status says both: 'reached' (at the target and better beyond chance), 'at
     target, not clearly better' (at it, but within chance of before), 'better, target not reached', 'worse', 'no
     clear change'; or 'not played yet', 'too few tries yet'. None of it says why the number moved (reading)."""
-    m = str(t.get('metric', '')).replace('M-', '')
-    if m not in facts.METRICS:
+    m = facts.metric_id(t.get('metric'))
+    spec = facts.metric(m)
+    if spec is None:
         return {'metric': m, 'status': 'unknown metric'}
+    label = _label(rec, m, spec)
     if m in RENAMED_V2 and not (isinstance(rec.get('names'), int) and rec['names'] >= 2):
-        return {'metric': m, 'label': facts.METRICS[m]['label'], 'status': 'measure changed'}
-    lower = facts.METRICS[m].get('lower_is_better', False)
+        return {'metric': m, 'label': label, 'status': 'measure changed'}
+    lower = spec.get('lower_is_better', False)
     then = (rec.get('metrics_then') if isinstance(rec.get('metrics_then'), dict) else {}).get(m)
     then_pct, then_n = then if isinstance(then, list) and len(then) == 2 else [t.get('now_pct'), 0]
     if not isinstance(then_pct, (int, float)) or isinstance(then_pct, bool):
@@ -318,7 +376,7 @@ def judge(t, rows, rec, upto=None):
         then_n = 0
     pct, n = facts.measure(rows, m, level=rec.get('level'), after=_moment(rec.get('created')), upto=upto)
     need = tries(t.get('min_tries'))
-    out = {'metric': m, 'label': facts.METRICS[m]['label'], 'then_pct': then_pct, 'then_tries': then_n,
+    out = {'metric': m, 'label': label, 'then_pct': then_pct, 'then_tries': then_n,
            'target_pct': t.get('target_pct'), 'min_tries': need, 'after_pct': pct, 'after_tries': n,
            'lower_is_better': lower, 'evidence': 'none', 'change': None, 'at_target': None}
     if not n:
@@ -362,8 +420,9 @@ def asked(rec, f):
 
 def done(ask, prows, after=None, upto=None):
     """What the logs show of that practice between after and upto (match keys; None: open): the ball machine balls
-    of the dashboard's presets for the focus's items (practice.item_of), the balls of them the bat touched, the days,
-    and every other ball machine ball in that time. read False: no build has read the logs for practice yet.
+    of the dashboard's presets for the focus's items (a run's preset says its item), the balls of them the bat touched,
+    the days, and every other ball machine ball in that time (the dashboard's presets from before items were kinds of
+    ball say no item, so theirs count as other). read False: no build has read the logs for practice yet.
     Nothing else the player practises shows in the logs."""
     if prows is None:
         return {'read': False}
@@ -375,8 +434,7 @@ def done(ask, prows, after=None, upto=None):
             continue
         for p in _objs(r.get('presets')):
             n = p.get('balls') if isinstance(p.get('balls'), int) else 0
-            got = practice.item_of(p.get('name')) if p.get('ours') else None
-            if got and set(got[0]) & set(ask['keys']):
+            if p.get('ours') and set(p.get('items') or ()) & set(ask['keys']):
                 balls += n
                 touched += p.get('touched') if isinstance(p.get('touched'), int) else 0
                 days.add(start[:10])
@@ -453,8 +511,9 @@ def reading(t, ask, d, when='since the plan'):
 
 
 def follow_up(rec, rows):
-    """Every target of a kept plan, judged on the matches after it."""
-    return [dict(judge(t, rows, rec), focus=item_id(f.get('plan_item'))) for f in focus(rec.get('plan'))
+    """Every target of a kept plan, judged on the matches after it: focus is the item its focus names (P1), place the
+    focus's place in the plan (0 for the first)."""
+    return [dict(judge(t, rows, rec), focus=item_id(f.get('plan_item')), place=n) for n, f in enumerate(focus(rec.get('plan')))
             for t in _objs(f.get('targets'))]
 
 
@@ -486,8 +545,8 @@ def runs(t, rows):
     """A target's measure since the plan as it stood after each match (rows already in the plan's time and at its
     level): [{'match', 'date', 'pct', 'tries'}], oldest first, counting every try up to that match; matches without a
     try at it left out. The last one is what judge measures."""
-    m = str(t.get('metric', '')).replace('M-', '')
-    if m not in facts.METRICS:
+    m = facts.metric_id(t.get('metric'))
+    if facts.metric(m) is None:
         return []
     by = {}
     for r in rows:
@@ -559,11 +618,11 @@ def history(records, rows, last=LAST, prows=None):
             + ', '.join(f"{item_id(f.get('plan_item'))} {_s(f.get('title'), WHOLE)}".strip() for f in fs)
             + (f'. Cues: {cues}' if cues else '') + (f'. Drills: {drills}' if drills else '') + '.')
         state = {}
-        for f in fs:
+        for n, f in enumerate(fs):
             ask = asked(rec, f)
             d = done(ask, prows, _moment(rec.get('created')))
-            state[ask['item']] = practice_state(ask, d)
-            txt = f"{rec['id']} {ask['item']} practice asked: {asked_text(ask)} Ball machine practice of it in the logs since: "
+            state[n] = practice_state(ask, d)
+            txt = f"{' '.join(x for x in (rec['id'], ask['item']) if x)} practice asked: {asked_text(ask)} Ball machine practice of it in the logs since: "
             if not d['read']:
                 txt += 'not read yet.'
             elif d['balls']:
@@ -573,7 +632,7 @@ def history(records, rows, last=LAST, prows=None):
                 txt += 'none.'
             if d.get('other_balls'):
                 txt += f" Other ball machine balls since: {d['other_balls']}."
-            add(txt + f" Practice: {PRACTICE_SAYS[state[ask['item']]]}.")
+            add(txt + f" Practice: {PRACTICE_SAYS[state[n]]}.")
         for t in follow_up(rec, rows):
             if 'after_tries' not in t:
                 continue
@@ -582,7 +641,7 @@ def history(records, rows, last=LAST, prows=None):
             txt += f"{t['after_pct']}% of {t['after_tries']} tries at level {rec['level']}" if t['after_tries'] else 'no tries'
             txt += f": {t['status']}"
             if t.get('evidence') == 'enough':
-                txt += f"; practice behind it: {PRACTICE_SAYS.get(state.get(t.get('focus')), 'unknown')}"
+                txt += f"; practice behind it: {PRACTICE_SAYS.get(state.get(t.get('place')), 'unknown')}"
             add(txt + '.')
     return out
 
@@ -661,7 +720,8 @@ def markdown(rec):
            str(rx.get('summary', '')), '']
     for f in focus(rx):
         obs = f.get('observations') if isinstance(f.get('observations'), list) else []
-        out += [f"## {f.get('title', '')} ({item_id(f.get('plan_item'))})", '', '**What the data shows** (measured)', '']
+        pid = item_id(f.get('plan_item'))
+        out += [f"## {f.get('title', '')}" + (f' ({pid})' if pid else ''), '', '**What the data shows** (measured)', '']
         out += [f"- {o.get('text', '') if isinstance(o, dict) else o}" for o in obs]
         if _objs(f.get('likely_causes')):
             out += ['', '**Likely causes** (suspected: the game logs the ball, not your body)', '']
@@ -678,7 +738,7 @@ def markdown(rec):
             out += [f'  {k}. {s}' for k, s in enumerate(_texts(d.get('progression')), 1)]
         out += ['', '**Targets**', '']
         for t in _objs(f.get('targets')):
-            lab = labels.get(str(t.get('metric', '')).replace('M-', ''), t.get('metric'))
+            lab = labels.get(facts.metric_id(t.get('metric')), t.get('metric'))
             out.append(f"- {lab}: {t.get('now_pct')}% now, aim for {t.get('target_pct')}% {t.get('by', '')} "
                        f"(judged on at least {t.get('min_tries', '?')} tries).")
         if sources(rec, f):

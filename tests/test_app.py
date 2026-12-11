@@ -13,6 +13,7 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from elevendash import app, logstore, sample, workspace  # noqa: E402
 
@@ -364,13 +365,13 @@ class AppServer(unittest.TestCase):
             self.assertEqual([p['id'] for p in listed['plans']], ['R2'])
             p = listed['plans'][0]
             self.assertEqual((p['brief'], p['ok']), (name, True))
-            self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', 'steady', 'not played yet')])
+            self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', pack['plan'][0]['key'], 'not played yet')])
             # the follow-up: R2 in use, nothing played since; R1 before it, stopped
             h = listed['history']
             self.assertEqual([(x['id'], x['used'], x['newest']) for x in h], [('R2', True, True), ('R1', False, False)])
             self.assertEqual((h[0]['upto'], h[0]['matches'], h[0]['first']), (None, 0, None))
             self.assertEqual([(t['focus'], t['metric'], t['status'], t['runs']) for t in h[0]['targets']],
-                             [('P1', 'steady', 'not played yet', [])])
+                             [('P1', pack['plan'][0]['key'], 'not played yet', [])])
             self.assertEqual(self.call('GET', '/api/coach')[1]['plans'][0]['id'], 'R2')
             self.assertEqual([x['id'] for x in self.call('GET', '/api/coach')[1]['history']], ['R2', 'R1'])
             self.assertIn('EARLIER PLANS AND WHAT HAPPENED SINCE', self.call('GET', '/api/coach')[1]['brief']['text'])

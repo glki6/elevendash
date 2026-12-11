@@ -240,10 +240,10 @@ def do_machine(ws, put=False, undo=False, out=None, items=None, say=print):
     if items is None and ai_keys:
         items = ai_keys
     if not put and not out:
-        for r, ms, need in every:
+        for r, m, need in every:
             on = r['key'] in ai_keys if ai_keys else need
-            say(f'{"[x]" if on else "[ ]"} {r["key"]:<7} {r.get("title", r["key"])}: {len(ms)} preset(s) '
-                f'({", ".join(m["kind"] for m in ms)}){"" if need else ", already working"}'
+            say(f'{"[x]" if on else "[ ]"} {r["key"]:<10} {r.get("title", r["key"])}: {m["balls"]} balls '
+                f'({m["kind"]}){"" if need else ", already working"}'
                 f'{", in your AI plan " + ai[0]["plan"] if r["key"] in ai_keys else ""}')
         say(f'[x]: {"in your AI plan " + ai[0]["plan"] if ai_keys else "still to work on"}, put by default. elevendash '
             'machine --put puts them on the Quest (--item KEY for others); --out FILE writes the file here instead.')

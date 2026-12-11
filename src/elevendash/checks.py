@@ -20,7 +20,7 @@ the plan:
 """
 import re
 
-from . import names
+from . import facts, kinds
 
 BODY = re.compile(r"(?i)\b(elbows?|wrists?|shoulders?|hips?|knees?|feet|foot|stance|grip|grips|posture|backswing|"
                   r"follow[- ]?through|weight (shift|transfer)|racket angle|bat angle|bat face|racket face|blade angle|"
@@ -77,17 +77,18 @@ TECHNIQUE_RULES = [
 ]
 CUE_ONLY = {'unfeelable unit in a cue'}           # causes may quote the measurements; cues are what the player does
 NEEDS_LATE = {'ball faster after it drops'}       # only where this sentence or the one before is about a late ball
-# Plan items where waiting for the ball to drop works against the item itself. Elsewhere it is a sound choice: a
-# slow, spinny loop off the drop keeps a slow ball on the table (a review of such cues found most of them sound on
-# the other items).
-LATE_IS_WRONG = {'easy': 'putting pace on the slower ball', 'fast': 'getting the fast ball back'}
+# Families of plan items (drills.FAMILIES) where waiting for the ball to drop works against the item itself. Elsewhere it
+# is a sound choice: a slow, spinny loop off the drop keeps a slow ball on the table (a review of such cues found most
+# of them sound on the other items).
+LATE_IS_WRONG = {'rally-fast': 'getting the fast ball back'}
 # An open bat (or getting under the ball) lifts backspin; against topspin it sends the ball long. A cue that asks for
-# it on an item whose incoming balls are mostly topspin (topspin share minus backspin share at least TOPSPIN_LEAN; the
-# shares count the spin kinds of names.py as they reach the bat: topspin and heavy topspin against heavy backspin, the
-# one kind that keeps backspin through the bounce; light backspin is turned into light topspin by it, so it counts for
-# neither, as "little spin" did before; a heavy backspin serve arrives with topspin after two bounces, so on a return
-# item the backspin share overstates what arrives and the check errs toward not flagging), without limiting it to backspin or a ball with light spin. A mistake models make often, even while citing book
-# passages that say the opposite; "too open" and "less open" are about closing it.
+# it on an item whose balls are mostly topspin (topspin share minus backspin share at least TOPSPIN_LEAN; the shares
+# are of the item's kind, which has one spin kind of names.py as it reaches the bat: topspin and heavy topspin count
+# for topspin, heavy backspin, the one kind that keeps backspin through the bounce, for backspin; light backspin is
+# turned into light topspin by it, so it counts for neither, as "little spin" did before; a heavy backspin serve
+# arrives with topspin after two bounces, so on a return item the backspin share overstates what arrives and the check
+# errs toward not flagging), without limiting it to backspin or a ball with light spin. A mistake models make often,
+# even while citing book passages that say the opposite; "too open" and "less open" are about closing it.
 TOPSPIN_LEAN = 0.3
 _BAT = r'(?:bat|racket|racquet|blade|paddle)'
 OPEN_BAT = Said(r'(?i)\b(?:open(?:s|ing)?\s+(?:up\s+)?(?:the\s+|your\s+|a\s+|an\s+|that\s+)?' + _BAT + r'(?:\s+(?:face|angle))?|'
@@ -186,13 +187,8 @@ def _timing(pack, e):
     return (e['investigation'],) + t if t else None
 
 
-# the kinds of incoming ball a cause can name, as the investigations' spin_in groups call them; a cause about backspin
-# balls is checked against the backspin balls' timing, not the item's overall timing ("too early" against backspin
-# can be right where the item's overall timing shows no difference). The groups are named by names.KIND_NAME. A cause that says only "backspin" is about both backspin groups; one that says heavy or light is
-# about that group alone.
-SPIN_GROUPS = {names.KIND_NAME['B']: re.compile(r'(?i)(?<!light[- ])(?:back|under)\s?spin'),
-               names.KIND_NAME['b']: re.compile(r'(?i)(?<!heavy[- ])(?:back|under)\s?spin')}
-# the kinds of miss a cause can name, as the investigations' miss groups call them (facts.MISS_NAME); a cause about the
+# the kinds of incoming ball a cause can name are not a choice: an item is one kind of ball, and so one spin kind.
+# The kinds of miss a cause can name, as the investigations' miss groups call them (facts.MISS_NAME); a cause about the
 # balls that went into the net is checked against those balls' timing (set against all the landed balls), which can
 # differ from the timing of all the misses together
 MISS_GROUPS = {'into the net': re.compile(r'(?i)\bnet[- ](?:miss(?:es)?|balls?)\b|\b(?:in|into) the net\b|\bnett(?:ed|ing)\b'),
@@ -201,16 +197,15 @@ MISS_GROUPS = {'into the net': re.compile(r'(?i)\bnet[- ](?:miss(?:es)?|balls?)\
 
 
 def _named_timing(pack, e, text):
-    """[(label, landed ms, missed ms, effect word)] for the spin groups and the kinds of miss a cause names, else for
-    the whole item."""
+    """[(label, landed ms, missed ms, effect word)] for the kinds of miss a cause names, else for the whole item (whose
+    balls are all of one spin kind, so a cause that names a spin is about the whole item)."""
     inv = (pack or {}).get('investigations', {}).get((e or {}).get('investigation')) or {}
+    groups = (inv.get('breakdowns') or {}).get('miss') or {}
     out = []
-    for by, named in (('spin_in', SPIN_GROUPS), ('miss', MISS_GROUPS)):
-        groups = (inv.get('breakdowns') or {}).get(by) or {}
-        for name, rx in named.items():
-            t = _timing_of(groups.get(name)) if rx.search(text) else None
-            if t:
-                out.append((f"{e['investigation']}/{by}={name}",) + t)
+    for name, rx in MISS_GROUPS.items():
+        t = _timing_of(groups.get(name)) if rx.search(text) else None
+        if t:
+            out.append((f"{e['investigation']}/miss={name}",) + t)
     if not out:
         t = _timing(pack, e)
         out = [t] if t else []
@@ -225,22 +220,20 @@ _ONE_GUESS = re.compile(r'(?i)\w/(too )?(late|early)\b|\b(late|early)/\w')
 _TOP_TOO = r'\bat the (top|peak) of (the |its )?bounce|\bas it rises|\bon the rise'
 
 
-def spin_shares(pack, e):
-    """(topspin share, backspin share) of the item's incoming balls, or None: topspin and heavy topspin against heavy
-    backspin. Light backspin (the bounce turns it to about no spin) and a ball whose spin the log does not give are in
-    neither."""
-    inv = (pack or {}).get('investigations', {}).get((e or {}).get('investigation')) or {}
-    groups = (inv.get('breakdowns') or {}).get('spin_in') or {}
-    total = sum(g.get('n', 0) for g in groups.values())
-    if not total:
+def spin_shares(e):
+    """(topspin share, backspin share) of a plan item's balls, from its kind's spin: (1, 0) for topspin and heavy topspin,
+    (0, 1) for heavy backspin. Light backspin (the bounce turns it to about no spin) is in neither. None for an entry
+    whose key is not a kind's."""
+    try:
+        spin = kinds.parse((e or {}).get('key'))[2]
+    except ValueError:
         return None
-    share = lambda kinds: sum(groups.get(names.KIND_NAME[k], {}).get('n', 0) for k in kinds) / total     # noqa: E731
-    return share('tT'), share('B')
+    return (1.0, 0.0) if spin in 'tT' else (0.0, 1.0) if spin == 'B' else (0.0, 0.0)
 
 
-def topspin_lean(pack, e):
-    """The item's incoming topspin share minus its backspin share (a ball with no measured spin counts for neither), or None."""
-    s = spin_shares(pack, e)
+def topspin_lean(e):
+    """The item's topspin share minus its backspin share, or None."""
+    s = spin_shares(e)
     return s[0] - s[1] if s else None
 
 
@@ -262,7 +255,7 @@ def item_flags(rx, pack):
         e = _item(pack, f)
         if not e:
             continue
-        shares = spin_shares(pack, e)
+        shares = spin_shares(e)
         if shares and shares[0] - shares[1] >= TOPSPIN_LEAN:
             for kind, text, _ in _texts(f):
                 # the ball a clause is for may be named earlier in the same sentence, before a colon or a dash:
@@ -276,11 +269,11 @@ def item_flags(rx, pack):
                             out.append((f"focus {i} cue ({e['id']}: {shares[0]:.0%} of its balls come with topspin, "
                                         f"{shares[1]:.0%} with backspin)", 'open bat against topspin', sentence))
                         lead = said
-        if e.get('key') in LATE_IS_WRONG:
+        if e.get('family') in LATE_IS_WRONG:
             for kind, text, _ in _texts(f):
                 for sentence in _sentences(text) if kind == 'cue' else []:
                     if LATE.search(sentence) and not re.search(f'{BACKSPIN}|{TIME[4:]}|{_TOP_TOO}', sentence):
-                        out.append((f"focus {i} cue ({e['id']}: {LATE_IS_WRONG[e['key']]})", 'late contact on this item',
+                        out.append((f"focus {i} cue ({e['id']}: {LATE_IS_WRONG[e['family']]})", 'late contact on this item',
                                     sentence))
 
         def way(t):
@@ -331,11 +324,13 @@ def _norm(s):
 
 
 def resolve(eid, bl):
-    """The evidence blocks a cited id stands for. Exact ids; an investigation id (I-fh) or a coach's own query (Q1)
-    with all its breakdowns; and a breakdown id that models shorten ('I-fh/miss=own side' for 'I-fh/miss=own side of
-    the table')."""
+    """The evidence blocks a cited id stands for. Exact ids (the same letters first: M-A-t-B-s-bB and M-A-b-B-s-bB are
+    two metrics); an investigation id (I-P1) or a coach's own query (Q1) with all its breakdowns; and a breakdown id that
+    models shorten ('I-P1/miss=own side' for 'I-P1/miss=own side of the table')."""
     e = _norm(eid)
     keys = {_norm(k): k for k in bl}
+    if str(eid).strip('[] ') in bl:
+        return [str(eid).strip('[] ')] + ([k for n, k in keys.items() if n.startswith(e + '/')] if '/' not in e else [])
     if e in keys:
         out = [keys[e]]
         if '/' not in e:
@@ -392,7 +387,7 @@ def whole_tries(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 1 and float(v).is_integer()
 
 
-# what each part of an answer must be (the answer format in plans.RULES): text, a list of texts, a list of objects;
+# what each part of an answer must be (the answer format in plans.RULES, which plans.rules fills in): text, a list of texts, a list of objects;
 # a field left out is not a shape error (the checks below say what is missing)
 TEXTS, OBJECTS = 'a list of texts', 'a list of objects'
 SHAPE = {
@@ -471,14 +466,18 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         errors.append('focus must be a non-empty list')
         focus = []
     cited = set()
+    pids = [e['id'] for e in pack['plan']]      # the plan's items as the brief names them: P1, P2 ...
     for i, f in enumerate(focus, 1):
         where = f'focus {i}'
         if not isinstance(f, dict):
             errors.append(f'{where}: not an object')
             continue
         stats['focus'] += 1
-        if f.get('plan_item') and not _evidence_ok(f['plan_item'], ids, bl):
-            errors.append(f"{where}: plan_item {f['plan_item']} is not in the evidence")
+        pi = f.get('plan_item')
+        if pids and (pi.strip().strip('[]').strip() if isinstance(pi, str) else None) not in pids:
+            errors.append(f"{where}: plan_item must be one of the plan's items ({', '.join(pids)})" + (f', not {pi}' if pi else ''))
+        elif not pids and pi and not _evidence_ok(pi, ids, bl):
+            errors.append(f"{where}: plan_item {pi} is not in the evidence")
         for o in f.get('observations') or []:
             stats['observations'] += 1
             t = (o.get('text') or '') if isinstance(o, dict) else str(o)
@@ -546,20 +545,22 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
             errors.append(f'{where}: no measurable target')
         for t in targets:
             stats['targets'] += 1
-            m = pack['metrics'].get(str(t.get('metric', '')).replace('M-', ''))
+            m = pack['metrics'].get(facts.metric_id(t.get('metric')))
             if not m:
                 errors.append(f"{where}: target metric {t.get('metric')} is not one of the metrics given")
                 continue
             now, tgt = t.get('now_pct'), t.get('target_pct')
-            plan_now = [e['now_pct'] for e in pack['plan'] if e['key'] == str(t.get('metric', '')).replace('M-', '')]
-            if not isinstance(now, (int, float)) or all(abs(now - v) > 0.15 for v in [m['now_pct']] + plan_now):
+            if not isinstance(now, (int, float)) or abs(now - m['now_pct']) > 0.15:
                 errors.append(f"{where}: target {t.get('metric')} now_pct {now} differs from the measured {m['now_pct']}")
             if not isinstance(tgt, (int, float)):
                 errors.append(f"{where}: target {t.get('metric')} has no numeric target_pct")
             else:
-                better = tgt < m['now_pct'] if m['lower_is_better'] else tgt > m['now_pct']
+                # an item's measure at or above the dashboard's own target (already working, or at 100%) may be held
+                hold = m.get('at_target', False)
+                better = tgt < m['now_pct'] if m['lower_is_better'] else tgt >= m['now_pct'] if hold else tgt > m['now_pct']
                 if not better:
-                    errors.append(f"{where}: target {t.get('metric')} {tgt} is not better than now {m['now_pct']}")
+                    errors.append(f"{where}: target {t.get('metric')} {tgt} is not better than now {m['now_pct']}"
+                                  + (": it is at or above the dashboard's target already, so hold it at its now" if hold else ''))
                 if abs(tgt - m['now_pct']) > 15:
                     warnings.append(f"{where}: target {t.get('metric')} moves {abs(tgt - m['now_pct']):.1f} points: likely out of reach")
                 if not 0 <= tgt <= 100:

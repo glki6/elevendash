@@ -164,10 +164,16 @@ def main():
                 print(f'{name}: no result within {a.timeout} s')
                 failed += 1
                 continue
-            bad = [c for c in r['checks'] if not c['ok']]
-            print(f"{name}: {len(r['checks']) - len(bad)} of {len(r['checks'])} checks passed")
+            # a check the page could not run (no plan item to run it on) says why and counts as neither passed nor failed
+            skipped = [c for c in r['checks'] if c.get('skipped')]
+            ran = [c for c in r['checks'] if not c.get('skipped')]
+            bad = [c for c in ran if not c['ok']]
+            print(f"{name}: {len(ran) - len(bad)} of {len(ran)} checks passed" + (f", {len(skipped)} skipped" if skipped else ''))
             for c in r['checks']:
-                print(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}" + (f"  [{c['detail']}]" if c['detail'] and not c['ok'] or c['detail'].startswith('skipped') else ''))
+                if c.get('skipped'):
+                    print(f"  skip {c['name']}  [{c['detail']}]")
+                else:
+                    print(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}" + (f"  [{c['detail']}]" if c['detail'] and not c['ok'] or c['detail'].startswith('skipped') else ''))
             failed += len(bad)
         srv.shutdown()
     finally:

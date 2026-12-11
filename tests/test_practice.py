@@ -22,9 +22,12 @@ def v3(t):
     return '(%s)' % ','.join(repr(float(x)) for x in t)
 
 
-def preset(name, on, ours=False, h=0.0, v=20.0, speed=6.0, x=0.0):
+def preset(name, on, ours=False, item=None, h=0.0, v=20.0, speed=6.0, x=0.0):
+    """A preset as the game saves it. ours: the dashboard's; item: the training plan item its Description names (none: one
+    from before items were kinds of ball)."""
     f = lambda d: {k: str(w) for k, w in d.items()}      # noqa: E731
-    return {'Description': (machine.MARK + ', training plan: made up.') if ours else 'my own',
+    return {'Description': ((machine.MARK + f', training plan [{item}]: made up.') if item else machine.MARK + ', training plan: made up.')
+            if ours else 'my own',
             'isActive': 'True' if on else 'False',
             'position': {'raw': f({'x': x, 'y': -0.3, 'z': 0}), 'spread': f({'x': 0, 'y': 0, 'z': 0})},
             'direction': {'raw': f({'horizontalAngle': h, 'verticalAngle': v}), 'spread': f({'horizontalAngle': 0, 'verticalAngle': 0})},
@@ -82,17 +85,18 @@ class Log:
             self.add(ms + 1, '[MPMatch]Sending ball hit to opponent: p:%s  v:%s  r:%s' % (v3(pos), v3(vel), v3((0, 0, 0))))
 
 
-SLOW = preset('49.1 Slower ball topspin', True, ours=True, h=5.0, v=18.0, speed=5.5)
-LITTLE = preset('49.2 Slower ball little spin', False, ours=True, h=-5.0, v=22.0, speed=5.0)
+SLOW = preset('49.1 Slow topspin to middle', True, ours=True, item='A-t-M-s-n', h=5.0, v=18.0, speed=5.5)
+FAST = preset('50.1 Fast topspin to backhand', False, ours=True, item='A-t-B-f-n', h=-5.0, v=22.0, speed=5.0)
+OLD = preset('48.1 Slower ball topspin', False, ours=True, h=12.0, v=14.0, speed=7.0, x=-0.2)     # before items were kinds of ball
 MINE = preset('12.1 My serve', False, h=0.0, v=10.0, speed=9.0, x=0.2)
 
 
 def practice_log():
-    """One visit: 30 balls of 49.1 (touched 24, one echo), 10 of 49.2, 5 of the player's own, then a pause of more
-    than 5 minutes and 4 balls of 49.1 (a second run); a match afterwards with a launch-like line that is not
-    practice."""
+    """One visit: 30 balls of 49.1 (touched 24, one echo), 10 of 50.1, 6 of an old one of the dashboard's, 5 of the player's
+    own, then a pause of more than 5 minutes and 4 balls of 49.1 (a second run); a match afterwards with a launch-like line
+    that is not practice."""
     log = Log()
-    log.presets(1000, {'AAA': SLOW, 'BBB': LITTLE, 'CCC': MINE}, how='load')
+    log.presets(1000, {'AAA': SLOW, 'BBB': FAST, 'CCC': MINE, 'DDD': OLD}, how='load')
     log.state(2000, 'Home', 'ballMachine')
     ms = 3000
     for i in range(30):
@@ -101,7 +105,10 @@ def practice_log():
             log.touch(ms + 500, echo=(i == 0))
         ms += 1300
     for _ in range(10):
-        log.launch(ms, LITTLE)
+        log.launch(ms, FAST)
+        ms += 1300
+    for _ in range(6):
+        log.launch(ms, OLD)
         ms += 1300
     for _ in range(5):
         log.launch(ms, MINE)
@@ -121,10 +128,10 @@ class Reading(unittest.TestCase):
         got = practice.runs(practice_log())
         self.assertEqual(len(got), 2)
         one, two = got
-        self.assertEqual((one['balls'], one['touched'], one['unknown']), (45, 29, 0))
-        self.assertEqual([(p['name'], p['ours'], p['balls'], p['touched']) for p in one['presets']],
-                         [('49.1 Slower ball topspin', True, 30, 24), ('49.2 Slower ball little spin', True, 10, 0),
-                          ('12.1 My serve', False, 5, 5)])
+        self.assertEqual((one['balls'], one['touched'], one['unknown']), (51, 29, 0))
+        self.assertEqual([(p['name'], p['ours'], p['items'], p['balls'], p['touched']) for p in one['presets']],
+                         [('49.1 Slow topspin to middle', True, ['A-t-M-s-n'], 30, 24), ('50.1 Fast topspin to backhand', True, ['A-t-B-f-n'], 10, 0),
+                          ('48.1 Slower ball topspin', True, ['easy', 'steady'], 6, 0), ('12.1 My serve', False, [], 5, 5)])
         self.assertEqual((two['balls'], two['touched']), (4, 0))
         self.assertEqual(one['start'], '2030-01-02 10:00:03')
         self.assertLess(one['end'], two['start'])
@@ -137,12 +144,18 @@ class Reading(unittest.TestCase):
         got = practice.runs(log.lines)
         self.assertEqual((got[0]['balls'], got[0]['unknown'], got[0]['presets']), (1, 1, []))
 
-    def test_item_of_the_dashboards_preset_names(self):
-        self.assertEqual(practice.item_of('49.1 Slower ball topspin'), (['easy', 'steady'], 'topspin'))
-        self.assertEqual(practice.item_of('50.2 Serve to BH side little spin'), (['bh'], 'littlespin'))
-        self.assertIsNone(practice.item_of('My serve'))
-        self.assertIsNone(practice.item_of('12.1 My serve'))
-        self.assertIsNone(practice.item_of(None))
+    def test_a_preset_says_which_item_it_is_for_in_its_description(self):
+        # the Description names the item, whatever the preset is called; the name is only for the game's list
+        flat = lambda p: practice._flat(p)          # noqa: E731
+        self.assertEqual(practice.items_of(flat(SLOW)), ('A-t-M-s-n',))
+        self.assertEqual(practice.items_of(flat(dict(SLOW, DataName='My name for it'))), ('A-t-M-s-n',))
+        self.assertEqual(practice.items_of(flat(dict(MINE, DataName='49.1 Slow topspin to middle'))), ())     # a name proves nothing
+        # a preset from the six-item plan: its name's label stood for those items, which a plan kept from then still asks for
+        self.assertTrue(flat(OLD)['ours'])
+        self.assertEqual(practice.items_of(flat(OLD)), ('easy', 'steady'))
+        self.assertEqual(practice.items_of(flat(dict(MINE, DataName='48.1 Slower ball topspin'))), ())       # not the dashboard's
+        self.assertEqual(practice.items_of(flat(MINE)), ())
+        self.assertEqual(practice.items_of({}), ())
 
     def test_update_reads_only_new_or_grown_logs(self):
         tmp = tempfile.mkdtemp()
@@ -154,7 +167,7 @@ class Reading(unittest.TestCase):
                 f.write('\n'.join(practice_log()) + '\n')
             self.assertIsNone(practice.rows(build))
             rows = practice.update(logs, build)
-            self.assertEqual([r['balls'] for r in rows], [45, 4])
+            self.assertEqual([r['balls'] for r in rows], [51, 4])
             self.assertEqual(practice.rows(build), rows)
             real = practice.runs
             practice.runs = lambda lines: self.fail('an unchanged log was read again')
@@ -175,7 +188,7 @@ class Reading(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def rec(drills, created='2030-01-02 09:00:00', key='steady', **more):
+def rec(drills, created='2030-01-02 09:00:00', key='A-t-M-s-n', **more):
     return dict({'id': 'R1', 'created': created, 'saved_at': '2030-01-02T09:05:00', 'level': 100,
                  'items': {'P1': {'key': key, 'title': 'Keep the slower ball on the table'}},
                  'metrics_then': {'steady': [70.0, 400]},
@@ -187,11 +200,11 @@ def rec(drills, created='2030-01-02 09:00:00', key='steady', **more):
 MACHINE = [{'name': 'Slow-ball blocks', 'mode': 'ball_machine', 'ball_machine_preset': 'P1-topspin'},
            {'name': 'Play the AI', 'mode': 'ai_match'}]
 RUNS = [{'start': '2030-01-02 10:00:03', 'end': '2030-01-02 10:01:00', 'balls': 45, 'touched': 29, 'unknown': 0,
-         'presets': [{'name': '49.1 Slower ball topspin', 'ours': True, 'balls': 30, 'touched': 24},
-                     {'name': '49.2 Slower ball little spin', 'ours': True, 'balls': 10, 'touched': 0},
-                     {'name': '12.1 My serve', 'ours': False, 'balls': 5, 'touched': 5}]},
+         'presets': [{'name': '49.1 Slow topspin to middle', 'ours': True, 'items': ['A-t-M-s-n'], 'balls': 30, 'touched': 24},
+                     {'name': '50.1 Fast topspin to backhand', 'ours': True, 'items': ['A-t-B-f-n'], 'balls': 10, 'touched': 0},
+                     {'name': '12.1 My serve', 'ours': False, 'items': [], 'balls': 5, 'touched': 5}]},
         {'start': '2030-01-01 10:00:00', 'end': '2030-01-01 10:01:00', 'balls': 50, 'touched': 50, 'unknown': 0,
-         'presets': [{'name': '49.1 Slower ball topspin', 'ours': True, 'balls': 50, 'touched': 50}]}]
+         'presets': [{'name': '49.1 Slow topspin to middle', 'ours': True, 'items': ['A-t-M-s-n'], 'balls': 50, 'touched': 50}]}]
 
 
 def shots(pct, n, match='2030-01-02 12:00:00'):
@@ -206,15 +219,15 @@ class FollowUp(unittest.TestCase):
         r = rec(MACHINE)
         ask = plans.asked(r, plans.focus(r['plan'])[0])
         self.assertEqual((ask['item'], ask['title'], ask['keys'], ask['drills'], ask['machine']),
-                         ('P1', 'Keep the slower ball on the table', ['steady'],
+                         ('P1', 'Keep the slower ball on the table', ['A-t-M-s-n'],
                           [{'name': 'Slow-ball blocks', 'mode': 'ball_machine'}, {'name': 'Play the AI', 'mode': 'ai_match'}],
                           ['Slow-ball blocks']))
         self.assertEqual(plans.asked_text(ask), 'Slow-ball blocks (on the ball machine); Play the AI (in a match against the AI).')
         d = plans.done(ask, RUNS, after=r['created'])
-        self.assertEqual((d['balls'], d['touched'], d['days'], d['other_balls']), (40, 24, ['2030-01-02'], 5))
+        self.assertEqual((d['balls'], d['touched'], d['days'], d['other_balls']), (30, 24, ['2030-01-02'], 15))
         self.assertEqual(plans.practice_state(ask, d), 'done')
-        self.assertEqual(plans.done_text(d), '40 balls on the ball machine with its presets since the plan, on 1 day; your bat '
-                         'touched 24. 5 other balls on the ball machine, not counted for it.')
+        self.assertEqual(plans.done_text(d), '30 balls on the ball machine with its presets since the plan, on 1 day; your bat '
+                         'touched 24. 15 other balls on the ball machine, not counted for it.')
         self.assertEqual(plans.done_text(dict(d, balls=0, other_balls=0), 'in its time'), 'No ball machine practice of it in its time.')
         self.assertEqual(plans.done(ask, RUNS, after=r['created'], upto='2030-01-02 09:30:00')['balls'], 0)
         self.assertEqual(plans.done(ask, None), {'read': False})
@@ -262,7 +275,7 @@ class FollowUp(unittest.TestCase):
         rows = shots(90, 200)
         h = plans.track([r], rows, RUNS)[0]
         w = h['work'][0]
-        self.assertEqual((w['state'], w['balls'], w['asked_text']), ('done', 40, 'Slow-ball blocks (on the ball machine); Play the AI (in a match against the AI).'))
+        self.assertEqual((w['state'], w['balls'], w['asked_text']), ('done', 30, 'Slow-ball blocks (on the ball machine); Play the AI (in a match against the AI).'))
         t = h['targets'][0]
         self.assertEqual((t['status'], t['practice']), ('reached', 'done'))
         self.assertIn('may have helped', t['reading'])
@@ -272,14 +285,14 @@ class FollowUp(unittest.TestCase):
         self.assertIn('at the next import or rebuild', plans.track([r], rows, None)[0]['work'][0]['done_text'])
         facts_ = [f['text'] for f in plans.history([r], rows, prows=RUNS)]
         self.assertTrue(any('P1 practice asked: Slow-ball blocks (on the ball machine); Play the AI (in a match against the AI). Ball machine practice of it '
-                            "in the logs since: 40 balls from the dashboard's presets for it on 1 day(s), the bat touched "
-                            '24. Other ball machine balls since: 5. Practice: done.' in f for f in facts_), facts_)
+                            "in the logs since: 30 balls from the dashboard's presets for it on 1 day(s), the bat touched "
+                            '24. Other ball machine balls since: 15. Practice: done.' in f for f in facts_), facts_)
         self.assertTrue(any(f.endswith(': reached; practice behind it: done.') for f in facts_), facts_)
         facts_ = [f['text'] for f in plans.history([r], rows, prows=[])]
         self.assertTrue(any(f.endswith(': reached; practice behind it: none in the logs.') for f in facts_), facts_)
         few = [f['text'] for f in plans.history([r], shots(90, 20), prows=[])]
         self.assertTrue(any(f.endswith(': too few tries yet.') for f in few), few)
-        self.assertIn('credit a plan only where the EARLIER PLANS show its practice was done', ' '.join(plans.RULES.split()))
+        self.assertIn('credit a plan only where the EARLIER PLANS show its practice was done', ' '.join(plans.rules(2).split()))
 
 
 if __name__ == '__main__':

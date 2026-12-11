@@ -16,7 +16,9 @@ Which preset launched a ball: the ball's start turned back into preset settings 
 each setting lies within the preset's value plus or minus its spread. When several fit, the one switched on in the
 presets as saved before or after the ball, else the one that also fits most of the balls around it (a drill keeps to
 a few presets for a while), else the closest to its middle. The game writes its on/off switches late, so they decide
-only between presets that fit. The dashboard's own presets (machine.MARK) say which training plan item they are for.
+only between presets that fit. The dashboard's own presets (machine.MARK) say which training plan item they are for, in
+their Description (machine.item_in); a preset from before items were kinds of ball names none, so its balls count as
+other ball machine balls.
 
 build/practice.json holds the runs, and build/practice.cache what each log read as, with the log's size, so a build
 reads only the logs that are new or have grown. Both hold counts and the presets' names only: no log lines, no account
@@ -52,7 +54,7 @@ def _v3(s):
 
 
 def _flat(p):
-    """A preset as the game saved it, as numbers: {name, on, ours, raw: {...}, spread: {...}}."""
+    """A preset as the game saved it, as numbers: {name, on, ours, description, raw: {...}, spread: {...}}."""
     def num(group, part, k):
         try:
             return float(((p.get(group) or {}).get(part) or {}).get(k, 0))
@@ -62,8 +64,28 @@ def _flat(p):
             'h': ('direction', 'horizontalAngle'), 'v': ('direction', 'verticalAngle'),
             'tb': ('spin', 'topBottom'), 'lr': ('spin', 'leftRight'), 'speed': ('speedAndRate', 'speed')}
     return {'name': str(p.get('DataName', ''))[:80], 'on': str(p.get('isActive', '')).lower() == 'true', 'ours': machine.ours(p),
+            'description': str(p.get('Description', ''))[:300],
             'raw': {k: num(g, 'raw', f) for k, (g, f) in keys.items()},
             'spread': {k: num(g, 'spread', f) for k, (g, f) in keys.items()}}
+
+
+# The presets the dashboard wrote before its plan items were kinds of ball named their item by a label at the start of the
+# name ('49.1 Slower ball light backspin'), for these items of the six-item plan; a plan kept from then still asks for them.
+OLD_LABELS = {'Slower ball': ('easy', 'steady'), 'Fast ball': ('fast',), 'Serve to BH side': ('bh',),
+              'Serve to FH side': ('fh',)}
+
+
+def items_of(p):
+    """The training plan items (keys) a preset of the table is for: the one its Description names, or for a preset of the
+    six-item plan the items its name's label stood for. () for a preset of the player's own."""
+    key = machine.item_in(p.get('description'))
+    if key:
+        return (key,)
+    m = re.match(r'\s*\d+\.\d+\s+(.+)$', p.get('name') or '') if p.get('ours') else None
+    for label in sorted(OLD_LABELS, key=len, reverse=True) if m else ():
+        if m[1].startswith(label + ' '):
+            return OLD_LABELS[label]
+    return ()
 
 
 def _table(text):
@@ -198,11 +220,11 @@ def _run(evs, saves):
     by = {}
     for b, pid, hit in zip(balls, picked, touched):
         if pid is None:
-            name, ours = None, False
+            name, ours, items = None, False, ()
         else:
             p = _around(saves, b['ms'])[0][pid]
-            name, ours = p['name'], p['ours']
-        one = by.setdefault((name, ours), {'name': name, 'ours': ours, 'balls': 0, 'touched': 0})
+            name, ours, items = p['name'], p['ours'], items_of(p)
+        one = by.setdefault((name, ours, items), {'name': name, 'ours': ours, 'items': list(items), 'balls': 0, 'touched': 0})
         one['balls'] += 1
         one['touched'] += hit
     known = [p for k, p in by.items() if k[0] is not None]
@@ -214,7 +236,8 @@ def _run(evs, saves):
 def runs(lines, idle=IDLE):
     """Every ball machine run in a log's lines, oldest first: one visit to the ball machine, cut where no ball came
     for more than idle seconds. Each: {start, end (the log's clock), balls, touched (balls the bat touched), unknown
-    (balls no preset fits), presets: [{name, ours (the dashboard's), balls, touched}], most balls first}."""
+    (balls no preset fits), presets: [{name, ours (the dashboard's), item (the training plan item it is for, a kind of
+    ball's key, or None), balls, touched}], most balls first}."""
     saves, visit, visits = [], None, []
     for e in events(lines):
         if e['ev'] == 'presets':
@@ -244,18 +267,6 @@ def runs(lines, idle=IDLE):
             if e['ms'] is not None:
                 last = e['ms']
     return out
-
-
-def item_of(name):
-    """The training plan items a preset the dashboard wrote is for, and its kind: '49.1 Slower ball light backspin' ->
-    (['easy', 'steady'], 'lightbackspin'), as machine.merge names them. None for a name of another shape."""
-    m = re.match(r'\s*\d+\.\d+\s+(.+)$', name or '')
-    if not m:
-        return None
-    for label in sorted(set(machine.NAME.values()), key=len, reverse=True):
-        if m[1].startswith(label + ' '):
-            return [k for k, v in machine.NAME.items() if v == label], m[1][len(label):].replace(' ', '').lower()
-    return None
 
 
 def reader_key():

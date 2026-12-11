@@ -14,7 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'src'))
 sys.path.insert(0, HERE)
-from elevendash import checks, cli, coach, facts, plans, sample, workspace  # noqa: E402
+from elevendash import checks, cli, coach, facts, kinds, plans, sample, workspace  # noqa: E402
 from coachkit import changed, fenced, valid_plan  # noqa: E402
 
 
@@ -28,6 +28,7 @@ class Base(unittest.TestCase):
             cli.do_build(cls.ws)
         cls.std = coach.make(cls.ws.build, 'standard')
         cls.pack, cls.facts = cls.std['pack'], cls.std['facts']
+        cls.key = cls.pack['plan'][0]['key']        # the measure of P1, a kind of ball's key
 
     @classmethod
     def tearDownClass(cls):
@@ -43,6 +44,10 @@ class Base(unittest.TestCase):
     def rows(self):
         return [r for r in facts.shots(self.ws.build) if r.get('vs') == 'AI']
 
+    def built(self, name):
+        with open(os.path.join(self.ws.build, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['rows']
+
     def brief_kept(self, length='standard'):
         coach.latest(self.root, self.ws.build, keep=True, length=length)
         return coach.kept(self.root)
@@ -50,20 +55,200 @@ class Base(unittest.TestCase):
 
 class Facts(Base):
     def test_sample_has_a_plan(self):
-        """The generated logs are enough for a training plan: six measures, a window, metrics, some sessions."""
-        self.assertEqual([e['id'] for e in self.pack['plan']], [f'P{i}' for i in range(1, 7)])
+        """The generated logs are enough for a training plan: the demo player's made-up weaknesses are its items (two
+        still to work on and one reached), with a window, metrics and some sessions."""
+        self.assertEqual([e['id'] for e in self.pack['plan']], ['P1', 'P2', 'P3'])
+        self.assertEqual([e['status'] for e in self.pack['plan']], ['working', 'working', 'reached'])
         self.assertTrue(self.pack['metrics'] and self.pack['sessions'] and self.pack['findings'] and self.pack['missed'])
 
-    def test_standard_investigates_every_measure(self):
-        """Standard breaks down every measure; items on the same balls share one investigation."""
+    def test_standard_investigates_every_item(self):
+        """Standard breaks down every item, by the breakdowns of its own family: never by what its kind fixes."""
         inv = self.pack['investigations']
-        self.assertEqual(set(inv), {'I-fh', 'I-bh', 'I-steady', 'I-fast', 'I-serve'})
-        for iid, one in inv.items():
-            self.assertTrue(one['breakdowns'], iid)
+        self.assertEqual(set(inv), {'I-P1', 'I-P2', 'I-P3'})
         for e in self.pack['plan']:
-            self.assertIn(e['investigation'], inv)
+            self.assertEqual(e['investigation'], f"I-{e['id']}")
             self.assertTrue(e['presets_shown'])
-        self.assertEqual(next(e for e in self.pack['plan'] if e['key'] == 'easy')['investigation'], 'I-steady')
+            self.assertEqual(list(inv[e['investigation']]['breakdowns']), facts.BREAKDOWNS[e['family']][0], e['id'])
+            self.assertTrue(any(inv[e['investigation']]['breakdowns'].values()), e['id'])
+            self.assertNotIn('spin_in', inv[e['investigation']]['breakdowns'])
+            self.assertEqual(inv[e['investigation']]['item'], e['key'])
+        self.assertEqual([e['family'] for e in self.pack['plan']], ['return-top', 'rally-slow', 'rally-slow'])
+
+    def test_every_plan_line_names_its_ball(self):
+        """Each [P#] line carries the ball's name (the item's title) as well as its numbers, and the brief says what the
+        numbers are; no reason or drill of the dashboard's is in the text."""
+        text = facts.text(self.pack)
+        rows = self.built('plan')
+        self.assertEqual(len(rows), len(self.pack['plan']))
+        for r in rows:
+            line = next(x for x in text.splitlines() if x.startswith(f"[P{r['rank']}] "))
+            self.assertTrue(line.startswith(f"[P{r['rank']}] {r['title']}. Now {r['now']}% landed of {r['nowTries']} balls, "
+                                            f"target {r['target']}%, before {r['was']}%, "), line)
+            self.assertIn(f"worth {r['gain']} points/match. Status: {r['status']}.", line)
+            for k in ('why', 'drill'):
+                if r.get(k):
+                    self.assertNotIn(str(r[k]), text)
+        self.assertEqual(len({r['title'] for r in rows}), len(rows))
+        self.assertNotIn('Drill', text)
+        self.assertIn('Its measure is the share of those balls landed, every ball of the kind counting (hit or not reached)', text)
+        self.assertIn("the dashboard's target (landing these about as well as balls that came just as fast)", text)
+
+    def test_an_item_too_thin_lately_to_judge_says_so(self):
+        # an item whose recent window holds too few of its balls to rate stays working, whatever its number: the brief says
+        # why, so the AI does not read a number above the target as a fix
+        e = dict(self.pack['plan'][0], now_pct=80.0, target_pct=70.0, status='working', judged_on_recent=False)
+        self.assertIn('Status: working: too few of these balls in the recent window to tell whether it is fixed.',
+                      facts._plan_line(e))
+        self.assertTrue(facts._plan_line(dict(e, judged_on_recent=True)).endswith('Status: working.'))
+
+    def test_data_built_before_the_plan_window_asks_for_a_rebuild(self):
+        """Data built by an earlier version has no plan window: the brief asks for a rebuild, not for more matches."""
+        old = tempfile.mkdtemp(dir=self.root)
+        with self.assertRaisesRegex(ValueError, 'built by an earlier version of the dashboard: rebuild it first'):
+            facts.pack(old, [], 'standard')
+        with open(os.path.join(old, 'plan_window.json'), 'w', encoding='utf-8') as f:
+            json.dump({'rows': []}, f)
+        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
+            facts.pack(old, [], 'standard')
+
+    def test_an_items_measure_is_what_the_plan_counts(self):
+        """The measure of each plan item is the share landed of every ball of its kind over the plan's recent window at
+        its level: the plan row's now and tries exactly, from the shot records, and from the item's key alone."""
+        (w,) = self.built('plan_window')
+        for r in self.built('plan'):
+            m = self.pack['metrics'][r['key']]
+            self.assertEqual((m['now_pct'], m['tries']), (r['now'], r['nowTries']), r['key'])
+            self.assertEqual(facts.measure(self.rows(), r['key'], first=w['recentSince'], level=w['level']),
+                             (r['now'], r['nowTries']), r['key'])
+            e = next(x for x in self.pack['plan'] if x['key'] == r['key'])
+            self.assertEqual((e['now_pct'], e['tries']), (r['now'], r['nowTries']))
+            self.assertEqual(m['id'], f"M-{r['key']}")
+            self.assertIn(f"[M-{r['key']}] ", self.facts)
+        for old in ('fh', 'easy', 'steady', 'fast', 'bh', 'serve'):
+            self.assertNotIn(old, self.pack['metrics'])           # the old six are judged, not offered
+            self.assertNotIn(f'[M-{old}]', self.facts)
+
+    def test_the_recent_window_is_the_plans_matches_from_its_first_on(self):
+        """One rule for the plan, the misses list and the brief: the matches at the level whose key is not before
+        recentSince. A day with two sessions makes a date and a match key differ, and the key is the rule."""
+        (w,) = self.built('plan_window')
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        rows = self.rows()
+        keys = sorted({r['match'] for r in rows if r['level'] == w['level'] and r['match'] >= w['recentSince']})
+        later = keys[-1]
+        self.assertGreater(len(keys), 1)
+        path = os.path.join(build, 'plan_window.json')
+        with open(path, encoding='utf-8') as f:
+            doc = json.load(f)
+        doc['rows'][0]['recentSince'] = later
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(doc, f)
+        pack, _ = facts.pack(build, [], 'standard')
+        key = pack['plan'][0]['key']
+        self.assertEqual((pack['metrics'][key]['now_pct'], pack['metrics'][key]['tries']),
+                         facts.measure(rows, key, first=later, level=w['level']))
+        self.assertLess(pack['metrics'][key]['tries'], self.pack['metrics'][key]['tries'])
+        self.assertEqual(pack['metrics']['rally_landed'],
+                         dict(self.pack['metrics']['rally_landed'], tries=facts.tally(rows, 'rally_landed', level=w['level'], first=later)[1],
+                              now_pct=facts.measure(rows, 'rally_landed', level=w['level'], first=later)[0]))
+
+    def test_every_kind_of_ball_can_be_an_item(self):
+        """The demo has items of two families only; the finder may make any kind, and for each the measure, the questions put to
+        the books, the books' needs and the checks of a cue work from its key and family, none raising."""
+        from elevendash import books, drills
+        sides, spins, curves = 'BMF', 'btBT', ('n', 'bB', 'fF')
+        ks = [('A', '', sp, sd, '', pc, c) for sp in spins for sd in sides for pc in 'fs' for c in curves]
+        ks += [('A', 'CP', sp, '', '', '', '') for sp in 'bB']
+        ks += [('R', '', sp, sd, d, '', c) for sp in spins for sd in sides for d in 'shl' for c in curves]
+        inv = {'I-P1': {'overall': {'n': 40, 'landed': 20, 'misses': {'net': 10, 'long': 8}, 'not_reached': 6, 'ms_after_bounce': 300}}}
+        cue = changed(self.plan(), lambda rx: rx['focus'][0]['technique'][0].update(cue='Open the bat and wait for the ball to drop.'))
+        seen = set()
+        for k in ks:
+            key, family = kinds.key(k), drills.family(k).id
+            seen.add(family)
+            item = {'id': 'P1', 'key': key, 'family': family, 'title': 'A ball', 'investigation': 'I-P1'}
+            pack = dict(self.pack, plan=[dict(self.pack['plan'][0], **item)], investigations=inv)
+            self.assertEqual(facts.metric(key)['filter'], {'kind': k})
+            self.assertIn(family, facts.BREAKDOWNS)
+            self.assertIn(family, books.WANTS)
+            qs = books.queries(item, pack)
+            self.assertTrue(qs and all(isinstance(q, str) and q and '{' not in q for q in qs), (key, qs))
+            self.assertTrue(books.needs_of(item, pack)['technique'], key)
+            self.assertIsNotNone(checks.spin_shares(item), key)
+            checks.item_flags(cue, pack)
+        self.assertEqual(seen, {f.id for f in drills.FAMILIES})
+        rows = self.rows()
+        (w,) = self.built('plan_window')
+        for k in ('A-CP-B', 'A-CP-b', 'R-b-B-s-n', 'R-T-F-h-bB', 'A-T-M-f-fF', 'A-t-B-s-n'):
+            out = facts.investigate(rows, k, w['recentSince'], w['level'], extra=True)
+            base, more = facts.BREAKDOWNS[drills.family(kinds.parse(k)).id]
+            self.assertEqual((out['item'], list(out['breakdowns'])), (k, base + [g for g in more if g not in base]))
+
+    def test_a_player_with_no_item_gets_a_brief(self):
+        """With no clear weakness there is no P line and no investigation; the brief stands on the match-level facts, the
+        kinds of ball missed most, the sessions and the offered metrics, and says so."""
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        for name, keep in (('plan', []), ('plan_machine', [])):
+            with open(os.path.join(build, name + '.json'), encoding='utf-8') as f:
+                doc = json.load(f)
+            doc['rows'] = keep
+            with open(os.path.join(build, name + '.json'), 'w', encoding='utf-8') as f:
+                json.dump(doc, f)
+        for length in facts.LENGTHS:
+            pack, _ = facts.pack(build, [], length)
+            self.assertEqual((pack['plan'], pack['investigations']), ([], {}), length)
+            self.assertTrue(pack['findings'] and pack['missed'] and pack['sessions'] and pack['metrics'])
+            self.assertTrue(all(k in facts.METRICS for k in pack['metrics']))
+            text = facts.text(pack)
+            self.assertIn('MEASURES: none.', text)
+            self.assertNotRegex(text, r'(?m)^\[P\d')
+            self.assertNotIn('INVESTIGATIONS', text)
+            self.assertIn('[F1]', text)
+        made = coach.make(build, 'standard')
+        self.assertIn('the plan has no item and the brief has no P ids', made['text'])
+        self.assertNotIn('P1', made['text'])
+        self.assertNotIn('"plan_item"', made['text'])
+        self.assertEqual(made['text'].count('"ai_match"'), 1)
+        self.assertEqual(made['pack']['plan'], [])
+        # the plan a player's AI writes for it is checked like any other: no plan_item to name, a metric from the list
+        rx = valid_plan(made['pack'], made['name'], item=None)
+        got = checks.check(rx, made['pack'], made['facts'], strict_technique=True)
+        self.assertTrue(got['ok'], got['errors'])
+        self.assertTrue(plans.check(fenced(rx), made)['ok'])
+        got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='P1')), made['pack'], made['facts'])
+        self.assertFalse(got['ok'])
+        self.assertIn('plan_item P1 is not in the evidence', '\n'.join(got['errors']))
+        # kept with two focus items: on the page each is a focus of its own (no item to put it on), and the next brief's
+        # earlier plans and the Markdown name no item
+        two = changed(rx, lambda x: x['focus'].append(dict(x['focus'][0], title='Serve returns')))
+        got = plans.check(fenced(two), made)
+        self.assertTrue(got['ok'], got['errors'])
+        rec = plans.keep(self.root, got['plan'], dict(made, brief=made['name']), got)
+        rows = [r for r in facts.shots(build) if r.get('vs') == 'AI']
+        self.assertEqual([(r['key'], r['title']) for r in plans.page_rows(rec, rows)],
+                         [(None, 'Keep the ball on the table'), (None, 'Serve returns')])
+        h = [x['text'] for x in plans.history([rec], rows)]
+        self.assertEqual(sum(t.startswith(rec['id'] + ' practice asked: ') for t in h), 2, h)
+        self.assertFalse(any('  ' in t for t in h), h)
+        self.assertNotIn('()', plans.markdown(rec))
+
+    def test_the_rules_say_how_many_items_there_are(self):
+        """The prompt names the ids the brief has: P1 to P<k>, P1 alone for one, and none for none."""
+        self.assertIn('(their ids, P1 to P3;', self.std['text'])
+        self.assertNotIn('P6', self.std['text'])
+        self.assertIn('(their ids, P1;', plans.rules(1))
+        self.assertIn('(their ids, P1 to P6;', plans.rules(6))
+        self.assertNotIn('their ids', plans.rules(0))
+        self.assertIn('leave plan_item out', plans.rules(0))
+        self.assertIn('a step toward it', plans.rules(2))
+        self.assertIn('reachable in a few sessions', plans.rules(0))
+        for k in range(7):
+            self.assertNotRegex(plans.rules(k), r'\{[a-z]+\}')
+            self.assertNotRegex(plans.answer('brief-x', k), r'<(plan_item|evidence|mode|preset)>|\{brief\}')
+        self.assertIn('"plan_item": "P1"', plans.answer('brief-x', 3))
+        self.assertNotIn('plan_item', plans.answer('brief-x', 0))
 
     def test_short_keeps_depth_for_what_is_worth_it(self):
         """Short: breakdowns and presets only for items worth PLAN_ON or the top two by worth."""
@@ -95,9 +280,9 @@ class Facts(Base):
         added = False
         for iid, one in det['investigations'].items():
             self.assertTrue(std_groups[iid] <= set(one['breakdowns']), iid)
-            key = iid[2:]
+            family = next(e['family'] for e in self.pack['plan'] if e['investigation'] == iid)
             for g in set(one['breakdowns']) - std_groups[iid]:
-                self.assertIn(g, facts.EXTRA[key])
+                self.assertIn(g, facts.BREAKDOWNS[family][1])
                 added = True
         self.assertTrue(added)
         self.assertGreaterEqual(len(det['sessions']), len(self.pack['sessions']))
@@ -112,26 +297,12 @@ class Facts(Base):
         """Every fact line starts with its [id]; preset lines sit under the measure they belong to."""
         text = facts.text(self.pack)
         ids = [m.group(1) for m in re.finditer(r'(?m)^\[([^\]]+)\]', text)]
-        for want in ('P1', 'F1', 'G1', 'I-fh', 'M-fh', self.pack['sessions'][0]['id']):
+        for want in ('P1', 'F1', 'G1', 'I-P1', f'M-{self.key}', 'M-rally_landed', self.pack['sessions'][0]['id']):
             self.assertIn(want, ids)
         self.assertEqual(len(ids), len(set(ids)))
         for line in text.splitlines():
             if line.startswith('   '):
                 self.assertIn('ball machine preset [', line)
-
-    def test_text_is_facts_only(self):
-        """No plan titles, reasons or drills: the player's AI chooses what to coach."""
-        text = facts.text(self.pack)
-        with open(os.path.join(self.ws.build, 'plan.json'), encoding='utf-8') as f:
-            rows = json.load(f)['rows']
-        for r in rows:
-            self.assertNotIn(r['title'], text)
-            for k in ('why', 'drill'):
-                if r.get(k):
-                    self.assertNotIn(str(r[k]), text)
-        for e in self.pack['plan']:
-            self.assertNotIn(e['title'], text)
-        self.assertNotIn('Drill', text)
 
     def test_every_id_in_the_text_is_accepted_by_the_checks(self):
         """A plan may cite any [id] the brief shows: exact ids, or breakdowns that resolve."""
@@ -147,10 +318,10 @@ class Facts(Base):
             self.assertIn(f'[{p}]', self.facts)
 
     def test_measure_matches_the_pack(self):
-        """measure() on a plan metric gives the pack's own value."""
-        level, since = self.pack['player']['level'], self.pack['player']['recent_window']['from']
+        """measure() on a pack metric gives the pack's own value, over the plan's recent window."""
+        (w,) = self.built('plan_window')
         for k, m in self.pack['metrics'].items():
-            self.assertEqual(facts.measure(self.rows(), k, since=since, level=level), (m['now_pct'], m['tries']), k)
+            self.assertEqual(facts.measure(self.rows(), k, first=w['recentSince'], level=w['level']), (m['now_pct'], m['tries']), k)
         with self.assertRaises(ValueError):
             facts.measure(self.rows(), {'filter': {}, 'value': 'nonsense'})
 
@@ -215,17 +386,46 @@ class Checks(Base):
         self.assertEqual(got['stats']['technique_flags'], 0)
 
     def test_valid_plan_on_every_item(self):
-        """A plan citing any of the six measures passes (their numbers and metrics all line up)."""
+        """A plan citing any plan item passes (its numbers and its measure line up), whether its key holds an M (the
+        middle) or not: P3's key has one, and an id with M- cut out of it would not be a kind's."""
+        self.assertIn('M-', self.pack['plan'][2]['key'])
         for e in self.pack['plan']:
             got = self.run_check(self.plan(item=e['id']))
             self.assertTrue(got['ok'], (e['id'], got['errors']))
+            self.assertEqual(got['stats']['targets'], 1)
+
+    def test_a_target_may_name_its_metric_by_id_and_must_copy_its_number(self):
+        for e in self.pack['plan']:
+            def by_id(rx, e=e):
+                rx['focus'][0]['targets'][0]['metric'] = f"M-{e['key']}"
+            got = self.run_check(changed(self.plan(item=e['id']), by_id))
+            self.assertTrue(got['ok'], (e['id'], got['errors']))
+
+            def off(rx, e=e):
+                rx['focus'][0]['targets'][0]['now_pct'] = round(e['now_pct'] + 1, 1)
+            self.assertIn('differs from the measured', '\n'.join(self.run_check(changed(self.plan(item=e['id']), off))['errors']))
+        # a kind of ball's key that is not in the brief is no metric of it
+        other = next(k for k in ('R-B-B-s-n', 'A-CP-B') if k not in self.pack['metrics'])
+
+        def edit(rx):
+            rx['focus'][0]['targets'][0]['metric'] = other
+        self.assertIn(f'target metric {other} is not one of the metrics given', self.errors_of(edit))
+
+    def test_evidence_ids_that_differ_only_by_a_capital_are_two_facts(self):
+        """Two kinds of ball whose keys differ only in a capital (heavy and light backspin, say) have two metrics; citing
+        one reads that one's numbers."""
+        bl = {'M-A-B-F-f-n': '[M-A-B-F-f-n] heavy: 40.0% of 90\n', 'M-A-b-F-f-n': '[M-A-b-F-f-n] light: 61.5% of 70\n'}
+        self.assertEqual(checks.resolve('M-A-b-F-f-n', bl), ['M-A-b-F-f-n'])
+        self.assertEqual(checks.resolve('[M-A-B-F-f-n]', bl), ['M-A-B-F-f-n'])
+        self.assertEqual(checks.cited_numbers(['M-A-b-F-f-n'], bl), [61.5, 70.0])
+        self.assertEqual(checks.resolve('i-p1/miss=x', {'I-P1/miss=x': 't'}), ['I-P1/miss=x'])      # a sloppy id still reads
 
     def test_not_an_object(self):
         self.assertEqual(self.run_check([1])['errors'], ['not a JSON object'])
 
     def test_number_in_no_fact(self):
         def edit(rx):
-            rx['focus'][0]['observations'][0]['text'] = 'You land 8123.7% of 725 tries.'
+            rx['focus'][0]['observations'][0]['text'] = 'You land 8123.7% of these.'
         self.assertNotIn(8123.7, checks.numbers_in(self.facts))
         self.assertIn('numbers not in the evidence: [8123.7]', self.errors_of(edit))
 
@@ -320,10 +520,9 @@ class Checks(Base):
         self.assertIn('needs confidence low/medium/high', self.errors_of(edit))
 
     def test_open_bat_on_an_item_of_topspin_balls(self):
-        """An open-bat cue on an item whose incoming balls are mostly topspin is a technique error."""
-        leaning = [e for e in self.pack['plan'] if (checks.topspin_lean(self.pack, e) or 0) >= checks.TOPSPIN_LEAN]
-        if not leaning:
-            self.skipTest('no item in the generated data has mostly topspin balls')
+        """An open-bat cue on an item whose balls are mostly topspin is a technique error."""
+        leaning = [e for e in self.pack['plan'] if (checks.topspin_lean(e) or 0) >= checks.TOPSPIN_LEAN]
+        self.assertEqual(len(leaning), 3)           # the demo's items are all of topspin
         item = leaning[0]['id']
 
         def edit(rx):
@@ -339,16 +538,20 @@ class Checks(Base):
         rx['focus'][0]['technique'][0]['cue'] = 'Against backspin, open the bat a little.'
         self.assertTrue(self.run_check(rx)['ok'])
 
-    def test_open_bat_where_the_balls_are_not_topspin(self):
-        """The same cue is left alone on an item whose balls lean to backspin."""
-        backs = [e for e in self.pack['plan'] if (checks.topspin_lean(self.pack, e) or 0) < 0]
-        if not backs:
-            self.skipTest('no item in the generated data leans to backspin')
+    def with_kind(self, key, family):
+        """The brief's facts with the first item turned into another kind of ball (its key and family)."""
+        pack = json.loads(json.dumps(self.pack))
+        pack['plan'][0].update(key=key, family=family)
+        return pack
 
+    def test_open_bat_where_the_balls_are_not_topspin(self):
+        """The same cue is left alone on an item of heavy or light backspin balls."""
         def edit(rx):
             rx['focus'][0]['technique'][0]['cue'] = 'Open the bat a little and get under the ball.'
-        rx = changed(self.plan(item=backs[0]['id']), edit)
-        self.assertEqual(checks.item_flags(rx, self.pack), [])
+        rx = changed(self.plan(), edit)
+        self.assertTrue(checks.item_flags(rx, self.pack))
+        for key in ('A-CP-B', 'A-CP-b'):
+            self.assertEqual(checks.item_flags(rx, self.with_kind(key, 'chop-heavy')), [], key)
 
     def test_units_in_a_cue(self):
         """Centimetres and milliseconds are for observations and targets, not for what the player does."""
@@ -363,13 +566,18 @@ class Checks(Base):
         self.assertTrue(soft['ok'])
         self.assertTrue(any('unfeelable unit' in w for w in soft['warnings']))
 
-    def test_late_contact_on_an_item_about_pace(self):
-        """Waiting for the ball to drop works against the 'easy' and 'fast' items."""
+    def test_late_contact_on_an_item_about_fast_balls(self):
+        """Waiting for the ball to drop works against an item of fast balls, and against no other family."""
         def edit(rx):
             rx['focus'][0]['technique'][0]['cue'] = 'Wait for the ball to drop before you hit it.'
-        fast = next(e['id'] for e in self.pack['plan'] if e['key'] == 'fast')
-        rx = changed(self.plan(item=fast), edit)
-        got = self.run_check(rx)
+        rx = changed(self.plan(), edit)
+        fast = checks.item_flags(rx, self.with_kind('A-t-B-f-n', 'rally-fast'))
+        self.assertTrue(any(name == 'late contact on this item' for _, name, _ in fast), fast)
+        self.assertEqual(list(checks.LATE_IS_WRONG), ['rally-fast'])
+        for family, key in (('rally-slow', 'A-t-B-s-n'), ('chop-heavy', 'A-CP-B'), ('return-top', 'R-t-B-l-n')):
+            others = checks.item_flags(rx, self.with_kind(key, family))
+            self.assertFalse(any(name == 'late contact on this item' for _, name, _ in others), (family, others))
+        got = checks.check(rx, self.with_kind('A-t-B-f-n', 'rally-fast'), self.facts, strict_technique=True)
         self.assertTrue(any('late contact on this item' in e for e in got['errors']), got['errors'])
 
     def test_a_timing_cause_about_net_balls_is_checked_on_those_balls(self):
@@ -426,7 +634,7 @@ class Plans(Base):
     def test_normalise_fractions(self):
         """Targets written as 0.77 for 77% are turned into percentages, with a note; others are left alone."""
         rx = self.plan()
-        m = self.pack['metrics']['steady']
+        m = self.pack['metrics'][self.key]
         t = rx['focus'][0]['targets'][0]
         t['now_pct'], t['target_pct'] = round(m['now_pct'] / 100, 4), 0.8
         notes = plans.normalise(rx, self.pack)
@@ -564,6 +772,42 @@ class Plans(Base):
         self.assertIn('(P1)', plans.markdown(rec))
         self.assertEqual(plans.item_id('[P1-topspin]', 80), 'P1-topspin')
 
+    def test_every_focus_names_one_of_the_plan_items(self):
+        """With items on the plan, each focus names one of them in plan_item: one that names none, another fact or an
+        item the brief does not have cannot be put on the Training plan, and is sent back to be fixed."""
+        brief = self.brief_kept()
+        for v in (None, 'G1', f'M-{self.key}', 'P9'):
+            def edit(rx, v=v):
+                if v is None:
+                    del rx['focus'][0]['plan_item']
+                else:
+                    rx['focus'][0]['plan_item'] = v
+            got = plans.check(fenced(changed(self.plan(), edit)), brief)
+            self.assertFalse(got['ok'], v)
+            self.assertIn("plan_item must be one of the plan's items (P1, P2, P3)", '\n'.join(got['errors']), v)
+
+    def test_an_item_at_its_target_may_be_held_at_its_now(self):
+        """An item already at or above the dashboard's target (P3 in the demo, reached) may be chosen to keep it up: a
+        target at its now passes, one below does not, and the brief says so on its measure. An item still short of its
+        target (P1) needs a target above now."""
+        brief = self.brief_kept()
+        key3 = next(e['key'] for e in self.pack['plan'] if e['id'] == 'P3')
+        m3, m1 = self.pack['metrics'][key3], self.pack['metrics'][self.key]
+        self.assertGreaterEqual(m3['now_pct'], m3['dashboard_target_pct'])
+        self.assertLess(m1['now_pct'], m1['dashboard_target_pct'])
+        self.assertRegex(self.facts, rf"\[M-{key3}\] .*at or above the dashboard's target already")
+        self.assertNotRegex(self.facts, rf"\[M-{self.key}\] .*at or above the dashboard's target")
+
+        def at(item, v):
+            def edit(rx):
+                rx['focus'][0]['targets'][0]['target_pct'] = v
+            return plans.check(fenced(changed(self.plan(item=item), edit)), brief)
+        got = at('P3', m3['now_pct'])
+        self.assertTrue(got['ok'], got['errors'])
+        self.assertFalse(at('P3', round(m3['now_pct'] - 1, 1))['ok'])
+        self.assertFalse(at('P1', m1['now_pct'])['ok'])
+        self.assertTrue(at('P1', round(m1['now_pct'] + 1, 1))['ok'])
+
     def test_fix_message_limits_its_list(self):
         msg = plans.fix_message([f'problem {i}' for i in range(40)])
         self.assertIn('problem 24', msg)
@@ -585,7 +829,8 @@ class Plans(Base):
         self.assertEqual(r1['brief'], self.std['name'])
         self.assertEqual(r1['created'], self.pack['data_until'])
         self.assertEqual(r1['level'], self.pack['player']['level'])
-        self.assertEqual(r1['metrics_then']['steady'], [self.pack['metrics']['steady']['now_pct'], self.pack['metrics']['steady']['tries']])
+        m = self.pack['metrics'][self.key]
+        self.assertEqual(r1['metrics_then'][self.key], [m['now_pct'], m['tries']])
         self.assertEqual([r['id'] for r in plans.load(self.root)], ['R1', 'R2'])
         plans.withdraw(self.root, 'R2')
         r3 = plans.keep(self.root, self.titled('Third'), brief, got)
@@ -645,6 +890,50 @@ class Plans(Base):
         self.assertEqual(plans.judge({'metric': 'serve'}, rows, dict(rec, names=None))['status'], 'measure changed')
         self.assertNotEqual(plans.judge({'metric': 'serve'}, rows, dict(rec, names=2))['status'], 'measure changed')
 
+    def kept_before(self):
+        """A plan kept when the plan's items were the old six: its item is keyed 'steady', its target is on that measure,
+        and it counted 70 % of 400 then (made-up numbers)."""
+        rec = self.kept_plan(created='2000-01-01 00:00:00', min_tries=20)
+        rec['items'] = {'P1': {'key': 'steady', 'title': 'Keep the slower ball on the table'}}
+        rec['metrics_then'] = {'steady': [70.0, 400]}
+        rec['labels'] = {'steady': 'Slower balls landed'}          # what the brief called it then
+        t = rec['plan']['focus'][0]['targets'][0]
+        t.update(metric='steady', now_pct=70.0, target_pct=75.0)
+        return rec
+
+    def test_a_plan_kept_before_the_items_were_kinds_of_ball_is_still_judged(self):
+        """The old six measures keep their definitions: a target on 'steady' is judged on the matches since, tracked,
+        put in the history and written out as before, though the brief offers none of them and no plan item has the key."""
+        rec = self.kept_before()
+        rows = self.rows()
+        self.assertNotIn('steady', self.pack['metrics'])
+        t = rec['plan']['focus'][0]['targets'][0]
+        got = plans.judge(t, rows, rec)
+        pct, n = facts.measure(rows, 'steady', level=rec['level'], after=rec['created'])
+        self.assertGreater(n, 0)
+        self.assertEqual((got['metric'], got['after_pct'], got['after_tries'], got['then_pct'], got['then_tries']), ('steady', pct, n, 70.0, 400))
+        self.assertIn(got['status'], ('reached', 'at target, not clearly better', 'better, target not reached', 'worse', 'no clear change'))
+        self.assertEqual(got['label'], 'Slower balls landed')
+        self.assertEqual([(g['focus'], g['metric']) for g in plans.follow_up(rec, rows)], [('P1', 'steady')])
+        (h,) = plans.track([rec], rows)
+        (tt,) = h['targets']
+        self.assertEqual((tt['metric'], tt['after_pct'], tt['after_tries']), ('steady', pct, n))
+        self.assertEqual(tt['runs'][-1]['tries'], n)
+        self.assertTrue(plans.history([rec], rows, prows=[]))
+        self.assertIn('Slower balls landed', plans.markdown(rec))
+        self.assertTrue(plans.page_rows(rec, [])[0]['targets'])
+        # a new plan is not offered it: the brief's metrics are the plan's items and the narrower ones
+        self.assertEqual(plans.judge({'metric': 'steady'}, rows, dict(rec, metrics_then={}))['then_tries'], 0)
+        bad = self.run_check_plan('steady')
+        self.assertIn('target metric steady is not one of the metrics given', bad)
+
+    def run_check_plan(self, metric):
+        def edit(rx):
+            rx['focus'][0]['targets'][0]['metric'] = metric
+        got = checks.check(changed(self.plan(), edit), self.pack, self.facts, strict_technique=True)
+        self.assertFalse(got['ok'])
+        return '\n'.join(got['errors'])
+
     def test_judge_measures_the_matches_since(self):
         """With the plan dated far back, every match counts as played since; the verdict waits for min_tries."""
         rec = self.kept_plan(created='2000-01-01 00:00:00', min_tries=10 ** 6)
@@ -652,7 +941,7 @@ class Plans(Base):
         got = plans.judge(t, self.rows(), rec)
         self.assertGreater(got['after_tries'], 0)
         self.assertEqual(got['status'], 'too few tries yet')
-        self.assertEqual(got['then_pct'], self.pack['metrics']['steady']['now_pct'])
+        self.assertEqual(got['then_pct'], self.pack['metrics'][self.key]['now_pct'])
         rec = self.kept_plan(created='2000-01-01 00:00:00', min_tries=20)
         got = plans.judge(rec['plan']['focus'][0]['targets'][0], self.rows(), rec)
         self.assertIn(got['status'], ('reached', 'better, target not reached', 'worse', 'no clear change'))
@@ -669,7 +958,7 @@ class Plans(Base):
     def test_follow_up_lists_every_target(self):
         rec = self.kept_plan()
         got = plans.follow_up(rec, self.rows())
-        self.assertEqual([(g['focus'], g['metric']) for g in got], [('P1', 'steady')])
+        self.assertEqual([(g['focus'], g['metric']) for g in got], [('P1', self.key)])
 
     def test_history_gives_h_facts_and_leaves_withdrawn_out(self):
         rec = self.kept_plan()
@@ -739,8 +1028,8 @@ class Plans(Base):
         self.assertEqual(first['other_matches'] + second['other_matches'], len(others))
         for h, after, upto in ((first, '2000-01-01 00:00:00', cut), (second, cut, None)):
             (t,) = h['targets']
-            self.assertEqual((t['focus'], t['metric']), ('P1', 'steady'))
-            pct, n = facts.measure(rows, 'steady', level=level, after=after, upto=upto)
+            self.assertEqual((t['focus'], t['metric']), ('P1', self.key))
+            pct, n = facts.measure(rows, self.key, level=level, after=after, upto=upto)
             self.assertEqual((t['after_pct'], t['after_tries']), (pct, n))
             got = t['runs']
             self.assertEqual((got[-1]['pct'], got[-1]['tries']), (pct, n))
@@ -748,12 +1037,12 @@ class Plans(Base):
             self.assertTrue(all(a['tries'] < b['tries'] for a, b in zip(got, got[1:])))
             # each point counts every try up to its match, exactly
             mid = got[len(got) // 2]
-            self.assertEqual((mid['pct'], mid['tries']), facts.measure(rows, 'steady', level=level, after=after, upto=mid['match']))
+            self.assertEqual((mid['pct'], mid['tries']), facts.measure(rows, self.key, level=level, after=after, upto=mid['match']))
             self.assertEqual((h['first'], h['last']), (got[0]['date'], got[-1]['date']))
             self.assertEqual(t['by'], 'after the next 4 sessions')
         # the brief's H facts still judge a plan on every match since it
         since = plans.follow_up(recs[0], rows)[0]
-        self.assertEqual(since['after_tries'], facts.measure(rows, 'steady', level=level, after='2000-01-01 00:00:00')[1])
+        self.assertEqual(since['after_tries'], facts.measure(rows, self.key, level=level, after='2000-01-01 00:00:00')[1])
 
     def test_track_lists_stopped_plans_and_the_newest_one_used(self):
         brief = self.brief_kept()
@@ -779,7 +1068,7 @@ class Plans(Base):
         plans.withdraw(self.root, 'R1')
         out = []
         cli.do_plan_history(ws, say=out.append)
-        label = self.pack['metrics']['steady']['label']
+        label = self.pack['metrics'][self.key]['label']
         self.assertEqual(len(out), 10)
         self.assertRegex(out[0], r'^R2, kept \d{4}-\d\d-\d\d \d\d:\d\d, in use: P1 Second\.$')
         self.assertTrue(out[1].startswith('  Since it (matches after '))
@@ -798,7 +1087,8 @@ class Plans(Base):
         self.assertTrue(md.startswith('# Your coaching plan (R1)'))
         for bit in (rec['plan']['summary'], rx['title'], rx['observations'][0]['text'], rx['likely_causes'][0]['text'],
                     'Brush the ball forward and finish high.', 'It keeps the ball low over the net.', 'Ball machine block',
-                    'ball machine preset P1-topspin', '15 of 20 land', 'Slow it down', rec['labels']['steady'],
+                    f"ball machine preset {self.pack['plan'][0]['machine_presets'][0]['id']}", '15 of 20 land', 'Slow it down',
+                    rec['labels'][self.key],
                     'aim for', 'judged on at least 150 tries', 'What the data cannot show', 'Your swing.'):
             self.assertIn(bit, md)
 
@@ -919,10 +1209,11 @@ class Coaching(Base):
         text = self.std['text']
         name = self.std['name']
         self.assertTrue(text.startswith('# Table tennis coaching brief (standard)'))
-        self.assertIn(plans.RULES, text)
+        k = len(self.pack['plan'])
+        self.assertIn(plans.rules(k), text)
         self.assertIn('## EVIDENCE\n\n' + self.facts, text)
         self.assertIn(plans.NO_BOOKS, text)
-        self.assertIn(plans.ANSWER.replace('{brief}', name), text)
+        self.assertIn(plans.answer(name, k), text)
         self.assertIn(f'Brief: {name}.', text)
         self.assertNotIn('{brief}', text)
         self.assertNotIn('EARLIER PLANS AND WHAT HAPPENED SINCE', text)

@@ -72,12 +72,6 @@ PHRASES = [
      f'Lets are left out. Matches against the {AI} are not in these totals: the switch at the top of the page shows them.',
      '擦網重發不計。線上比賽不計入對 AI 的總數：用頁面頂部的切換鍵可以查看。',
      f'擦網重發不計。對 {AI} 的比賽不計入這些總數：用頁面頂部的切換鍵可以查看。'),
-    ("No item of the plan has ball machine settings yet. They come from the AI's balls in your recent sessions, so play a "
-     "few more matches at this level.",
-     f"The ball machine plays the {AI}'s balls, so its settings are with your matches against the {AI}: the switch at the top "
-     "of the page shows them.",
-     '計劃裡還沒有項目有發球機設定。設定來自你最近幾節中 AI 的來球，所以請在這個等級多打幾場。',
-     f'發球機發的是 {AI} 的球，所以它的設定在你對 {AI} 的比賽那邊：用頁面頂部的切換鍵可以查看。'),
     ("The AI level is the game's difficulty setting; 100 is legendary. On days you changed level, the progress chart labels "
      "the day with the higher one.",
      "Ratings are the game's own. Both players' ratings are read from the log as each online match starts, and the change "
@@ -143,21 +137,14 @@ PHRASES = [
     ('When its serve', 'When their serve', '它的發球落在', '對手的發球落在'),
     ('Against its serves', 'Against their serves', '面對它的弱旋發球', '面對對手的弱旋發球'),
     ('on its serves with', 'on their serves with', None, None),
-    ('on its other serves', 'on their other serves', '它的其他發球', '對手的其他發球'),
     ('of its serves', 'of their serves', '它的發球中有', '對手的發球中有'),
     ('its {kind} serves', 'their {kind} serves', None, None),
     ('misses its next shot', 'misses their next shot', None, None),
     ('its serves on yours', 'their serves on yours', None, None),
 ]
 
-# Left as they are. The drills send you to the AI or the ball machine to practise, whoever you play your matches
-# against; and a few labels are only
-# ever shown for a match against the AI.
+# Left as they are: a few labels are only ever shown for a match against the AI.
 KEEP = {
-    "Have slow balls fed to you (the ball machine, or the AI at a low level) and play every one as a firm topspin stroke: "
-    "not a push, not a smash. Sets of 20, counting the ones that land. Once 15 land, have the feed moved around.",
-    "Rally at a steady, firm pace with the ball machine, or with the AI at a level you beat comfortably, and count shots "
-    "in a row, starting again at every miss. Aim for runs of 10 before you go back to matches.",
     '{1} matches and {2} points at this level, {3} to {4}',
     'Match against the AI, level {0}',
     'Session {0} against the AI, level {1}',
@@ -168,12 +155,12 @@ KEEP = {
     'Level',
     'Angle off your bat, degrees above level',
     # the ball machine plays the AI's balls, on either side of the page
-    "Each item's presets are the AI's own balls for that item in your recent sessions, one preset for each kind of spin it "
-    "sends there: the numbers are under Ball machine settings on the item. Train in game reads the ball machine file on your "
-    "Quest and keeps a copy of it on your computer. It takes out the presets it put there before, switches your own presets "
-    "off (they stay in the game) and adds each picked item as a new numbered group, with the first item's presets switched "
-    "on. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back. Two items about "
-    "the same ball share their presets.",
+    "Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under "
+    "Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the "
+    "logs. Train in game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the "
+    "presets it put there before, switches your own presets off (they stay in the game) and adds each picked item as a new "
+    "numbered group holding one preset, named by the item's short label, with the first item's preset switched on. Eleven "
+    "reads the file when it starts, so quit it and start it again. Put back puts the copy back.",
 }
 
 _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"), "your opponent's"),

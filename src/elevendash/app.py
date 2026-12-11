@@ -732,8 +732,8 @@ class App:
                     last = {'at': at, 'top': v.get('top', 0), 'added': v['added']}
             except (OSError, ValueError):
                 pass
-        return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': len(ms),
-                           'needs': need} for r, ms, need in machine.choices(plan, rows)],
+        return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': 1,
+                           'needs': need} for r, _m, need in machine.choices(plan, rows)],
                 'quest': bool(self.ws.config().get('quest')), 'undo': at, 'last': last}
 
     def machine_put(self, picks=None):
