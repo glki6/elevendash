@@ -292,7 +292,7 @@ class FollowUp(unittest.TestCase):
         self.assertTrue(any(f.endswith(': reached; practice behind it: none in the logs.') for f in facts_), facts_)
         few = [f['text'] for f in plans.history([r], shots(90, 20), prows=[])]
         self.assertTrue(any(f.endswith(': too few tries yet.') for f in few), few)
-        self.assertIn('credit a plan only where the EARLIER PLANS show its practice was done', ' '.join(plans.RULES.split()))
+        self.assertIn('credit a plan only where the EARLIER PLANS show its practice was done', ' '.join(plans.rules(2).split()))
 
 
 if __name__ == '__main__':

@@ -26,8 +26,6 @@ class AppServer(unittest.TestCase):
         os.makedirs(cls.src)
         cls.names = sample.write_logs(cls.src)
         cls.ws = workspace.init(os.path.join(cls.tmp.name, 'ws'))
-        from coachkit import old_six_builds
-        old_six_builds(cls)         # the coach still measures the plan's old six items (coachkit.py)
         cls.app = app.App(cls.ws, port=0, idle_exit=0, open_browser=False).bind()
         cls.port = cls.app.port
         cls.thread = threading.Thread(target=cls.app.serve, daemon=True)
@@ -367,13 +365,13 @@ class AppServer(unittest.TestCase):
             self.assertEqual([p['id'] for p in listed['plans']], ['R2'])
             p = listed['plans'][0]
             self.assertEqual((p['brief'], p['ok']), (name, True))
-            self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', 'steady', 'not played yet')])
+            self.assertEqual([(g['focus'], g['metric'], g['status']) for g in p['progress']], [('P1', pack['plan'][0]['key'], 'not played yet')])
             # the follow-up: R2 in use, nothing played since; R1 before it, stopped
             h = listed['history']
             self.assertEqual([(x['id'], x['used'], x['newest']) for x in h], [('R2', True, True), ('R1', False, False)])
             self.assertEqual((h[0]['upto'], h[0]['matches'], h[0]['first']), (None, 0, None))
             self.assertEqual([(t['focus'], t['metric'], t['status'], t['runs']) for t in h[0]['targets']],
-                             [('P1', 'steady', 'not played yet', [])])
+                             [('P1', pack['plan'][0]['key'], 'not played yet', [])])
             self.assertEqual(self.call('GET', '/api/coach')[1]['plans'][0]['id'], 'R2')
             self.assertEqual([x['id'] for x in self.call('GET', '/api/coach')[1]['history']], ['R2', 'R1'])
             self.assertIn('EARLIER PLANS AND WHAT HAPPENED SINCE', self.call('GET', '/api/coach')[1]['brief']['text'])

@@ -246,7 +246,10 @@ ticked items' presets in the game's ball machine for you (Eleven and its File Sh
 Under Ball machine training, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
 Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the
 facts measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball
-only, because the game does not log your body or your bat, and your AI chooses what to work on from them.
+only, because the game does not log your body or your bat, and your AI chooses what to work on from them. Each item of
+your training plan is in it by the kind of ball it names, with the share of those balls you landed over your recent
+sessions (the number the plan shows), its target and what closing the gap is worth; your AI sets its targets on those
+shares, and the dashboard judges them on the sessions you play next.
 
 1. **Pick its length.** Each shows its size for your data:
 

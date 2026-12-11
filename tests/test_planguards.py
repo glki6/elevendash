@@ -1,6 +1,5 @@
-"""The AI coach and the commands around the plan, on a plan whose items are kinds of ball (their keys are not the old six)
-and on one with no item: nothing raises where a lookup is by an item's key, and an empty plan says so. These guard the coach
-until its measures are rebuilt on the plan's items; they do not test what the coach says."""
+"""The AI coach and the commands around the plan, on a plan of six items (the most it holds), whose keys are kinds of ball,
+and on one with no item: nothing raises where a lookup is by an item's key, and an empty plan says so."""
 import contextlib
 import io
 import os
@@ -10,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from elevendash import app, books, checks, cli, coach, facts, plans, workspace  # noqa: E402
+from coachkit import valid_plan  # noqa: E402
 from test_planbuild import Built  # noqa: E402
 
 
@@ -56,6 +56,12 @@ class OnItemsThatAreKindsOfBall(Guards):
         self.assertFalse(set(keys) & set(facts.METRICS))
         self.assertEqual([e['id'] for e in made['pack']['plan']], [f'P{i}' for i in range(1, 7)])
         self.assertIn('[P1]', made['facts'])
+        for r in self.rows('plan'):
+            self.assertIn(f"[P{r['rank']}] {r['title']}. Now {r['now']}% landed of {r['nowTries']} balls, ", made['facts'])
+            m = made['pack']['metrics'][r['key']]
+            self.assertEqual((m['now_pct'], m['tries']), (r['now'], r['nowTries']))
+        self.assertIn('(their ids, P1 to P6)', made['text'])
+        self.assertNotIn('P7', made['text'])
         (w,) = self.rows('plan_window')
         self.assertEqual((made['pack']['player']['level'], made['pack']['player']['recent_window']['from']), (100, w['recentFrom']))
         short = coach.make(self.build, 'short')
@@ -72,6 +78,9 @@ class OnItemsThatAreKindsOfBall(Guards):
         got = plans.check(json.dumps(rx), made)
         self.assertEqual(sorted(got), ['errors', 'fix', 'notes', 'ok', 'plan', 'warnings'])
         self.assertIsInstance(checks.check(rx, made['pack'], made['facts'], strict_technique=True), dict)
+        for e in made['pack']['plan']:                  # and a good plan on any of the six is accepted
+            good = checks.check(valid_plan(made['pack'], made['name'], item=e['id']), made['pack'], made['facts'], strict_technique=True)
+            self.assertTrue(good['ok'], (e['id'], e['key'], good['errors']))
 
     def test_the_commands_and_the_follow_up_of_an_older_plan(self):
         out = self.run_commands()
@@ -88,12 +97,30 @@ class OnItemsThatAreKindsOfBall(Guards):
 class OnAPlanWithNoItem(Guards):
     patches = {'Z_MIN': 1e9}         # the demo's own plan has items: this finder clears no kind of ball
 
-    def test_there_is_no_brief_to_make_and_it_says_so(self):
-        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
-            coach.make(self.build, 'standard')
-        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
-            facts.pack(self.build)
+    def test_the_brief_is_made_from_the_findings_and_says_there_is_no_item(self):
+        self.assertEqual(self.rows('plan'), [])
+        for length in facts.LENGTHS:
+            made = coach.make(self.build, length)
+            self.assertEqual((made['pack']['plan'], made['pack']['investigations']), ([], {}))
+            self.assertTrue(made['pack']['findings'] and made['pack']['sessions'])
+            self.assertIn('MEASURES: none.', made['facts'])
+            self.assertIn('the plan has no item and the brief has no P ids', made['text'])
+            self.assertNotIn('"plan_item"', made['text'])
+        self.assertEqual(books.measures(made['pack']), [])
         self.assertEqual(books.measures({'plan': []}), [])
+        self.assertTrue(books.section(self.ws, made['pack'])['text'])
+
+    def test_there_is_no_brief_without_a_plan_window(self):
+        """With no level to speak of (too few matches at one) there is no window to measure over."""
+        import shutil
+        build = os.path.join(self.ws, 'no-window')
+        shutil.copytree(self.build, build)
+        with open(os.path.join(build, 'plan_window.json'), 'w', encoding='utf-8') as f:
+            f.write('{"rows": []}')
+        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
+            coach.make(build, 'standard')
+        with self.assertRaisesRegex(ValueError, 'no training plan yet'):
+            facts.pack(build)
 
     def test_the_commands_say_there_is_nothing_to_put_on_the_ball_machine(self):
         out = self.run_commands()

@@ -31,10 +31,10 @@ import statistics
 import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from html.parser import HTMLParser
 
-from . import facts, workspace
+from . import facts, kinds, workspace
 
 FOLDER = 'books'                # in the workspace
 SOURCE = 'source'               # the copy of the book: books/<id>/source.<ext>
@@ -1200,59 +1200,55 @@ def near_duplicate(a, b, share=0.3, n=6):
 
 
 # ---------------------------------------------------------------- passages for a brief -------------------------------
-# What a coaching book would call each measure
-TOPICS = {
-    'fh': ['returning serve with the forehand: technique and consistency', 'forehand loop against a long serve',
-           'how to return topspin and no-spin serves'],
-    'bh': ['backhand serve return technique', 'returning long serves to the backhand with a backhand topspin or drive'],
-    'easy': ['attacking a slow ball in the rally with a firm topspin stroke', 'putting speed on the ball: when and how to accelerate'],
-    'steady': ['consistency in rallies: keeping the ball on the table', 'steady topspin rally practice'],
-    'fast': ['blocking a fast topspin attack', 'returning fast balls: short stroke and racket angle against speed'],
-    'serve': ['serving with topspin and placing the serve deep', 'serve practice for placement and spin'],
+# What a coaching book would call each family of plan items (drills.FAMILIES), and what the items need from the books. One
+# row for each family: topics, the questions asked before the item's own investigation says more; stroke, what the
+# coaching is about ({side}: the stroke of the side the ball came to); questions, three about that stroke ({spin}: topspin
+# or backspin, by the item's kind; {stroke}); needs, what coaching an item needs from the books, by weight: technique
+# always, a drill to practise it, tactics where the choice of shot matters, footwork when the player does not reach the
+# ball (needs_of).
+Wants = namedtuple('Wants', 'topics stroke questions needs')
+RETURNS = Wants(['returning serve: technique and consistency', 'how to return topspin and no-spin serves',
+                 'returning long serves with a loop or a drive'], '{side} loop',
+                ['receive: attacking a long {spin} serve with a {stroke}', 'return of serve against {spin}: bat angle and contact',
+                 'where to contact the ball against topspin and against backspin'],
+                {'technique': 1.0, 'tactics': 0.6, 'drills': 0.6})
+CHOPS = Wants(['attacking backspin: lifting a chop or a push', 'looping against a chop or a push'], 'loop',
+              ['{stroke} against {spin}: lifting the ball over the net', 'attacking a chop or a push: bat angle and upward swing',
+               'where to contact the ball against backspin'], {'technique': 1.0, 'drills': 0.8, 'tactics': 0.4})
+WANTS = {
+    'return-back': RETURNS, 'return-top': RETURNS, 'chop-heavy': CHOPS, 'chop-light': CHOPS,
+    'rally-slow': Wants(['consistency in rallies: keeping the ball on the table', 'steady topspin rally practice'],
+                        '{side} topspin loop',
+                        ['consistent topspin rally: keeping the loop on the table',
+                         'controlling the topspin stroke: margin over the net and depth', '{stroke} against a slow {spin} ball'],
+                        {'technique': 1.0, 'drills': 0.8}),
+    'rally-fast': Wants(['blocking a fast topspin attack', 'returning fast balls: short stroke and racket angle against speed'],
+                        'block',
+                        ['blocking a fast {spin} attack: short stroke, closed bat', 'counter-looping a fast {spin} ball',
+                         'returning a fast ball: bat angle against speed and spin'], {'technique': 1.0, 'drills': 0.6}),
 }
-SPIN_WORD = {'heavy topspin': 'topspin', 'topspin': 'topspin', 'light backspin': 'backspin', 'heavy backspin': 'backspin'}      # facts.SPIN_NAME
+SPIN_WORD = {'t': 'topspin', 'T': 'topspin', 'b': 'backspin', 'B': 'backspin'}      # a kind's spin letter (kinds.parse)
+SIDE_WORD = {'B': 'backhand', 'F': 'forehand', 'M': 'forehand'}      # the stroke for the side the ball came to
 NOT_OVER = tuple(facts.MISS_NAME[c] for c in facts.NOT_OVER)      # the misses that did not get over the net
 SKIP = re.compile(r'(?i)^(glossary|glosario|index|índice|contents|contenido|bibliograf)')   # match every question, answer none
 
 
-def _top_spin(groups):
-    """The word (topspin or backspin) for the incoming balls the investigation measured most; kinds count together."""
-    n = {}
-    for k, g in (groups or {}).items():
-        if k in SPIN_WORD:
-            n[SPIN_WORD[k]] = n.get(SPIN_WORD[k], 0) + g.get('n', 0)
-    return max(n, key=n.get) if n else None
-
-
 def queries(item, pack):
-    """The questions to search the books with for one measure: the stroke the coaching wants against the ball its
-    investigation measured most (its spin), and one for each way its misses pile up (not over the net, long, not
-    reached, late after the bounce)."""
+    """The questions to search the books with for one plan item: the stroke its family's coaching wants against the ball
+    of its kind (its spin), and one for each way its misses pile up (not over the net, long, not reached, late after the
+    bounce)."""
     inv = (pack.get('investigations') or {}).get(item.get('investigation') or '')
-    k = item.get('key')
-    if not inv:
-        return list(TOPICS.get(k, [item.get('title') or k or 'table tennis technique']))
-    b, s = inv.get('breakdowns') or {}, inv.get('overall') or {}
-    spin = _top_spin(b.get('spin_in')) or 'topspin'
-    side = 'backhand' if k == 'bh' else 'forehand'
-    if k in ('fh', 'bh'):
-        stroke = f'{side} loop'
-        qs = [f'receive: attacking a long {spin} serve with a {stroke}', f'return of serve against {spin}: bat angle and contact',
-              'where to contact the ball against topspin and against backspin']
-    elif k == 'easy':
-        stroke = f'{side} topspin loop'
-        qs = [f'{stroke} against a slow ball in the rally: adding speed', 'accelerating the stroke: power and speed on the loop',
-              'attacking a slow ball instead of pushing or blocking it']
-    elif k == 'steady':
-        stroke = f'{side} topspin loop'
-        qs = ['consistent topspin rally: keeping the loop on the table', 'controlling the topspin stroke: margin over the net and depth',
-              f'{stroke} against a slow {spin} ball']
-    elif k == 'fast':
-        stroke = 'block'
-        qs = [f'blocking a fast {spin} attack: short stroke, closed bat', f'counter-looping a fast {spin} ball',
-              'returning a fast ball: bat angle against speed and spin']
-    else:
-        return list(TOPICS.get(k, [item.get('title') or k or 'table tennis technique']))
+    k, wants = item.get('key'), WANTS.get(item.get('family'))
+    try:
+        kind = kinds.parse(k)
+    except ValueError:
+        kind = None
+    if not inv or not wants or not kind:
+        return list(wants.topics if wants else [item.get('title') or k or 'table tennis technique'])
+    spin = SPIN_WORD[kind[2]]
+    stroke = wants.stroke.format(side=SIDE_WORD.get(kind[3], '')).strip()
+    qs = [q.format(spin=spin, stroke=stroke) for q in wants.questions]
+    s = inv.get('overall') or {}
     miss = s.get('misses') or {}
     wrong = max(1, s.get('n', 0) - s.get('landed', 0))
     if sum(miss.get(m, 0) for m in NOT_OVER) >= 0.4 * wrong:
@@ -1267,11 +1263,6 @@ def queries(item, pack):
     return qs
 
 
-# What coaching a measure needs from the books, by weight: technique always, a drill to practise it, tactics where the
-# choice of shot matters, footwork when the player does not reach the ball.
-NEEDS = {'fh': {'technique': 1.0, 'tactics': 0.6, 'drills': 0.6}, 'bh': {'technique': 1.0, 'tactics': 0.6, 'drills': 0.6},
-         'easy': {'technique': 1.0, 'drills': 0.6, 'tactics': 0.4}, 'steady': {'technique': 1.0, 'drills': 0.8},
-         'fast': {'technique': 1.0, 'drills': 0.6}, 'serve': {'technique': 1.0, 'tactics': 0.6, 'drills': 0.6}}
 COVER_BONUS = 0.04      # a drill passage while the measure has none yet (the need halves once one is taken)
 REL_WINDOW = 0.10       # nothing more than this below the best passage
 SAME_BOOK = 0.015       # each passage already taken from a book lowers that book's next one
@@ -1279,7 +1270,8 @@ DRILLISH = re.compile(r'(?i)\b(drill|exercise|ejercicio|ficha|multiball|multibol
 
 
 def needs_of(item, pack):
-    n = dict(NEEDS.get(item.get('key'), {'technique': 1.0}))
+    wants = WANTS.get(item.get('family'))
+    n = dict(wants.needs if wants else {'technique': 1.0})
     inv = (pack.get('investigations') or {}).get(item.get('investigation') or '')
     s = (inv or {}).get('overall') or {}
     if s.get('n') and s.get('not_reached', 0) >= 0.12 * (s.get('n', 0) + s.get('not_reached', 0)):

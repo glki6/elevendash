@@ -1,11 +1,13 @@
 """The measured facts for a coaching brief (coach.py), from the built data (build/), never from the logs.
 
 - shots(build): every shot record of the player, decoded (what came in, what they did, how it missed, ball timing).
-- METRICS: measures a coaching target can be set on. Each is computed from the shot records and points, so a target
-  set today can be measured again later ("did it work?", plans.py). The plan's six measures are among them, with the
-  dashboard's own definitions.
-- pack(build, history, length): the facts as JSON with an id on every fact (P measures, F match-level facts, G kinds
-  of ball missed most, I investigations of each measure, M metrics, S sessions, H earlier plans and what happened),
+- metric(key): a measure a coaching target can be set on, by its key. Each is computed from the shot records and points,
+  so a target set today can be measured again later ("did it work?", plans.py). Three kinds: METRICS, offered to the AI
+  beside the plan's measures; a plan item's measure, named by its kind's key (item_metric: the share landed of every ball
+  of that kind, which is what the plan counts, so it can be judged after the item has left the plan); and LEGACY, the
+  six measures the plan had before its items were kinds of ball, kept only to judge plans kept then.
+- pack(build, history, length): the facts as JSON with an id on every fact (P plan items, F match-level facts, G kinds
+  of ball missed most, I investigations of each item, M metrics, S sessions, H earlier plans and what happened),
   and text(pack) for the brief. A plan must cite these ids, and checks.py checks that it does.
 
 stats(rows, filt, by) is the investigation tool: any filter, grouped by any field, with landed rate, how misses missed,
@@ -17,7 +19,7 @@ import os
 import statistics
 from collections import Counter, defaultdict
 
-from . import names
+from . import drills, kinds, names
 
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
                'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz', 'kind', 'sd', 'inSd', 'sk']      # builddata.SHOT_FIELDS, after the point id
@@ -143,6 +145,12 @@ def _match(r, f):
                 return False
         elif k == 'speed_max':
             if r.get('speed') is None or r['speed'] >= want:
+                return False
+        elif k == 'first':      # matches from a moment on, that one included: the plan's recent window
+            if r['match'] < want:
+                return False
+        elif k == 'kind':       # one kind of ball (kinds.kind), every ball of it: what a plan item counts
+            if kinds.kind(r) != want:
                 return False
         elif k == 'rally':      # rally shots: the player's shots after the serve and the return (n >= 3)
             if (r.get('n') or 0) < 3 if want else (r.get('n') or 0) >= 3:
@@ -284,20 +292,8 @@ def _rate(rs, num):
 
 
 HIT = ['S', 'D', 'L', 'P', 'C', '-']     # shots the player actually hit, '-' one the log has no state after (X: never touched)
+# Offered to the AI beside the plan's measures, for narrower targets.
 METRICS = {
-    # the plan's six (the plan counts only balls the player touched), with builddata's definitions
-    'fh': {'label': "Returns landed when the AI serves to the middle or your forehand side", 'plan': True,
-           'filter': {'role': 'R', 'n': 2, 'side': ['F', 'M', '-'], 'shot': HIT}, 'value': 'landed'},
-    'easy': {'label': f"Rally shots hit at {FAST} m/s or more when the AI's ball comes in under {FAST} m/s", 'plan': True,
-             'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'pace'},
-    'steady': {'label': f"Rally shots landed when the AI's ball comes in under {FAST} m/s", 'plan': True,
-               'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'landed'},
-    'fast': {'label': f"Rally shots landed when the AI's ball arrives at {FAST} m/s or more", 'plan': True,
-             'filter': {'rally': True, 'in_speed_min': FAST, 'shot': HIT}, 'value': 'landed'},
-    'bh': {'label': 'Points won when the AI serves to your backhand side', 'plan': True,
-           'filter': {'role': 'R', 'n': 2, 'side': 'B', 'shot': HIT}, 'value': 'point_won'},
-    'serve': {'label': 'Serves hit with heavy topspin', 'plan': True, 'filter': {'role': 'S'}, 'value': 'topspin'},
-    # more, for narrower targets
     'bh_return_landed': {'label': 'Returns landed when the AI serves to your backhand side', 'filter': {'role': 'R', 'n': 2, 'side': 'B'}, 'value': 'landed'},
     'return_vs_backspin_landed': {'label': 'Returns landed against backspin serves (heavy or light)', 'filter': {'role': 'R', 'n': 2, 'spin_in': ['B', 'b']}, 'value': 'landed'},
     'return_vs_topspin_landed': {'label': 'Returns landed against topspin serves (heavy or not)', 'filter': {'role': 'R', 'n': 2, 'spin_in': ['t', 'T']}, 'value': 'landed'},
@@ -310,6 +306,23 @@ METRICS = {
     'fast_ball_reached': {'label': f"Fast balls ({FAST} m/s or more) you got your bat to", 'filter': {'rally': True, 'in_speed_min': FAST}, 'value': 'reached'},
     'serve_landed': {'label': 'Serves landed', 'filter': {'role': 'S'}, 'value': 'landed'},
 }
+# The six measures the plan had before its items were kinds of ball (fh, easy, steady, fast, bh, serve), with the
+# definitions they had (these count only balls the player touched). They are not offered to the AI; they are here so that
+# a plan kept then, whose targets name them, is judged as before (plans.judge), and none of them is a measure D1 renamed
+# without saying so (plans.RENAMED_V2 does that: 'serve').
+LEGACY = {
+    'fh': {'label': "Returns landed when the AI serves to the middle or your forehand side",
+           'filter': {'role': 'R', 'n': 2, 'side': ['F', 'M', '-'], 'shot': HIT}, 'value': 'landed'},
+    'easy': {'label': f"Rally shots hit at {FAST} m/s or more when the AI's ball comes in under {FAST} m/s",
+             'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'pace'},
+    'steady': {'label': f"Rally shots landed when the AI's ball comes in under {FAST} m/s",
+               'filter': {'rally': True, 'in_speed_max': FAST, 'shot': HIT}, 'value': 'landed'},
+    'fast': {'label': f"Rally shots landed when the AI's ball arrives at {FAST} m/s or more",
+             'filter': {'rally': True, 'in_speed_min': FAST, 'shot': HIT}, 'value': 'landed'},
+    'bh': {'label': 'Points won when the AI serves to your backhand side',
+           'filter': {'role': 'R', 'n': 2, 'side': 'B', 'shot': HIT}, 'value': 'point_won'},
+    'serve': {'label': 'Serves hit with heavy topspin', 'filter': {'role': 'S'}, 'value': 'topspin'},
+}
 VALUES = {
     'landed': lambda r: r['ok'] == 1,
     'pace': lambda r: (r.get('speed') or 0) >= FAST,
@@ -320,11 +333,39 @@ VALUES = {
 }
 
 
-def tally(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None):
-    """A metric over the rows (optionally a date window, matches after a moment and up to one, and AI level) as
-    counts: (hits, tries). A spec may be a METRICS key or {'filter': {...}, 'value': one of VALUES or 'point_won'}."""
-    spec = METRICS[key_or_spec] if isinstance(key_or_spec, str) else key_or_spec
-    f = dict(spec['filter'], since=since, until=until, level=level, after=after, upto=upto)
+def item_metric(key, label=None):
+    """A plan item's measure: the share landed of every ball of its kind (key is kinds.key's), a try being a ball the player
+    hit or one that got past them, as the plan counts it. ValueError when key is not a kind's."""
+    kind = kinds.parse(key)
+    return {'label': label or f'{drills.short(kind)}: share of these balls landed', 'filter': {'kind': kind}, 'value': 'landed'}
+
+
+def metric_id(v):
+    """The metric key a target names: 'M-fh' as the brief lists it, or 'fh'. Only a leading M- goes (a kind's key holds
+    'M-' where the ball came to the middle)."""
+    v = str(v or '').strip().strip('[] ')
+    return v[2:] if v.startswith('M-') else v
+
+
+def metric(key):
+    """The spec of a metric by its key, or None: one the brief offers, one of the plan's old six, or a kind of ball's."""
+    key = metric_id(key)
+    if key in METRICS or key in LEGACY:
+        return METRICS.get(key) or LEGACY[key]
+    try:
+        return item_metric(key)
+    except ValueError:
+        return None
+
+
+def tally(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None, first=None):
+    """A metric over the rows (optionally a date window, matches after a moment and up to one, matches from one on, and AI
+    level) as counts: (hits, tries). A spec may be a metric's key (metric) or {'filter': {...}, 'value': one of VALUES or
+    'point_won'}."""
+    spec = metric(key_or_spec) if isinstance(key_or_spec, str) else key_or_spec
+    if spec is None:
+        raise KeyError(key_or_spec)
+    f = dict(spec['filter'], since=since, until=until, level=level, after=after, upto=upto, first=first)
     rs = select(rows, f)
     if spec['value'] == 'point_won':
         rs = [r for r in rs if r.get('pointWon') is not None]
@@ -336,46 +377,46 @@ def tally(rows, key_or_spec, since=None, until=None, level=None, after=None, upt
     return sum(1 for r in rs if num(r)), len(rs)
 
 
-def measure(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None):
+def measure(rows, key_or_spec, since=None, until=None, level=None, after=None, upto=None, first=None):
     """A metric over the rows, as tally counts it: (percent to one decimal, tries); (None, 0) without a try."""
-    hits, n = tally(rows, key_or_spec, since, until, level, after, upto)
+    hits, n = tally(rows, key_or_spec, since, until, level, after, upto, first)
     return (round(100 * hits / n, 1), n) if n else (None, 0)
 
 
 # ---------------------------------------------------------------- investigations --------------------------------------
-INVESTIGATE = {     # for each plan item: which shots, and the breakdowns worth reading
-    'fh': ({'role': 'R', 'n': 2, 'side': ['F', 'M']}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
-    'bh': ({'role': 'R', 'n': 2, 'side': 'B'}, ['spin_in', 'shot', 'speed_band', 'depth', 'miss']),
-    'easy': ({'rally': True, 'in_speed_max': FAST}, ['shot', 'spin_in', 'speed_band', 'side', 'miss']),
-    'steady': ({'rally': True, 'in_speed_max': FAST}, ['shot', 'speed_band', 'spin_in', 'side', 'miss']),
-    'fast': ({'rally': True, 'in_speed_min': FAST}, ['side', 'shot', 'timing_band', 'miss', 'spin_in']),
-    'serve': ({'role': 'S'}, ['depth', 'miss']),
+# What to break down for a plan item's balls, by the family of its kind (drills.FAMILIES): the breakdowns worth reading,
+# and the ones the detailed brief adds. A kind fixes the ball's spin (and a return's side, depth and sidespin), so those
+# are never broken down; what is left is how the ball came (its speed, depth or side), what the player did with it
+# (shot, speed, timing after the bounce, rising or falling) and how its misses missed.
+RETURNS = (['shot', 'in_speed_band', 'speed_band', 'miss'], ['timing_band', 'rise'])
+CHOPS = (['shot', 'side', 'depth', 'speed_band', 'miss'], ['timing_band', 'rise', 'in_speed_band'])
+BREAKDOWNS = {
+    'chop-heavy': CHOPS, 'chop-light': CHOPS, 'return-back': RETURNS, 'return-top': RETURNS,
+    'rally-fast': (['shot', 'timing_band', 'depth', 'miss'], ['rise', 'in_speed_band', 'speed_band']),
+    'rally-slow': (['shot', 'speed_band', 'depth', 'miss'], ['timing_band', 'rise', 'in_speed_band']),
 }
 
 
-def investigate(rows, item, since=None, level=None, extra=False):
-    """One measure's balls: overall, and broken down by the groups worth reading (extra: EXTRA's too)."""
-    filt, groups = INVESTIGATE[item]
-    groups = groups + [g for g in EXTRA[item] if g not in groups] if extra else groups
-    f = dict(filt, since=since, level=level)
-    return {'item': item, 'overall': stats(rows, f)['all'], 'breakdowns': {g: stats(rows, f, g)['groups'] for g in groups}}
+def investigate(rows, key, first=None, level=None, extra=False, breakdowns=True):
+    """One plan item's balls (the kind its key names): overall, and broken down by the groups worth reading for its
+    family (extra: the detailed brief's more; breakdowns False: overall only)."""
+    kind = kinds.parse(key)
+    base, more = BREAKDOWNS[drills.family(kind).id]
+    groups = (base + [g for g in more if g not in base] if extra else base) if breakdowns else []
+    f = {'kind': kind, 'first': first, 'level': level}
+    return {'item': key, 'overall': stats(rows, f)['all'], 'breakdowns': {g: stats(rows, f, g)['groups'] for g in groups}}
 
 
 # ---------------------------------------------------------------- the pack -------------------------------------------
-# What each length of the brief holds. Standard is the one tested most: every measure investigated, eight sessions,
+# What each length of the brief holds. Standard is the one tested most: every item investigated, eight sessions,
 # the eight kinds of ball missed most. Short is for a small model: breakdowns and ball machine presets only on the
-# measures worth practising (PLAN_ON, or the two worth most), five sessions. Detailed adds more breakdowns, sessions
+# items worth practising (PLAN_ON, or the two worth most), five sessions. Detailed adds more breakdowns, sessions
 # and kinds of ball.
 PLAN_ON = 0.15      # builddata: an item is on the plan when closing its gap is worth this many points a match or more
 LENGTHS = {
     'short': {'sessions': 5, 'missed': 5, 'breakdowns': 'worth', 'extra': False},
     'standard': {'sessions': 8, 'missed': 8, 'breakdowns': 'all', 'extra': False},
     'detailed': {'sessions': 20, 'missed': 12, 'breakdowns': 'all', 'extra': True},
-}
-EXTRA = {           # detailed: more breakdowns of each measure's balls
-    'fh': ['timing_band', 'rise'], 'bh': ['timing_band', 'rise'],
-    'easy': ['timing_band', 'rise', 'in_speed_band'], 'steady': ['timing_band', 'rise', 'in_speed_band'],
-    'fast': ['rise', 'in_speed_band', 'depth'], 'serve': [],
 }
 
 
@@ -384,20 +425,22 @@ def _worth(r):
 
 
 def pack(build, history=None, length='standard'):
-    """The facts for a brief, as JSON with an id on every fact: P measures (the plan's six, without its titles,
-    reasons or drills), F match-level facts, G kinds of ball missed most, I investigations of each measure, M metrics,
-    S sessions, H earlier plans and what happened since. Returns (pack, the player's shots against the AI).
-    ValueError when the build has no training plan yet (too few matches)."""
+    """The facts for a brief, as JSON with an id on every fact: P the plan's items (one for each kind of ball the player
+    fails clearly more than other balls that came just as fast: none for a player with no such kind, and then the brief
+    stands on the findings, the balls missed most and the sessions), F match-level facts, G kinds of ball missed most, I
+    investigations of each item, M metrics, S sessions, H earlier plans and what happened since. An item's measure is the
+    share landed of every ball of its kind, over the plan's recent window at the plan's level, the same balls the plan
+    counts. Returns (pack, the player's shots against the AI). ValueError when the build has no plan level yet (no
+    matches against the AI at one level)."""
     if length not in LENGTHS:
         raise ValueError(f'length must be one of {", ".join(LENGTHS)}')
     d = LENGTHS[length]
     plan = sorted(_rows(build, 'plan'), key=lambda r: r['rank'])
     window = next(iter(_rows(build, 'plan_window')), None)
-    if not plan or window is None:
-        raise ValueError('there is no training plan yet: it needs more matches against the AI at one level, '
-                         'and a kind of ball that stands out')
+    if window is None:
+        raise ValueError('there is no training plan yet: it needs matches against the AI at one level')
     level = window['level']
-    since = window['recentFrom']
+    since, first = window['recentFrom'], window['recentSince']      # the plan's recent window: matches from `first` on
     rows = [r for r in shots(build) if r.get('vs') == 'AI']
     machine = _rows(build, 'plan_machine')
     findings = [f for f in _rows(build, 'findings') if f['key'] != 'main']
@@ -418,15 +461,18 @@ def pack(build, history=None, length='standard'):
                             'body, grip, racket angle or swing.'},
          'plan': [], 'findings': [], 'missed': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
-        e = {'id': f"P{r['rank']}", 'key': r['key'], 'title': r['title'], 'measure': r['metric'], 'now_pct': r['now'],
-             'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'], 'all_matches_pct': r['all'],
-             'worth_points_per_match': r['gain'], 'status': r['status'],
+        e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
+             'now_pct': r['now'], 'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'],
+             'all_matches_pct': r['all'], 'worth_points_per_match': r['gain'], 'status': r['status'],
+             'judged_on_recent': r['scope'] == 'recent',
              'machine_presets': [{'id': f"P{r['rank']}-{m['kind'].replace(' ', '')}", 'kind': m['kind'], 'share_pct': m['share'],
                                   'speed_ms': m['speed'], 'topspin_rps': m['tb'], 'every_s': m['every'],
                                   'position_m': [m['x'], m['y'], m['z']], 'angles_deg': [m['h'], m['v']]}
                                  for m in sorted(machine, key=lambda m: m['order']) if m['item'] == r['key']],
-             'presets_shown': r['key'] in deep}
+             'presets_shown': r['key'] in deep, 'investigation': f"I-P{r['rank']}"}
         p['plan'].append(e)
+        p['investigations'][e['investigation']] = investigate(rows, r['key'], first=first, level=level, extra=d['extra'],
+                                                              breakdowns=r['key'] in deep)
     for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
         p['findings'].append({'id': f'F{i}', 'text': f.get('text') or f.get('levelText'), 'clear': not f.get('flat')})
     for i, g in enumerate(groups, 1):
@@ -438,25 +484,9 @@ def pack(build, history=None, length='standard'):
                               'point_pct': s['pointRate'], 'returns_landed_pct': s.get('returnsLanded'),
                               'rally_landed_pct': s.get('rallyLanded'), 'serve_point_pct': s.get('servePointRate'),
                               'return_point_pct': s.get('returnPointRate')})
-    done = {}
-    for r in plan:
-        if r['key'] not in INVESTIGATE:
-            continue
-        same = repr(INVESTIGATE[r['key']][0])
-        if same in done:        # 'easy' and 'steady' look at the same balls: investigate once, point to it
-            iid = done[same]
-            if r['key'] in deep and not p['investigations'][iid]['breakdowns']:
-                p['investigations'][iid] = investigate(rows, r['key'], since=since, level=level, extra=d['extra'])
-            p['plan'][r['rank'] - 1]['investigation'] = iid
-            continue
-        iid = f"I-{r['key']}"
-        inv = investigate(rows, r['key'], since=since, level=level, extra=d['extra'])
-        if r['key'] not in deep:
-            inv['breakdowns'] = {}
-        p['investigations'][iid] = inv
-        p['plan'][r['rank'] - 1]['investigation'] = done[same] = iid
-    for k, spec in METRICS.items():
-        v, n = measure(rows, k, since=since, level=level)
+    specs = {e['key']: item_metric(e['key'], f"{e['title']} (share landed)") for e in p['plan']}
+    for k, spec in list(specs.items()) + list(METRICS.items()):
+        v, n = measure(rows, spec, first=first, level=level)
         if n:
             p['metrics'][k] = {'id': f'M-{k}', 'label': spec['label'], 'now_pct': v, 'tries': n,
                                'lower_is_better': spec.get('lower_is_better', False), 'window': f'{since} on, level {level}'}
@@ -498,22 +528,42 @@ def _how(g):
     return {name: g[k] for k, name in names if g.get(k)}
 
 
+def _pct(v, none='unknown'):
+    return none if v is None else f'{v}%'
+
+
+def _plan_line(e):
+    """One plan item: the ball it is about, then its numbers."""
+    now = (f"now {e['now_pct']}% landed of {e['tries']} balls" if e['tries'] else
+           'no ball of this kind came in the recent window, so there is no now')
+    return (f"[{e['id']}] {e['title']}. {now.capitalize()}, target {_pct(e['target_pct'])}, before "
+            f"{_pct(e['before_pct'], 'unknown: too few balls then')}, closing the gap is worth {e['worth_points_per_match']} "
+            f"points/match. Status: {e['status']}"
+            + ('.' if e.get('judged_on_recent', True) or e['status'] != 'working' else
+               ': too few of these balls in the recent window to tell whether it is fixed.'))
+
+
 def text(p):
     """The pack as compact text for the brief, every line starting with its fact id. Measured facts only, without the
-    dashboard's conclusions (its plan titles, reasons, drills and finding headlines), so the player's AI chooses what
-    to coach from the numbers. Each landed-vs-missed median says how different the two groups really are (Cliff's
-    delta in words: no real, small, medium, large difference)."""
+    dashboard's conclusions (its plan reasons, drills and finding headlines), so the player's AI chooses what to coach
+    from the numbers; a plan item is named by its ball. Each landed-vs-missed median says how different the two groups
+    really are (Cliff's delta in words: no real, small, medium, large difference)."""
     pl = p['player']
     out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
            f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
-           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '',
-           'MEASURES (recent window): now, the dashboard\'s target (landing these about as well as balls that came just '
-           'as fast), before, and what closing the gap would be worth in points a match:']
+           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '']
+    if p['plan']:
+        out.append('MEASURES (recent window): one for each kind of ball the player misses or does not reach clearly more '
+                   'often than other balls that came just as fast. Its measure is the share of those balls landed, every '
+                   'ball of the kind counting (hit or not reached). Each has what it is now, the dashboard\'s target (landing '
+                   'these about as well as balls that came just as fast), before, and what closing the gap would be worth in '
+                   'points a match:')
+    else:
+        out.append('MEASURES: none. No kind of ball is missed or not reached clearly more often than other balls that came '
+                   'just as fast, so the plan has no item (no P ids): coach from the facts below.')
     for e in p['plan']:
-        goal = 'unknown' if e['target_pct'] is None else f"{e['target_pct']}%"
-        out.append(f"[{e['id']}] {e['measure']}: now {e['now_pct']}% ({e['tries']} tries), target "
-                   f"{goal}, before {e['before_pct']}%, closing the gap is worth {e['worth_points_per_match']} points/match.")
+        out.append(_plan_line(e))
         if e.get('presets_shown', True):
             out += [_preset_line(m) for m in e['machine_presets']]
     if p['findings']:
@@ -524,21 +574,18 @@ def text(p):
         out += [f"[{g['id']}] {g['ball']}: missed {g['missed']} of {g['of']} ({g['rate_pct']}%, other balls as fast {g['same_speed_others_pct']}%), "
                 f"{g['extra_misses_per_match']} extra misses/match{'' if g['clear'] else ' (not clearly beyond chance)'}; how: {g['how']}" for g in p['missed']]
     if p['investigations']:
-        out += ['', 'INVESTIGATIONS OF EACH MEASURE (recent window, plan level; ball measurements only):']
+        out += ['', 'INVESTIGATIONS OF EACH MEASURE (recent window, plan level; ball measurements only; n counts the balls '
+                'the player touched, the balls never reached are added beside it):']
         for iid, inv in p['investigations'].items():
             out.append(f"[{iid}] overall: {_fmt_summary(inv['overall'])}")
             for g, groups in inv['breakdowns'].items():
                 for name, s in groups.items():
                     out.append(f"[{iid}/{g}={name}] {_fmt_summary(s)}")
-    out += ['', 'METRICS a target can be set on (current value, recent window):']
-    plan = {e['key']: e for e in p['plan']}
+    out += ['', 'METRICS a target can be set on, by the key after M- (current value, recent window):']
+    items = {e['key']: e for e in p['plan']}
     for k, m in p['metrics'].items():
         line = f"[{m['id']}] {m['label']}: {m['now_pct']}% of {m['tries']}" + (' (lower is better)' if m['lower_is_better'] else '')
-        e = plan.get(k)
-        if e and (e['now_pct'], e['tries']) != (m['now_pct'], m['tries']):
-            line += (f"; the MEASURES list shows {e['now_pct']}% of {e['tries']} (balls at exactly {FAST} m/s "
-                     f"are rounded the other way there; either value is fine for now_pct)")
-        out.append(line)
+        out.append(line + (f"; the measure of {items[k]['id']}" if k in items else ''))
     out += ['', 'RECENT SESSIONS:']
     out += [f"[{s['id']}] {s['date']} level {s['level']}: matches {s['matches_won']}, points {s['point_pct']}%, returns landed "
             f"{s['returns_landed_pct']}%, rally shots landed {s['rally_landed_pct']}%" for s in p['sessions']]

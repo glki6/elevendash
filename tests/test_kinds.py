@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
-from elevendash import kinds  # noqa: E402
+from elevendash import drills, kinds  # noqa: E402
 
 
 def rec(role, ok, cls, came='D', miss=None, speed=30):
@@ -159,6 +159,26 @@ class Kinds(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r'[A-Za-z0-9-]+', k) for k in keys))
         self.assertEqual(kinds.key(CP_B), 'A-CP-B')
         self.assertEqual(found(balls(300, 90, 'A', 'tMhsn') + balls(60, 36, 'A', 'tBhfn'))[TB].key, kinds.key(TB))
+
+    def test_a_key_parses_back_to_its_kind(self):
+        """parse is key's inverse for every shape of kind, so a measure built from a key alone is of the same balls; the
+        parts of a key hold hyphens and an M (the middle), which a key must survive."""
+        sides, spins, curves = 'BMF', 'btBT', ('n', 'bB', 'fF')
+        ks = [('A', '', sp, sd, '', pc, c) for sp in spins for sd in sides for pc in 'fs' for c in curves]
+        ks += [('A', 'CP', sp, '', '', '', '') for sp in 'bB']
+        ks += [('R', '', sp, sd, d, '', c) for sp in spins for sd in sides for d in 'shl' for c in curves]
+        for k in ks:
+            self.assertEqual(kinds.parse(kinds.key(k)), k, kinds.key(k))
+            drills.family(k)                    # and it is a kind the plan has a drill for
+        self.assertEqual(kinds.parse('A-t-M-s-fF'), ('A', '', 't', 'M', '', 's', 'fF'))
+        self.assertEqual(kinds.parse('A-CP-b'), ('A', 'CP', 'b', '', '', '', ''))
+        # and the kinds records make
+        for r in (rec('A', 1, 'TBhfF'), rec('R', 1, 'bFlsB', 'S'), rec('A', 1, 'bMhsn', 'P'), rec('A', 1, 'tMhsn')):
+            self.assertEqual(kinds.parse(kinds.key(kinds.kind(r))), kinds.kind(r))
+        for bad in ('steady', 'fh', '', None, 'A-CP-t', 'A-CP', 'A-t-B-s', 'A-t-B-s-n-x', 'R-t-B-n', 'R-t-B-x-n', 'R-t-B-l-N',
+                    'A-t-B-m-n', 'a-t-b-s-n', 'A--B-s-n', 'M-A-t-B-s-n'):
+            with self.assertRaises(ValueError, msg=bad):
+                kinds.parse(bad)
 
 
 def shots(band, n, landed, wide=0):

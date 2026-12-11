@@ -72,6 +72,27 @@ def key(k):
     return '-'.join(p for p in k if p)
 
 
+# The shapes of a key (key()) and the kind each makes: the role says which parts a key holds. Letters are builddata's cls:
+# spin B b t T, side B F M, depth s h l, pace f s, sidespin n bB fF. A chop or a push has backspin off the bat by what the
+# names call it (names.stroke), so its spin is B or b.
+SHAPES = (
+    (re.compile(r'R-([BbtT])-([BFM])-([shl])-(n|bB|fF)'), lambda m: ('R', '', m[1], m[2], m[3], '', m[4])),
+    (re.compile(r'A-([BbtT])-([BFM])-([fs])-(n|bB|fF)'), lambda m: ('A', '', m[1], m[2], '', m[3], m[4])),
+    (re.compile(r'A-' + BACKSPIN_STROKES + r'-([Bb])'), lambda m: ('A', BACKSPIN_STROKES, m[1], '', '', '', '')),
+)
+
+
+def parse(slug):
+    """The kind tuple a key stands for (key's inverse), so that a measure of one kind's balls can be built from its key
+    alone, long after the kind has left the plan. A return is 'R-spin-side-depth-curve', a rally shot against a chop or a
+    push 'A-CP-spin', any other rally shot 'A-spin-side-pace-curve'. ValueError for anything else."""
+    for shape, make in SHAPES:
+        m = shape.fullmatch(str(slug))
+        if m:
+            return make(m)
+    raise ValueError(f'{slug!r} is not the key of a kind of ball')
+
+
 def speed_band(r):
     """The 1 m/s band of the ball that came at the record, or None where the speed is unknown."""
     v = r.get('inSpeed')

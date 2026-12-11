@@ -802,7 +802,7 @@
         one.append(nm);
         const preset = txt(d.ball_machine_preset);
         if (preset) {
-          const own = obj(items[preset.split('-')[0]]);
+          const own = obj(items[(/^P\d+/.exec(preset) || [''])[0]]);        // the item's id, P<n>: never its key, which holds hyphens
           one.append(el('p', 'ed-plan-sub', 'Ball machine preset ' + preset + (txt(own.title)
             ? ` (${txt(own.title)}; Train in game above puts the plan's presets on your Quest)` : '')));
         }

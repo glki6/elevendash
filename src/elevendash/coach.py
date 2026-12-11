@@ -1,6 +1,6 @@
 """The coaching brief: everything the player's own AI needs to write them a coaching plan, in one paste.
 
-A brief holds the coaching rules (plans.RULES), the measured facts (facts.py: the ball as the game logs it, every
+A brief holds the coaching rules (plans.rules), the measured facts (facts.py: the ball as the game logs it, every
 fact with an id), what happened since the earlier plans the player kept (plans.history), passages from the player's
 own coaching books for the measures worth practising (books.py; or, when their AI has the books itself, a request to
 cite them by title and page), and the answer format: one JSON object the player pastes back into the dashboard, which
@@ -8,10 +8,14 @@ checks it against these facts (plans.check). Written from the built data, never 
 log lines, tokens, account details or names). English.
 
 Three lengths, picked before it is made (facts.LENGTHS):
-- short: breakdowns and ball machine presets only for the measures worth practising, five sessions. For a small model.
-- standard: every measure broken down, eight sessions, the eight kinds of ball missed most. For most AI chats.
-- detailed: more breakdowns of each measure (timing, rising or falling, incoming speed), twenty sessions, twelve kinds
+- short: breakdowns and ball machine presets only for the plan items worth practising, five sessions. For a small model.
+- standard: every plan item broken down, eight sessions, the eight kinds of ball missed most. For most AI chats.
+- detailed: more breakdowns of each item (timing, rising or falling, incoming speed), twenty sessions, twelve kinds
   of ball missed most. For a large model.
+
+A plan has one item for each kind of ball the player clearly fails more than other balls that came just as fast: none for
+a player with no such kind, whose brief then stands on the match-level facts, the kinds of ball missed most and the
+sessions.
 
 Copying a brief keeps it: latest(keep=True) writes export/coaching/brief-<date>-<time>-<length>.md, named after the
 end of the newest match in the data, and beside it the same name with .json: the facts it gave and the passage ids
@@ -91,7 +95,7 @@ def make(build, length=LENGTH, root=None):
     """The brief for the data as it is now: {'name', 'stamp', 'length', 'text', 'pack', 'facts', 'books'}. root: the
     workspace, whose kept plans (plans.json) the brief reports on and whose books it takes passages from (books:
     books.section's {'text', 'mode', 'books', 'sources', 'passages'}). ValueError when there is no match data or no
-    training plan yet."""
+    plan level yet (no matches against the AI at one level)."""
     _check(length)
     when = stamp(build)
     if not when:
@@ -106,7 +110,7 @@ def make(build, length=LENGTH, root=None):
         rows = [r for r in facts.shots(build) if r.get('vs') == 'AI']
         history = plans.history(records, rows, prows=practice.rows(build))
     pack, _ = facts.pack(build, history, length)
-    evidence = facts.text(pack)
+    evidence, items = facts.text(pack), len(pack['plan'])
     shelf = books.section(root, pack, length) if root else dict(NO_BOOKS)
     name = name_of(when, length)
     text = '\n'.join([
@@ -118,10 +122,10 @@ def make(build, length=LENGTH, root=None):
         'answer and paste it into the Eleven Dashboard app, under Coaching, in "Paste your AI\'s plan". The dashboard '
         'checks the plan against these facts: it either shows the plan, or gives you a message to paste back to your AI '
         'so it can fix it.', '',
-        '## Instructions for the AI coach', '', plans.RULES, '',
+        '## Instructions for the AI coach', '', plans.rules(items), '',
         '## EVIDENCE', '', evidence, '',
         '## Books', '', shelf['text'], '',
-        '## Your answer', '', plans.ANSWER.replace('{brief}', name), ''])
+        '## Your answer', '', plans.answer(name, items), ''])
     got = {'name': name, 'stamp': when, 'length': length, 'text': text, 'pack': pack, 'facts': evidence, 'books': shelf}
     _made[(os.path.abspath(build), length)] = (sig, got)
     return dict(got)

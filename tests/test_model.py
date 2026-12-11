@@ -15,7 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src'))
 sys.path.insert(0, HERE)
-from coachkit import changed, fenced, old_six_builds, valid_plan  # noqa: E402
+from coachkit import changed, fenced, valid_plan  # noqa: E402
 from elevendash import app as appmod, cli, coach, model, plans, workspace  # noqa: E402
 
 
@@ -215,7 +215,6 @@ class AskMyAI(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         root = os.path.join(cls.tmp.name, 'demo')
-        old_six_builds(cls)         # the coach still measures the plan's old six items (coachkit.py)
         with contextlib.redirect_stdout(io.StringIO()):
             cli.main(['demo', root])
         cls.ws = workspace.Workspace(root)
