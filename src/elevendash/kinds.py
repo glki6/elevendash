@@ -1,5 +1,6 @@
 """Kinds of ball, for "Where your misses pile up": your returns and rally shots grouped by the ball that came at you,
-and the kinds you miss or do not reach more often than usual, ranked by what that costs you a match.
+and the weakness finder: the kinds you miss or do not reach more often than other balls that came just as fast, ranked by
+what that costs you a match. Its rows are the one list every later view of a weakness reads.
 
 Every name is names.py's. A return is grouped by the serve: its spin kind, the side it came to and its depth. A rally
 shot against a chop or a push (any ball that left the opponent's bat with backspin) is grouped by its spin kind alone,
@@ -13,10 +14,12 @@ cut into pieces too small to stand out; the explorer's filter names the same thr
 every ball has none, so its kinds stay as they were.
 
 A record is one row of the shot explorer (builddata.shot_records): role S, R or A, ok, miss, inShot (the opponent's
-stroke letter) and cls (spin kind, side, depth, pace and sidespin letters of the ball that came, '-' where unknown).
+stroke letter), inSpeed (the incoming ball's speed in 0.1 m/s, missing or '-' where unknown) and cls (spin kind, side,
+depth, pace and sidespin letters of the ball that came, '-' where unknown).
 """
 import math
-from collections import Counter, defaultdict
+import re
+from collections import Counter, defaultdict, namedtuple
 
 BACKSPIN_STROKES = 'CP'      # chop, push: the opponent's strokes with backspin, as one kind of ball (field 'came')
 
@@ -42,26 +45,75 @@ def kind(r):
     return ('A', '', c[0], c[1], '', c[3], curve)
 
 
-def costly(records, matches, least=30):
-    """The kinds missed more often than the usual rate for the same role, with at least `least` balls, most costly
-    first: (extra, key, tally, usual), where extra is the balls a match that fail beyond the usual rate and tally
-    counts n, failed and miss_<how> for each way a ball failed."""
-    base, groups = defaultdict(Counter), defaultdict(Counter)
+# The finder's rules, each with its reason.
+LEAST = 30       # fewest comparable balls for a kind to be rated: fewer say nothing about the player
+BAND_MIN = 10    # fewest other balls in a speed band for it to stand for that speed; a thinner band is left out on both sides
+# Pace makes a ball hard for anyone (less time to answer it), so the yardstick holds it equal: the other balls of the same
+# role at the same speed, in 1 m/s bands of the incoming speed. Side, spin and depth are what a player trains, so they
+# are what the finder is there to flag.
+BAND = 10        # 1 m/s, in the 0.1 m/s units of inSpeed
+# About 40 kinds are tested at once, so some will pass a lone z of 2 by chance: a clear weakness needs z of 2.5 and a gap
+# big enough to be worth training.
+GAP_MIN = 0.05
+Z_MIN = 2.5
+HOWS = {'net': 'n', 'own': 'h', 'short': 's', 'long': 'l', 'wide': 'w', 'unreached': 'x'}      # the miss codes of a record
+
+# One kind of ball and how the player does against it. kind is kind()'s tuple; key is its slug (letters, digits, hyphens);
+# n balls were compared, failed of them failed, rate = failed / n; yardstick is the player's failure rate on the other
+# kinds of the same role at the same speeds; extra is the balls a match that fail beyond it; z is the gap in standard
+# errors of the yardstick; clear marks a gap of GAP_MIN and z of Z_MIN; miss counts the failed balls by how (HOWS keys);
+# balls and balls_failed count every ball of the kind, including those with no usable speed or in a left-out band.
+Weakness = namedtuple('Weakness', 'key kind n failed rate yardstick extra z clear miss balls balls_failed')
+
+
+def key(k):
+    """A kind's stable slug: its non-empty parts joined by hyphens, e.g. 'A-CP-B' for rally shots against heavy backspin."""
+    return '-'.join(p for p in k if p)
+
+
+def speed_band(r):
+    """The 1 m/s band of the ball that came at the record, or None where the speed is unknown."""
+    v = r.get('inSpeed')
+    if isinstance(v, str):
+        v = int(v) if re.fullmatch(r'\d+', v) else None
+    return None if v is None or v < 0 else v // BAND
+
+
+def finder(records, matches):
+    """Weakness rows, one per kind with LEAST comparable balls (those with a speed, in a band where the other balls of the
+    role number BAND_MIN or more), most costly first (extra, then key); `matches` is how many matches the records span."""
+    by_kind, by_role = defaultdict(lambda: defaultdict(Counter)), defaultdict(lambda: defaultdict(Counter))
+    seen = defaultdict(Counter)
     for r in records:
-        key = kind(r)
-        if key is None:
+        k = kind(r)
+        if k is None:
             continue
-        for t in (base[key[0]], groups[key]):
+        seen[k]['n'] += 1
+        seen[k]['failed'] += not r['ok']
+        b = speed_band(r)
+        if b is None:
+            continue
+        for t in (by_kind[k][b], by_role[k[0]][b]):
             t['n'] += 1
             t['failed'] += not r['ok']
             t['miss_' + r['miss']] += 1
-    found = []
-    for key, t in groups.items():
-        usual = base[key[0]]['failed'] / base[key[0]]['n']
-        if t['n'] >= least and t['failed'] / t['n'] > usual:
-            found.append((round((t['failed'] / t['n'] - usual) * t['n'] / matches, 3), key, t, usual))
-    found.sort(key=lambda g: (-g[0], g[1]))
-    return found
+    rows = []
+    for k, bands in by_kind.items():
+        kept = {}
+        for b, mine in bands.items():
+            rest = by_role[k[0]][b]['n'] - mine['n']
+            if rest >= BAND_MIN:
+                kept[b] = (mine, (by_role[k[0]][b]['failed'] - mine['failed']) / rest)
+        n = sum(m['n'] for m, _ in kept.values())
+        if n < LEAST:
+            continue
+        failed = sum(m['failed'] for m, _ in kept.values())
+        rate, yard = failed / n, sum(m['n'] * o for m, o in kept.values()) / n
+        z = (rate - yard) / math.sqrt(max(yard * (1 - yard), 1e-9) / n)
+        miss = {h: sum(m['miss_' + c] for m, _ in kept.values()) for h, c in HOWS.items()}
+        rows.append(Weakness(key(k), k, n, failed, rate, yard, (rate - yard) * n / max(matches, 1), z,
+                             rate - yard >= GAP_MIN and z >= Z_MIN, miss, seen[k]['n'], seen[k]['failed']))
+    return sorted(rows, key=lambda w: (-w.extra, w.key))
 
 
 def at_same_speeds(these, others, least_band, least, gap_min, z_min):

@@ -1422,9 +1422,9 @@ html.pdf .er-finder{display:none}
     <h3>Where your misses pile up</h3>
     <p class="er-muted" data-draw="sx-groups-note" data-source="shot_groups"></p>
     <div class="er-rbar"><span class="er-ctl" id="sx-scope-label">Matches</span><div class="er-tabs" id="sx-scope" role="group" aria-labelledby="sx-scope-label"><button class="er-tab" type="button" data-scope="recent" aria-pressed="true">Recent sessions</button><button class="er-tab" type="button" data-scope="all" aria-pressed="false">All at this level</button></div></div>
-    <div class="er-legend"><span><i class="er-sw ai"></i>Missed or not reached</span><span><i class="er-sw ref"></i>Your usual</span></div>
+    <div class="er-legend"><span><i class="er-sw ai"></i>Missed or not reached</span><span><i class="er-sw ref"></i>Your other balls at the same speeds</span></div>
     <ol class="er-sxgroups" data-draw="sx-groups" data-source="shot_groups"></ol>
-    <details class="er-how"><summary>How to read this</summary><p class="er-muted">A kind of ball is listed when you had 30 or more of it and missed or did not reach it more often than your usual for returns of serve, or for rally shots. The order is by the points a match it costs you beyond that usual rate. A return is grouped by the serve. In a rally, chops and pushes (any ball that left the bat with backspin) are one kind of ball, whatever their spin, side or speed; many carry too little backspin to count as backspin, so apart they would be scattered over small groups. Every other rally ball is grouped by its spin, the side it came to and its speed. Returns and those rally balls are also split by the way the ball's sidespin curves it, toward your backhand or your forehand side, light and heavy together; a ball with no sidespin says nothing about it.</p></details>
+    <details class="er-how"><summary>How to read this</summary><p class="er-muted">A kind of ball is listed when you had 30 or more of it to compare and missed or did not reach it more often than your other balls that came just as fast. A fast ball is hard for anyone, so each kind is held against your other returns of serve, or your other rally shots, in the same 1 m/s steps of the speed it came at; a step where fewer than 10 of your other balls came is left out on both sides, as are balls the log gives no speed for. The order is by the points a match the kind costs you beyond those other balls. A kind marked clear gap differs by 5 points or more and by more than chance explains (z of 2.5 or more, since about 40 kinds are tested at once); a listed kind without the mark may be bad luck. A return is grouped by the serve. In a rally, chops and pushes (any ball that left the bat with backspin) are one kind of ball, whatever their spin, side or speed; many carry too little backspin to count as backspin, so apart they would be scattered over small groups. Every other rally ball is grouped by its spin, the side it came to and its speed. Returns and those rally balls are also split by the way the ball's sidespin curves it, toward your backhand or your forehand side, light and heavy together; a ball with no sidespin says nothing about it.</p></details>
   </div>
   <div data-part="explorer" class="er-card" id="shots-find">
     <h3>Find shots</h3>
@@ -7570,7 +7570,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const gs = groups();
     if (!gs) return ER.wait(el, ['shot_groups']);
     if (!gs.length) {
-      return el.replaceChildren(ER.el('li', 'er-muted', ER.tr('No kind of ball stands out here: none has 30 balls and more misses than usual.')));
+      return el.replaceChildren(ER.el('li', 'er-muted', ER.tr('No kind of ball stands out here: none has 30 balls to compare and more misses than your other balls at the same speeds.')));
     }
     el.replaceChildren(...gs.map((g) => {
       const li = ER.el('li'), body = ER.el('div'), btns = ER.el('div');
@@ -7578,19 +7578,20 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         [g.long, ER.k('{0} long')], [g.wide, ER.k('{0} wide')], [g.unreached, ER.k('{0} not reached')]]
         .filter(([v]) => v > 0).map(([v, label]) => ER.tr(label, ER.F.int(v))).join(' · ');
       body.append(ER.span(ER.tx(g, 'label'), 'shot_groups', 'label', g.key, 'er-strong'), ER.el('p', 'er-muted', kinds));
-      // the share missed as a bar, with a tick at your usual; the sentence it replaces is what the bar says aloud
+      // the share missed as a bar, with a tick at your other balls at the same speeds; the sentence it replaces is what the bar says aloud
       const cmp = ER.el('span', 'er-cmp'), track = ER.el('span', 'er-track'), fill = ER.el('span', 'er-fill'), ref = ER.el('span', 'er-ref');
       fill.style.width = Math.max(0, Math.min(100, g.rate)) + '%';
       ref.style.left = Math.max(0, Math.min(100, g.usual)) + '%';
       track.appendChild(fill);
       cmp.append(track, ref);
       cmp.setAttribute('role', 'img');
-      cmp.title = ER.tr('{0} of {1} missed or not reached ({2}); your usual is {3}. About {4} points a match beyond usual.',
+      cmp.title = ER.tr('{0} of {1} missed or not reached ({2}); your other balls at the same speeds are {3}. About {4} points a match beyond them.',
         ER.F.int(g.failed), ER.F.int(g.n), ER.F.pct(g.rate), ER.F.pct(g.usual), ER.fmt1(g.extra));
       cmp.setAttribute('aria-label', cmp.title);
       const num = ER.el('div', 'er-sxnum'), cost = ER.el('span', 'er-muted');
       cost.append(...ER.trn('{0} points a match', ER.span('+' + ER.fmt1(g.extra), 'shot_groups', 'extra', g.key)));
       num.append(ER.el('b', null, ER.F.pct(g.rate)), cost);
+      if (g.clear) num.append(ER.el('span', 'er-muted', ER.tr('clear gap')));
       [['fail', ER.k('See the misses')], ['ok', ER.k('See the ones you landed')]].forEach(([out, label]) => {
         const btn = ER.el('button', 'er-btn', ER.tr(label));
         btn.type = 'button';

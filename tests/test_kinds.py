@@ -1,5 +1,6 @@
-"""Kinds of ball for "Where your misses pile up" (kinds.py): chops and pushes by spin kind alone, other balls by kind, side, pace."""
+"""Kinds of ball and the weakness finder (kinds.py): a kind against the player's other balls of the same role at the same speeds."""
 import os
+import re
 import sys
 import unittest
 
@@ -7,17 +8,29 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from elevendash import kinds  # noqa: E402
 
 
-def rec(role, ok, cls, came='D', miss=None):
-    return {'role': role, 'ok': int(ok), 'miss': '' if ok else (miss or 'n'), 'cls': cls, 'inShot': came}
+def rec(role, ok, cls, came='D', miss=None, speed=30):
+    r = {'role': role, 'ok': int(ok), 'miss': '' if ok else (miss or 'n'), 'cls': cls, 'inShot': came}
+    if speed is not None:
+        r['inSpeed'] = speed          # 0.1 m/s, as the explorer's records have it
+    return r
 
 
-def balls(n, failed, role, cls, came='D', miss='n'):
-    return [rec(role, i >= failed, cls, came, miss) for i in range(n)]
+def balls(n, failed, role, cls, came='D', miss='n', speed=30):
+    """n balls of one kind at one speed (3.0 m/s unless given): the first `failed` fail."""
+    return [rec(role, i >= failed, cls, came, miss, speed) for i in range(n)]
+
+
+def found(rs, matches=10):
+    return {w.kind: w for w in kinds.finder(rs, matches)}
+
+
+TB = ('A', '', 't', 'B', '', 'f', 'n')       # topspin to the backhand side, fast
+CP_B = ('A', 'CP', 'B', '', '', '', '')      # heavy backspin chops and pushes
 
 
 class Kinds(unittest.TestCase):
     def test_kind(self):
-        self.assertEqual(kinds.kind(rec('A', 1, 'tBhfn')), ('A', '', 't', 'B', '', 'f', 'n'))
+        self.assertEqual(kinds.kind(rec('A', 1, 'tBhfn')), TB)
         self.assertEqual(kinds.kind(rec('A', 1, 'TBhfF')), ('A', '', 'T', 'B', '', 'f', 'fF'))
         self.assertEqual(kinds.kind(rec('A', 1, 'TBhfb')), ('A', '', 'T', 'B', '', 'f', 'bB'))
         self.assertEqual(kinds.kind(rec('R', 1, 'bFlsn', 'S')), ('R', '', 'b', 'F', 'l', '', 'n'))
@@ -34,60 +47,118 @@ class Kinds(unittest.TestCase):
         self.assertIsNone(kinds.kind(rec('S', 1, '')))
         self.assertIsNone(kinds.kind({'role': 'A', 'ok': 1, 'miss': '', 'cls': None, 'inShot': 'C'}))
 
+    def test_a_kind_failed_more_than_balls_of_the_same_speed_is_clear(self):
+        # other balls fail 30 % at 3 m/s; this kind 60 % at the same speed
+        w = found(balls(300, 90, 'A', 'tMhsn') + balls(60, 36, 'A', 'tBhfn'))[TB]
+        self.assertEqual((w.n, w.failed, w.clear), (60, 36, True))
+        self.assertAlmostEqual(w.rate, 0.6)
+        self.assertAlmostEqual(w.yardstick, 0.3)
+        self.assertAlmostEqual(w.extra, 0.3 * 60 / 10)
+        self.assertAlmostEqual(w.z, 0.3 / (0.3 * 0.7 / 60) ** 0.5)
+
+    def test_a_kind_that_fails_only_because_it_is_fast_is_not_a_weakness(self):
+        # the player fails 10 % of balls at 3 m/s and 60 % at 9 m/s; fast topspin to the backhand side is all at 9 m/s.
+        # Against all other balls it looks bad (60 % against about 25 %); against balls at its speed it is no worse
+        rs = balls(300, 30, 'A', 'tMhsn') + balls(100, 60, 'A', 'tMhfn', speed=90) + balls(60, 36, 'A', 'tBhfn', speed=90)
+        w = found(rs)[TB]
+        self.assertAlmostEqual(w.yardstick, 0.6)
+        self.assertFalse(w.clear)
+        self.assertAlmostEqual(w.extra, 0)
+        # failing more than the others at that speed is a weakness
+        rs = balls(300, 30, 'A', 'tMhsn') + balls(100, 30, 'A', 'tMhfn', speed=90) + balls(60, 42, 'A', 'tBhfn', speed=90)
+        self.assertTrue(found(rs)[TB].clear)
+
+    def test_a_small_or_chance_gap_is_not_clear(self):
+        self.assertFalse(found(balls(300, 90, 'A', 'tMhsn') + balls(60, 20, 'A', 'tBhfn'))[TB].clear)     # 3 points
+        self.assertFalse(found(balls(300, 90, 'A', 'tMhsn') + balls(30, 14, 'A', 'tBhfn'))[TB].clear)     # 17 points, z 2.0
+
+    def test_a_weakness_the_same_in_every_match_is_found(self):
+        # ten matches alike, each with 30 other balls failing 30 % and 6 of the kind failing 4 in 6: no match is better
+        # than another, and the finder, which never compares a player with their own best matches, still finds it
+        rs = []
+        for _ in range(10):
+            rs += balls(30, 9, 'A', 'tMhsn') + balls(6, 4, 'A', 'tBhfn')
+        w = found(rs, 10)[TB]
+        self.assertTrue(w.clear)
+        self.assertAlmostEqual(w.extra, (40 / 60 - 0.3) * 60 / 10)
+
+    def test_bands_with_too_few_other_balls_are_left_out_on_both_sides(self):
+        # 40 balls of the kind at 3 m/s and 30 at 8 m/s, where the others number 9: those 30 are left out
+        rs = balls(200, 60, 'A', 'tMhsn') + balls(9, 0, 'A', 'tMhsn', speed=80)
+        rs += balls(40, 24, 'A', 'tBhfn') + balls(30, 30, 'A', 'tBhfn', speed=80)
+        w = found(rs)[TB]
+        self.assertEqual((w.n, w.failed), (40, 24))
+        self.assertAlmostEqual(w.yardstick, 0.3)
+        self.assertEqual((w.balls, w.balls_failed), (70, 54))                 # every ball of the kind is still counted
+        self.assertNotIn(TB, found(balls(200, 60, 'A', 'tMhsn') + balls(9, 0, 'A', 'tMhsn', speed=80)
+                                   + balls(29, 24, 'A', 'tBhfn') + balls(30, 30, 'A', 'tBhfn', speed=80)))   # 29 left: too few
+
+    def test_a_ball_with_no_speed_is_left_out(self):
+        rs = balls(300, 90, 'A', 'tMhsn') + balls(40, 24, 'A', 'tBhfn') + balls(20, 20, 'A', 'tBhfn', speed=None)
+        rs += [dict(r, inSpeed='-') for r in balls(20, 20, 'A', 'tBhfn')]
+        w = found(rs)[TB]
+        self.assertEqual((w.n, w.failed, w.balls), (40, 24, 80))
+        rs = balls(300, 90, 'A', 'tMhsn', speed=None) + balls(60, 36, 'A', 'tBhfn')       # others with no speed: no yardstick
+        self.assertEqual(kinds.finder(rs, 10), [])
+
     def test_backspin_pieces_too_small_alone_stand_out_together(self):
-        # 300 topspin balls missed at 40 %; 90 light-backspin chops and pushes over three side and depth pieces of 30
-        # each, missed at 70 %: together they are one costly kind, and no piece of them is listed
+        # topspin balls fail 40 %; 90 light-backspin chops and pushes over three side and depth pieces of 30 each fail
+        # 70 %: together they are one weakness, and no piece of them is listed
         rs = balls(300, 120, 'A', 'tMhsn')
         rs += balls(30, 21, 'A', 'bMhsn', 'C', 'h') + balls(30, 21, 'A', 'bFhsn', 'C', 'n') + balls(30, 21, 'A', 'bBlsn', 'P', 'h')
-        found = kinds.costly(rs, 10)
-        self.assertEqual([k for _, k, _, _ in found], [('A', 'CP', 'b', '', '', '', '')])
-        extra, _, t, usual = found[0]
-        self.assertEqual((t['n'], t['failed'], t['miss_h'], t['miss_n']), (90, 63, 42, 21))
-        self.assertAlmostEqual(usual, 183 / 390)
-        self.assertAlmostEqual(extra, round((63 / 90 - 183 / 390) * 90 / 10, 3))
+        f = found(rs)
+        self.assertEqual(sorted(f), [('A', '', 't', 'M', '', 's', 'n'), ('A', 'CP', 'b', '', '', '', '')])
+        w = f[('A', 'CP', 'b', '', '', '', '')]
+        self.assertEqual((w.n, w.failed, w.miss['own'], w.miss['net'], w.clear), (90, 63, 42, 21, True))
+        self.assertAlmostEqual(w.yardstick, 0.4)
 
     def test_heavy_and_light_backspin_apart(self):
         rs = balls(300, 120, 'A', 'tMhsn') + balls(40, 32, 'A', 'BMhsn', 'C') + balls(40, 12, 'A', 'bMhsn', 'P')
-        found = [k for _, k, _, _ in kinds.costly(rs, 10)]
-        self.assertIn(('A', 'CP', 'B', '', '', '', ''), found)
-        self.assertNotIn(('A', 'CP', 'b', '', '', '', ''), found)
+        f = found(rs)
+        self.assertTrue(f[CP_B].clear)
+        self.assertFalse(f[('A', 'CP', 'b', '', '', '', '')].clear)
 
-    def test_no_row_for_a_player_who_handles_chops(self):
-        rs = balls(300, 120, 'A', 'tMhsn') + balls(60, 18, 'A', 'bMhsn', 'C')
-        self.assertNotIn(('A', 'CP', 'b', '', '', '', ''), [k for _, k, _, _ in kinds.costly(rs, 10)])
+    def test_a_player_who_handles_chops_has_no_gap_there(self):
+        w = found(balls(300, 120, 'A', 'tMhsn') + balls(60, 18, 'A', 'bMhsn', 'C'))[('A', 'CP', 'b', '', '', '', '')]
+        self.assertFalse(w.clear)
+        self.assertLess(w.extra, 0)
 
-    def test_returns_keep_their_own_usual(self):
-        # returns of serve are compared with returns, rally shots with rally shots; a return off a backspin serve is
-        # still grouped by the serve (its stroke letter is S)
+    def test_returns_keep_their_own_yardstick(self):
+        # returns are compared with returns, rally shots with rally shots
         rs = balls(100, 20, 'R', 'bMlsn', 'S') + balls(100, 60, 'A', 'tMhfn')
-        found = kinds.costly(rs, 5)
-        self.assertEqual(found, [])
+        self.assertFalse(any(w.clear for w in kinds.finder(rs, 5)))
         rs += balls(40, 20, 'R', 'bFlsn', 'S')
-        found = kinds.costly(rs, 5)
-        self.assertEqual([k for _, k, _, _ in found], [('R', '', 'b', 'F', 'l', '', 'n')])
-        self.assertAlmostEqual(found[0][3], 40 / 140)
+        w = found(rs, 5)[('R', '', 'b', 'F', 'l', '', 'n')]
+        self.assertAlmostEqual(w.yardstick, 0.2)
+        self.assertTrue(w.clear)
 
     def test_order_and_floor(self):
         rs = (balls(400, 160, 'A', 'tMhsn') + balls(29, 29, 'A', 'tFhfn') + balls(40, 30, 'A', 'tBhfn')
               + balls(50, 30, 'A', 'bMhsn', 'P'))
-        found = kinds.costly(rs, 10)
-        self.assertEqual([k for _, k, _, _ in found], [('A', '', 't', 'B', '', 'f', 'n'), ('A', 'CP', 'b', '', '', '', '')])
-        self.assertGreater(found[0][0], found[1][0])
+        f = kinds.finder(rs, 10)
+        self.assertNotIn(('A', '', 't', 'F', '', 'f', 'n'), [w.kind for w in f])        # 29 balls: too few to rate
+        costly = [w for w in f if w.extra > 0]
+        self.assertEqual([w.kind for w in costly], [TB, ('A', 'CP', 'b', '', '', '', '')])
+        self.assertGreater(costly[0].extra, costly[1].extra)
 
     def test_sidespin_splits_by_the_way_it_curves(self):
-        # topspin balls to the backhand: 100 with no sidespin missed at 30 %; 40 curving toward the forehand side, light
-        # and heavy, missed at 75 %: that is the kind listed, light and heavy together
+        # topspin balls to the backhand: 100 with no sidespin fail 30 %; 40 curving toward the forehand side, light and
+        # heavy, fail 75 %: that is the kind listed, light and heavy together
         rs = balls(300, 90, 'A', 'tMhsn') + balls(100, 30, 'A', 'tBhfn')
         rs += balls(20, 15, 'A', 'tBhff', miss='w') + balls(20, 15, 'A', 'tBhfF', miss='w')
-        found = kinds.costly(rs, 10)
-        self.assertEqual([k for _, k, _, _ in found], [('A', '', 't', 'B', '', 'f', 'fF')])
-        self.assertEqual((found[0][2]['n'], found[0][2]['miss_w']), (40, 30))
+        w = found(rs)[('A', '', 't', 'B', '', 'f', 'fF')]
+        self.assertEqual((w.n, w.miss['wide'], w.clear), (40, 30, True))
 
-    def test_no_sidespin_anywhere_groups_as_before(self):
-        # against a player who puts no sidespin on the ball (the AI) every kind is the one it was before sidespin
-        rs = balls(400, 160, 'A', 'tMhsn') + balls(40, 30, 'A', 'tBhfn') + balls(50, 30, 'A', 'bMhsn', 'P')
-        self.assertEqual([k[:6] for _, k, _, _ in kinds.costly(rs, 10)], [('A', '', 't', 'B', '', 'f'), ('A', 'CP', 'b', '', '', '')])
-
+    def test_keys_are_slug_safe_and_unique(self):
+        sides, spins, curves = 'BMF', 'btBT', ('n', 'bB', 'fF')
+        ks = [('A', '', sp, sd, '', pc, c) for sp in spins for sd in sides for pc in 'fs' for c in curves]
+        ks += [('A', 'CP', sp, '', '', '', '') for sp in 'bB']
+        ks += [('R', '', sp, sd, d, '', c) for sp in spins for sd in sides for d in 'shl' for c in curves]
+        keys = [kinds.key(k) for k in ks]
+        self.assertEqual(len(set(keys)), len(ks))
+        self.assertTrue(all(re.fullmatch(r'[A-Za-z0-9-]+', k) for k in keys))
+        self.assertEqual(kinds.key(CP_B), 'A-CP-B')
+        self.assertEqual(found(balls(300, 90, 'A', 'tMhsn') + balls(60, 36, 'A', 'tBhfn'))[TB].key, kinds.key(TB))
 
 
 def shots(band, n, landed, wide=0):

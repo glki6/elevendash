@@ -518,11 +518,11 @@
         await wait(40);
         const c = ER.shots.chosen();
         const failed = c.base.filter((r) => !r.ok).length;
-        const a = c.base.length === gs[i].n && failed === gs[i].failed && c.list.length === failed && c.list.every((r) => !r.ok);
+        const a = c.base.length === gs[i].balls && failed === gs[i].ballsFailed && c.list.length === failed && c.list.every((r) => !r.ok);
         lis[i].querySelectorAll('button')[1].click();
         await wait(40);
         const c2 = ER.shots.chosen();
-        const ok = a && c2.list.length === gs[i].n - gs[i].failed && c2.list.every((r) => r.ok);
+        const ok = a && c2.list.length === gs[i].balls - gs[i].ballsFailed && c2.list.every((r) => r.ok);
         groups += 1;
         if (!ok) wrong.push(scope + ' ' + (i + 1));
       }

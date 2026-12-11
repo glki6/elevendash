@@ -139,7 +139,7 @@ class Build(unittest.TestCase):
             self.assertTrue(any(r['curve'] in ('bB', 'fF') for r in self.rows(name)), name)
         for r in self.rows('shot_groups') + self.rows('shot_groups_h'):
             self.assertIn(r['scope'], ('recent', 'all'))
-            self.assertTrue(r['n'] >= 30 and r['rate'] > r['usual'] and r['extra'] >= 0, r)
+            self.assertTrue(r['n'] >= 30 and r['rate'] >= r['usual'] and r['extra'] > 0 and isinstance(r['clear'], bool) and r['id'], r)
             self.assertTrue(r['failed'] >= r['net'] + r['long'] + r['wide'] + r['unreached'], r)
             self.assertTrue(r['label'] and r['label_zh'])
             self.assertIn(r['came'], ('', 'CP'), r)          # chops and pushes: by spin kind alone, with no side or speed

@@ -429,7 +429,7 @@ def pack(build, history=None, length='standard'):
         p['findings'].append({'id': f'F{i}', 'text': f.get('text') or f.get('levelText'), 'clear': not f.get('flat')})
     for i, g in enumerate(groups, 1):
         p['missed'].append({'id': f'G{i}', 'ball': g['label'], 'missed': g['failed'], 'of': g['n'], 'rate_pct': g['rate'],
-                            'usual_pct': g['usual'], 'extra_misses_per_match': g['extra'],
+                            'same_speed_others_pct': g['usual'], 'kind_key': g['id'], 'clear': g['clear'], 'extra_misses_per_match': g['extra'],
                             'how': _how(g)})
     for s in sessions:
         p['sessions'].append({'id': f"S{s['n']}", 'date': s['date'], 'level': s['level'], 'matches_won': f"{s['wins']}/{s['matches']}",
@@ -518,9 +518,9 @@ def text(p):
         out += ['', 'MATCH-LEVEL FACTS:']
         out += [f"[{f['id']}] {f['text']}" + ('' if f['clear'] else ' (no clear difference)') for f in p['findings']]
     if p['missed']:
-        out += ['', 'BALLS MISSED MORE THAN USUAL (recent window):']
-        out += [f"[{g['id']}] {g['ball']}: missed {g['missed']} of {g['of']} ({g['rate_pct']}%, usual {g['usual_pct']}%), "
-                f"{g['extra_misses_per_match']} extra misses/match; how: {g['how']}" for g in p['missed']]
+        out += ['', 'BALLS MISSED MORE THAN OTHER BALLS THAT CAME AS FAST (recent window):']
+        out += [f"[{g['id']}] {g['ball']}: missed {g['missed']} of {g['of']} ({g['rate_pct']}%, other balls as fast {g['same_speed_others_pct']}%), "
+                f"{g['extra_misses_per_match']} extra misses/match{'' if g['clear'] else ' (not clearly beyond chance)'}; how: {g['how']}" for g in p['missed']]
     if p['investigations']:
         out += ['', 'INVESTIGATIONS OF EACH MEASURE (recent window, plan level; ball measurements only):']
         for iid, inv in p['investigations'].items():

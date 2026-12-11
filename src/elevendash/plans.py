@@ -75,7 +75,7 @@ on medium and large differences and on miss counts and breakdown rates.
 bat angle, swing direction, where to stand, how hard), never milliseconds or centimetres: numbers belong in \
 observations and targets.
 11. You choose what to coach. The MEASURES list what the dashboard tracks, each with what closing its gap would be \
-worth in points a match; the INVESTIGATIONS break each measure down, and BALLS MISSED MORE THAN USUAL shows where \
+worth in points a match; the INVESTIGATIONS break each measure down, and BALLS MISSED MORE THAN OTHER BALLS THAT CAME AS FAST shows where \
 misses pile up. Choose one or two measures (their ids, P1 to P6) where practice will win the most points and the \
 evidence shows a pattern you can coach. If one cause shows up under several measures, coach it under the one where \
 it costs most and say so. Say in the summary why you chose these."""

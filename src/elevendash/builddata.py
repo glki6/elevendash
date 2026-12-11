@@ -1548,10 +1548,10 @@ if scope_ms:
     # returns and those balls also by the way the ball's sidespin curves it, if it has any
     # (kinds.py; the names are names.py's). A try is a ball you
     # hit or one that landed untouched; it fails when you miss it or never reach it. A group's cost is how many more of
-    # its balls fail in a match than would at your usual rate for that kind of shot. Two scopes: recent (every match at
+    # its balls fail in a match than would in your other balls of the same role that came at the same speeds (kinds.finder). Two scopes: recent (every match at
     # that level from the plan's recent sessions on) and all.
     assert FAST == PACE
-    MIN_GROUP, TOP_GROUPS = 30, 8
+    TOP_GROUPS = 8
     SIDE_TO = {'B': W('to your backhand side'), 'M': W('into the middle'), 'F': W('to your forehand side')}
     PACE_WORD = {'f': W('fast'), 's': W('slower')}
     CURVE_TO = {'bB': W('sidespin curving toward your backhand side'), 'fF': W('sidespin curving toward your forehand side')}
@@ -1560,13 +1560,15 @@ if scope_ms:
     shot_groups = []
     recent_from = plan[0]['recentFrom']
     for scope, ms in (('recent', [r for r in lv_ms if r['date'] >= recent_from]), ('all', lv_ms)):
-        found = ball_kinds.costly((r for m in ms for r in shot_items.get(m['key'], [])), len(ms), MIN_GROUP)
-        for i, (extra, (role, came, spin, side, depth, pace, curve), t, usual) in enumerate(found[:TOP_GROUPS]):
-            row = {'key': f'{scope}|{i + 1}', 'scope': scope, 'rank': i + 1, 'level': plan_level, 'matches': len(ms),
+        found = [w for w in ball_kinds.finder((r for m in ms for r in shot_items.get(m['key'], [])), len(ms)) if w.extra > 0]
+        for i, w in enumerate(found[:TOP_GROUPS]):
+            role, came, spin, side, depth, pace, curve = w.kind
+            # 'usual' is the yardstick: the failure rate of your other balls of the same role that came at the same speeds
+            row = {'key': f'{scope}|{i + 1}', 'id': w.key, 'scope': scope, 'rank': i + 1, 'level': plan_level, 'matches': len(ms),
                    'from': recent_from if scope == 'recent' else None, 'role': role, 'came': came, 'spin': spin, 'side': side,
-                   'depth': depth, 'pace': pace, 'curve': curve, 'n': t['n'], 'failed': t['failed'], 'rate': pc(t['failed'], t['n']), 'usual': r1(100 * usual),
-                   'extra': round(extra, 2), 'net': t['miss_n'], 'own': t['miss_h'], 'short': t['miss_s'], 'long': t['miss_l'], 'wide': t['miss_w'],
-                   'unreached': t['miss_x']}
+                   'depth': depth, 'pace': pace, 'curve': curve, 'n': w.n, 'failed': w.failed, 'rate': pc(w.failed, w.n),
+                   'usual': r1(100 * w.yardstick), 'extra': round(w.extra, 2), 'z': r1(w.z), 'clear': w.clear,
+                   'balls': w.balls, 'ballsFailed': w.balls_failed, **w.miss}
             kind_of = type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side], C_SPIN[spin], C_DEPTH[depth]) if role == 'R' else None
             put(row, 'label', T('Returns of serves: {type}', type=lower(join(', ', [kind_of, CURVE_TO[curve]], '、') if curve in CURVE_TO else kind_of))
                 if role == 'R' else T('Rally shots against {spin} (chops and pushes)', spin=SPIN_WORD[C_SPIN[spin]]) if came
