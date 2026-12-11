@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'src'))
 sys.path.insert(0, HERE)
 from elevendash import checks, cli, coach, facts, plans, sample, workspace  # noqa: E402
-from coachkit import changed, fenced, valid_plan  # noqa: E402
+from coachkit import changed, fenced, old_six_builds, valid_plan  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -24,6 +24,7 @@ class Base(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.ws = workspace.init(os.path.join(cls.tmp.name, 'ws'))
         sample.write_logs(cls.ws.logs)
+        old_six_builds(cls)         # the coach still measures the plan's old six items (coachkit.py)
         with contextlib.redirect_stdout(io.StringIO()):
             cli.do_build(cls.ws)
         cls.std = coach.make(cls.ws.build, 'standard')

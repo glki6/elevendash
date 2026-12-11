@@ -15,7 +15,8 @@ every ball has none, so its kinds stay as they were.
 
 A record is one row of the shot explorer (builddata.shot_records): role S, R or A, ok, miss, inShot (the opponent's
 stroke letter), inSpeed (the incoming ball's speed in 0.1 m/s, missing or '-' where unknown) and cls (spin kind, side,
-depth, pace and sidespin letters of the ball that came, '-' where unknown).
+depth, pace and sidespin letters of the ball that came, '-' where unknown). The builder's records also say whether the
+player won the point (pw), which is how the plan counts what landing a kind of ball is worth.
 """
 import math
 import re
@@ -79,24 +80,51 @@ def speed_band(r):
     return None if v is None or v < 0 else v // BAND
 
 
-def finder(records, matches):
-    """Weakness rows, one per kind with LEAST comparable balls (those with a speed, in a band where the other balls of the
-    role number BAND_MIN or more), most costly first (extra, then key); `matches` is how many matches the records span."""
-    by_kind, by_role = defaultdict(lambda: defaultdict(Counter)), defaultdict(lambda: defaultdict(Counter))
-    seen = defaultdict(Counter)
-    for r in records:
+class Tally:
+    """What the finder counts in some records, kept apart from the records so that tallies add up: the training plan
+    tallies each session once, and any run of sessions is then one sum (update). by_kind and by_role hold n, failed and
+    miss_<how> for each speed band; seen counts every ball of a kind, with or without a speed: n, failed, and won (the
+    balls that landed in a point the player won, from the record's pw)."""
+    __slots__ = ('by_kind', 'by_role', 'seen')
+
+    def __init__(self, records=()):
+        self.by_kind, self.by_role = defaultdict(lambda: defaultdict(Counter)), defaultdict(lambda: defaultdict(Counter))
+        self.seen = defaultdict(Counter)
+        for r in records:
+            self.add(r)
+
+    def add(self, r):
         k = kind(r)
         if k is None:
-            continue
-        seen[k]['n'] += 1
-        seen[k]['failed'] += not r['ok']
+            return
+        s = self.seen[k]
+        s['n'] += 1
+        s['failed'] += not r['ok']
+        s['won'] += bool(r['ok'] and r.get('pw'))
         b = speed_band(r)
         if b is None:
-            continue
-        for t in (by_kind[k][b], by_role[k[0]][b]):
+            return
+        for t in (self.by_kind[k][b], self.by_role[k[0]][b]):
             t['n'] += 1
             t['failed'] += not r['ok']
             t['miss_' + r['miss']] += 1
+
+    def update(self, other):
+        for mine, theirs in ((self.by_kind, other.by_kind), (self.by_role, other.by_role)):
+            for k, bands in theirs.items():
+                for b, c in bands.items():
+                    mine[k][b].update(c)
+        for k, c in other.seen.items():
+            self.seen[k].update(c)
+        return self
+
+
+def finder(records, matches):
+    """Weakness rows, one per kind with LEAST comparable balls (those with a speed, in a band where the other balls of the
+    role number BAND_MIN or more), most costly first (extra, then key); `matches` is how many matches the records span.
+    records may be a Tally."""
+    tally = records if isinstance(records, Tally) else Tally(records)
+    by_kind, by_role, seen = tally.by_kind, tally.by_role, tally.seen
     rows = []
     for k, bands in by_kind.items():
         kept = {}

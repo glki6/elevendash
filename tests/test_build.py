@@ -168,38 +168,12 @@ class Build(unittest.TestCase):
             self.assertEqual(r['move'], 1 if r['lo'] > 0 else -1 if r['hi'] < 0 else 0, r)     # coloured when the range clears zero
             self.assertAlmostEqual(r['diff'], r['rate'] - r['rest'], delta=0.11)
         self.assertTrue(all(r['text'] and r['text_zh'] for r in self.rows('form_notes')))
-        # plan progress: one row per plan item, agreeing with the plan as it stands
-        plan = {r['key']: r for r in self.rows('plan')}
-        prog = self.rows('plan_progress')
-        self.assertEqual(sorted(g['key'] for g in prog), sorted(plan))
-        # a target comes from 10 or more matches at the level (all of them, not only the ones won)
-        for r in plan.values():
-            self.assertEqual(r['target'] is None, r['targetMatches'] < 10, r['key'])
-            self.assertTrue(r['target'] is None or 0 <= r['target'] <= 100, r)
-            self.assertEqual(r['status'] == 'none', r['target'] is None, r['key'])
-        self.assertTrue(any(r['target'] is not None for r in plan.values()))
-        # plan history: a row for every item and session at the plan's level, spelling out the same states
-        hist = self.rows('plan_history')
-        self.assertEqual(len({h['key'] for h in hist}), len(hist))
-        for g in prog:
-            mine = sorted((h for h in hist if h['item'] == g['key']), key=lambda h: h['session'])
-            self.assertEqual(''.join(h['state'] for h in mine), g['states'], g['key'])
-            self.assertEqual(mine[-1]['gain'], plan[g['key']]['gain'], g['key'])
-            self.assertTrue(all((h['gain'] is None) == (h['state'] == '-') for h in mine), g['key'])
-        for g in prog:
-            r, st = plan[g['key']], g['states']
-            self.assertEqual(len(st), sum(x['level'] == r['level'] for x in sessions))
-            self.assertEqual((g['state'], g['ever']), (st[-1], int('1' in st)), g)
-            want = '-' if r['status'] == 'none' else '0' if r['status'] == 'reached' or r['gain'] < 0.15 else '1'
-            self.assertEqual(g['state'], want, g)
-            self.assertLessEqual(g['runSession'], sessions[-1]['n'])
-            if g['ever']:
-                e = st.index('1')
-                self.assertEqual((g['sessionsFrom'], g['sessionsSince'], g['sessionsOn']), (len(st) - e, len(st) - e - 1, st[e:].count('1')), g)
-                self.assertTrue(0 <= g['then'] <= 100 and g['thenTries'] > 0 and g['move'] in (-1, 0, 1), g)
-                self.assertEqual(g['since'] is None, g['sinceTries'] == 0, g)
-                if g['move']:
-                    self.assertEqual(g['move'], 1 if g['since'] > g['then'] else -1, g)
+        # the training plan (its items, history and ball machine presets are test_planbuild.py's): the plan's level and
+        # recent window are in plan_window, one row, whether or not the plan has an item
+        (window,) = self.rows('plan_window')
+        self.assertEqual((window['level'], window['key']), (100, 'window'))
+        self.assertEqual(window['items'], len(self.rows('plan')))
+        self.assertEqual(window['recentSessions'], len({s['key'] for s in sessions if s['level'] == 100 and s['key'] >= window['recentSince']}))
         main = next(r for r in self.rows('findings') if r['key'] == 'main')
         self.assertEqual(main['level'], 100)                    # the level of the latest sessions
         self.assertTrue(0.3 < main['shotSecs'] < 1.5)
@@ -333,7 +307,7 @@ class Build(unittest.TestCase):
         self.assertEqual({r['session'] for r in ms}, {s['key'] for s in sessions})
         ai = {f[:-5] for f in os.listdir(os.path.join(self.ws, 'build'))}
         sums = {n[:-2] for n in ai if n.endswith('_h')}
-        self.assertTrue({'summary', 'sessions', 'plan', 'form', 'findings', 'levels', 'insights', 'zones', 'rating', 'rating_bands',
+        self.assertTrue({'summary', 'sessions', 'plan_window', 'plan', 'form', 'findings', 'levels', 'insights', 'zones', 'rating', 'rating_bands',
                          'rating_notes'} <= sums, sums)
         self.assertTrue(sums - {'rating', 'rating_bands', 'rating_notes'} <= ai)       # each stands beside its AI dataset
         # ratings: every match once, each rating following from the one before, the sums agreeing with the matches

@@ -72,7 +72,8 @@ def _check(length):
 def _signature(build, root):
     """What a brief is made from: the built data and the plans kept, by their files' times and sizes, and the books."""
     out = []
-    for p in (os.path.join(build, 'plan.json'), os.path.join(build, 'matches.json'), os.path.join(build, practice.FILE),
+    for p in (os.path.join(build, 'plan.json'), os.path.join(build, 'plan_window.json'), os.path.join(build, 'matches.json'),
+              os.path.join(build, practice.FILE),
               os.path.join(root, plans.FILE) if root else ''):
         try:
             st = os.stat(p)

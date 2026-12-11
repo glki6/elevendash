@@ -392,10 +392,12 @@ def pack(build, history=None, length='standard'):
         raise ValueError(f'length must be one of {", ".join(LENGTHS)}')
     d = LENGTHS[length]
     plan = sorted(_rows(build, 'plan'), key=lambda r: r['rank'])
-    if not plan:
-        raise ValueError('there is no training plan yet: it needs more matches against the AI at one level')
-    level = plan[0]['level']
-    since = plan[0]['recentFrom']
+    window = next(iter(_rows(build, 'plan_window')), None)
+    if not plan or window is None:
+        raise ValueError('there is no training plan yet: it needs more matches against the AI at one level, '
+                         'and a kind of ball that stands out')
+    level = window['level']
+    since = window['recentFrom']
     rows = [r for r in shots(build) if r.get('vs') == 'AI']
     machine = _rows(build, 'plan_machine')
     findings = [f for f in _rows(build, 'findings') if f['key'] != 'main']
@@ -407,10 +409,10 @@ def pack(build, history=None, length='standard'):
     deep = {r['key'] for r in plan if d['breakdowns'] == 'all' or _worth(r) >= PLAN_ON or r['key'] in top}
     p = {'schema': 'elevendash.evidence/1', 'length': length,
          'data_until': max((m['date'] + ' ' + (m.get('end') or '')) for m in _rows(build, 'matches')),
-         'player': {'hand': main.get('hand'), 'level': level, 'level_matches': plan[0]['levelMatches'],
-                    'level_wins': plan[0]['levelWins'], 'recent_point_rate': plan[0]['recentRate'],
-                    'recent_window': {'from': since, 'to': plan[0]['recentTo'], 'sessions': plan[0]['recentSessions'],
-                                      'points': plan[0]['recentPoints']},
+         'player': {'hand': main.get('hand'), 'level': level, 'level_matches': window['levelMatches'],
+                    'level_wins': window['levelWins'], 'recent_point_rate': window['recentRate'],
+                    'recent_window': {'from': since, 'to': window['recentTo'], 'sessions': window['recentSessions'],
+                                      'points': window['recentPoints']},
                     'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
@@ -422,7 +424,7 @@ def pack(build, history=None, length='standard'):
              'machine_presets': [{'id': f"P{r['rank']}-{m['kind'].replace(' ', '')}", 'kind': m['kind'], 'share_pct': m['share'],
                                   'speed_ms': m['speed'], 'topspin_rps': m['tb'], 'every_s': m['every'],
                                   'position_m': [m['x'], m['y'], m['z']], 'angles_deg': [m['h'], m['v']]}
-                                 for m in sorted(machine, key=lambda m: m['order']) if m['item'] == r['key'] and m.get('level') == level],
+                                 for m in sorted(machine, key=lambda m: m['order']) if m['item'] == r['key']],
              'presets_shown': r['key'] in deep}
         p['plan'].append(e)
     for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
@@ -506,12 +508,12 @@ def text(p):
            f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
            f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '',
-           'MEASURES (recent window): now, what your better recent matches reached, before, and what closing '
-           'the gap would be worth in points a match:']
+           'MEASURES (recent window): now, the dashboard\'s target (landing these about as well as balls that came just '
+           'as fast), before, and what closing the gap would be worth in points a match:']
     for e in p['plan']:
-        better = 'unknown' if e['target_pct'] is None else f"{e['target_pct']}%"
-        out.append(f"[{e['id']}] {e['measure']}: now {e['now_pct']}% ({e['tries']} tries), your better recent matches "
-                   f"{better}, before {e['before_pct']}%, closing the gap is worth {e['worth_points_per_match']} points/match.")
+        goal = 'unknown' if e['target_pct'] is None else f"{e['target_pct']}%"
+        out.append(f"[{e['id']}] {e['measure']}: now {e['now_pct']}% ({e['tries']} tries), target "
+                   f"{goal}, before {e['before_pct']}%, closing the gap is worth {e['worth_points_per_match']} points/match.")
         if e.get('presets_shown', True):
             out += [_preset_line(m) for m in e['machine_presets']]
     if p['findings']:

@@ -27,8 +27,10 @@ TITLES = {
                  'One row per session: matches, games and points won, serve, return and rally rates, and the same rates over all earlier points at that AI level.'),
     'session_notes': ('Session notes',
                       'The written lines of each session report: the result, what moved furthest from your earlier average, and the longest point.'),
+    'plan_window': ('Training plan window',
+                    'One row: the AI level you play now, the recent sessions the plan is measured over (their dates and points), your point rate there and how many kinds of ball were compared.'),
     'plan': ('Training plan',
-             'One row per thing to practise at the AI level you play now, ranked by the points a match it is worth: your recent number, the target from your better recent matches, the evidence and a drill.'),
+             'One row per kind of ball you clearly miss more than balls that came just as fast, ranked by the points a match it costs: your recent number, the target (landing them about as well as balls that came just as fast), the evidence and a drill. None when no kind stands out.'),
     'plan_trend': ('Training plan by session',
                    'Each plan item\'s number in every session at that level, with how many tries it covers.'),
     'plan_progress': ('Training plan progress',
@@ -97,7 +99,7 @@ for f in sorted(os.listdir(ws.build)):
 # its AI table with _h on its name, and the ratings. They are there only when the logs hold online matches.
 ONLINE = {
     'summary': 'Online win rates', 'sessions': 'Every online session', 'session_notes': 'Online session notes',
-    'plan': 'Online training plan', 'plan_trend': 'Online training plan by session', 'plan_progress': 'Online training plan progress',
+    'plan_window': 'Online training plan window', 'plan': 'Online training plan', 'plan_trend': 'Online training plan by session', 'plan_progress': 'Online training plan progress',
     'plan_history': 'Online training plan history',
     'serve_flow': 'Where serve points end, online', 'serve_types': 'Serve types, online', 'serve_next': 'The shot after the serve, online',
     'serve_notes': 'Serve and return notes, online', 'shot_groups': 'Where your misses pile up, online', 'form': 'Rolling results, online',

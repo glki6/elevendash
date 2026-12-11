@@ -23,6 +23,14 @@
   };
   const checks = [];
   const check = (name, ok, detail) => checks.push({name, ok: !!ok, detail: detail == null ? '' : String(detail)});
+  // A check that needs something this file does not have (a plan item, two with a ball machine preset, one already
+  // working) says so and why. run.py prints it and counts it as neither passed nor failed, so it cannot pass in silence.
+  const skip = (name, reason) => checks.push({name, ok: true, skipped: true, detail: String(reason)});
+  // the plan as the page holds it: its items in order, the window row (null when there are no matches at one level yet),
+  // and the ball machine preset of an item (one row, joined by the item's key)
+  const planItems = () => (ER.rows('plan') || []).slice().sort((a, b) => a.rank - b.rank);
+  const planWin = () => ((ER.rows('plan_window') || [])[0]) || null;
+  const presetOf = (r) => (ER.rows('plan_machine') || []).find((m) => m.item === r.key) || null;
   const root = document.documentElement;
   const lazy = () => qa('script[data-lazy]');
   const unpacked = () => lazy().filter((s) => s.textContent === '').length;
@@ -193,20 +201,51 @@
       await wait(60);
     }
 
+    // 2a'. the plan's items: each one is on the page once, under its own key, and in the group its status says: still to
+    // work on (working or no target yet), or already working (reached). A plan of no item is the zero-item note instead.
+    {
+      ER.go({area: 'coaching', part: ''});
+      await wait(200);
+      const had = dash.data('ai_plan');
+      dash.setData('ai_plan', []);       // the AI's own items lead the list whatever their status: leave them out here
+      await wait(200);
+      const items = planItems();
+      if (!items.length) skip('plan: every item is on the page under its key, in the group its status says', 'the plan has no item');
+      else {
+        const wrong = [];
+        for (const r of items) {
+          const li = qa('#plan-' + CSS.escape(r.key));
+          if (li.length !== 1) wrong.push(r.key + ': ' + li.length + ' elements');
+          else if (!li[0].closest(r.status === 'reached' ? '#plan-keep' : '#plan-items')) wrong.push(r.key + ': in the wrong group for ' + r.status);
+        }
+        const all = qa('#plan-items > li.er-pitem, #plan-keep > li.er-pitem');
+        check('plan: every item is on the page under its key, in the group its status says', !wrong.length && all.length === items.length,
+          items.length + ' items, ' + all.length + ' on the page' + (wrong.length ? '; ' + wrong.join('; ') : ''));
+      }
+      if (had.status === 'ok') dash.setData('ai_plan', had.data);
+      await wait(100);
+      ER.go({area: 'overview', part: ''});
+      await wait(60);
+    }
+
     // 2b. plan history: every item has a square for each session at the plan's level, as the plan stood after it
     {
       const hist = await until(() => ER.planHistory()), rows = qa('[data-draw="plan-history"] .er-phitem');
       const prog = ER.rows('plan_progress') || [];
-      const square = hist && hist.length && rows.length === hist.length && hist.every((h, i) => h.cells.length === hist[0].cells.length
-        && rows[i].querySelectorAll('.er-phstrip i').length === h.cells.length && rows[i].querySelectorAll('.er-phstrip i.s1').length === h.on
-        // an item that joined the plan says when in words; one never on it says so only to screen readers (its tag and squares show it)
-        && (h.runs.length ? !!rows[i].querySelector('p') && rows[i].querySelector('p').textContent.trim().length > 10
-          : !rows[i].querySelector('p') && rows[i].querySelector('.er-phstrip').getAttribute('aria-label').length > 10));
-      const agree = hist && hist.every((h) => {
-        const g = prog.find((x) => x.key === h.r.key), first = h.runs[0];
-        return g && g.states === h.cells.map((c) => c.state).join('') && (first ? g.ever === 1 && h.cells[first.from].session === g.session : g.ever === 0);
-      });
-      check('plan history: a square a session, as the plan stood', square && agree, hist ? hist.length + ' items, ' + (hist[0] ? hist[0].cells.length : 0) + ' sessions' + (square ? '' : '; squares off') + (agree ? '' : '; not the plan progress') : 'no history');
+      if (!hist || !hist.length) skip('plan history: a square a session, as the plan stood', 'the plan has no item');
+      else {
+        const square = rows.length === hist.length && hist.every((h, i) => h.cells.length === hist[0].cells.length
+          && rows[i].querySelectorAll('.er-phstrip i').length === h.cells.length && rows[i].querySelectorAll('.er-phstrip i.s1').length === h.on
+          && rows[i].querySelector('.er-phhead a').getAttribute('href') === '#plan-' + h.r.key
+          // an item that joined the plan says when in words; one never on it says so only to screen readers (its tag and squares show it)
+          && (h.runs.length ? !!rows[i].querySelector('p') && rows[i].querySelector('p').textContent.trim().length > 10
+            : !rows[i].querySelector('p') && rows[i].querySelector('.er-phstrip').getAttribute('aria-label').length > 10));
+        const agree = hist.every((h) => {
+          const g = prog.find((x) => x.key === h.r.key), first = h.runs[0];
+          return g && g.states === h.cells.map((c) => c.state).join('') && (first ? g.ever === 1 && h.cells[first.from].session === g.session : g.ever === 0);
+        });
+        check('plan history: a square a session, as the plan stood', square && agree, hist.length + ' items, ' + (hist[0] ? hist[0].cells.length : 0) + ' sessions' + (square ? '' : '; squares off') + (agree ? '' : '; not the plan progress'));
+      }
     }
 
     // 2c. less to read (2026-12-01): an item already working is one line with the rest folded, its chart drawn when the
@@ -233,9 +272,29 @@
         d.open = false;
       }
       const quiet = !/nothing to compare yet|so there is nothing to follow/.test(q('#plan').innerText);
-      check('coaching: an item already working is one line, its chart drawn when opened, and no "nothing to compare"',
-        keep.length && folded && drawn && left && quiet, keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn')
-        + (left ? '' : '; a chart of under three sessions drawn') + (quiet ? '' : '; says nothing to compare'));
+      if (!keep.length) skip('coaching: an item already working is one line, its chart drawn when opened', 'no item is already working');
+      else check('coaching: an item already working is one line, its chart drawn when opened', folded && drawn && left,
+        keep.length + ' already working' + (folded ? '' : '; not folded') + (drawn ? '' : '; chart not drawn') + (left ? '' : '; a chart of under three sessions drawn'));
+      check('coaching: no item says there is nothing to compare', quiet, quiet ? '' : 'says nothing to compare');
+
+      // a chart for an item still to work on: a point for each session it has a number in (three or more), or the short
+      // note (one or two); none for an item with no number
+      const lis = qa('#plan-items > li.er-pitem');
+      if (!lis.length) skip('plan trend: each item still to work on has a point for each session it has a number in', 'no item is still to work on');
+      else {
+        const wrong = [];
+        for (const li of lis) {
+          const key = li.id.replace(/^plan-/, ''), n = trendRows.filter((r) => r.item === key && r.value != null).length;
+          const svg = li.querySelector('.er-ptrend svg');
+          if (n >= 3) {
+            const pts = svg ? svg.querySelectorAll('circle').length - 1 : -1;     // the ring that follows the pointer is the extra one
+            if (pts !== n) wrong.push(key + ': ' + pts + ' points for ' + n + ' sessions');
+          } else if (n > 0) {
+            if (svg || !li.querySelector('.er-ptrend.er-few')) wrong.push(key + ': ' + n + ' sessions, not the short note');
+          } else if (svg) wrong.push(key + ': a chart with no number');
+        }
+        check('plan trend: each item still to work on has a point for each session it has a number in', !wrong.length, lis.length + ' items' + (wrong.length ? '; ' + wrong.join('; ') : ''));
+      }
 
       const cards = ['works-serves', 'works-strokes', 'works-patterns', 'works-place'].map((id) => q('#' + id));
       const out = cards.filter((c) => c.hidden), note = q('[data-draw="wk-note"]').innerText;
@@ -253,8 +312,16 @@
       ER.go({area: 'overview', part: ''});
       await wait(200);
       const ov = q('[data-draw="ov-plan"]');
-      check('overview: the top plan item shows its drill and its number against the target',
-        (!!ov.querySelector('.er-pdrill') && !!ov.querySelector('.er-pline')) || /Every item is as good/.test(ov.innerText), ov.innerText.slice(0, 60));
+      // what it says follows the plan: the top item to work on, or every item working, or no item at all
+      const its = planItems(), wn = planWin();
+      // (the player's AI plan, when there is one, puts its own item on top even where it is already working)
+      const aiTop = !ER.people() && (ER.rows('ai_plan') || []).some((a) => its.some((r) => r.key === a.key));
+      const want = its.length ? (its.every((r) => r.status === 'reached') && !aiTop ? 'every item working' : 'the top item')
+        : wn ? 'no item' : 'no matches at one level';
+      const got = ov.querySelector('.er-pdrill') && ov.querySelector('.er-pline') ? 'the top item'
+        : /Every item is as good/.test(ov.innerText) ? (its.length ? 'every item working' : 'no matches at one level')
+          : /^No kind of ball stands out yet\./.test(ov.innerText.trim()) ? 'no item' : 'nothing';
+      check('overview: the plan card shows the top item with its drill and number, or says why there is none', got === want, 'wants ' + want + ', shows ' + got);
 
       ER.go({area: 'shots', part: 'explorer'});
       await wait(300);
@@ -299,62 +366,69 @@
         order && shape(rows, cards) && shape(rows.slice(0, 3), ov), rows.length + ' findings, ' + flat + ' with no clear difference');
     }
 
-    // 2e. each plan item, still to work on or already working, carries the game's ball machine settings for its ball
-    // (plan_machine): a column for each kind of spin in the data, the numbers as in the data; an item with no rows has
-    // no table
+    // 2e. each plan item, still to work on or already working, carries the game's ball machine preset for its ball
+    // (plan_machine: one row for each item, joined by the item's key): its kind of spin and share, the numbers as in the
+    // data. An item with no row has no table, no Train this, and says why in a line.
     {
       ER.go({area: 'coaching', part: ''});
       await wait(200);
-      const mach = ER.rows('plan_machine') || [], plan = ER.rows('plan') || [];
-      let bad = '', seen = 0;
+      const plan = planItems();
+      let bad = '', withRow = 0, without = 0;
       qa('#plan-items .er-pitem, #plan-keep .er-pitem').forEach((li) => {
-        const key = li.id.replace('plan-', ''), r = plan.find((x) => x.key === key);
-        const ms = mach.filter((m) => r && m.item === key && m.level === r.level).sort((a, b) => a.order - b.order);
+        const key = li.id.replace(/^plan-/, ''), r = plan.find((x) => x.key === key), m = r && presetOf(r);
         const fold = [...li.querySelectorAll('details.er-more')].find((d) => d.querySelector('.er-bm'));
-        if (!ms.length) {
+        if (!m) {
+          without += 1;
+          const note = li.querySelector('.er-pnopreset');
           if (fold) bad += ' ' + key + ': a table and no data';
+          else if (!note || !/fewer than 20 of its balls have ball machine settings/.test(note.textContent)) bad += ' ' + key + ': no reason given';
+          if (li.querySelector('[data-train]')) bad += ' ' + key + ': Train this and no preset';
           return;
         }
         if (!fold) {
           bad += ' ' + key + ': no table';
           return;
         }
-        seen += 1;
+        withRow += 1;
         const cols = fold.querySelectorAll('.er-bm thead th').length - 1;
         const num = (sel) => [...fold.querySelectorAll(sel)].map((e) => Number(e.textContent.replace('−', '-')));
         const speed = num('.er-bm [data-field="speed"]'), tb = num('.er-bm [data-field="tb"]');
-        if (cols !== ms.length || speed.length !== ms.length || speed.some((v, i) => Math.abs(v - ms[i].speed) > 0.006)
-          || tb.some((v, i) => Math.abs(v - ms[i].tb) > 0.06)) bad += ' ' + key + ': numbers';
+        if (cols !== 1 || speed.length !== (m.speed || m.speedSpread ? 1 : 0) || speed.some((v) => Math.abs(v - m.speed) > 0.006)
+          || tb.length !== (m.tb || m.tbSpread ? 1 : 0) || tb.some((v) => Math.abs(v - m.tb) > 0.06)) bad += ' ' + key + ': numbers';
       });
-      check('coaching: each plan item has ball machine settings for its ball, as in the data, already working ones too', !bad && (seen > 0 || !mach.length),
-        seen + ' items with settings' + bad);
+      if (!plan.length) skip('coaching: each plan item has its ball machine preset as in the data, or says why it has none', 'the plan has no item');
+      else check('coaching: each plan item has its ball machine preset as in the data, or says why it has none', !bad,
+        withRow + ' with a preset, ' + without + ' without' + bad);
     }
 
-    // 2f. Ball machine training: one set of picks for Train this on the plan and the list under it. Every item with
-    // settings has both; the ones still to work on start picked; a tick in either shows in the other and in the
-    // summary; See its settings opens the item's settings. Then the coaching brief has its own section.
+    // 2f. Ball machine training: one set of picks for Train this on the plan and the list under it. Every item with a
+    // preset has both, and the list has no other row; the ones still to work on start picked; a tick in either shows in
+    // the other and in the summary; See its settings opens the item's settings. Then the coaching brief has its own section.
     {
       ER.go({area: 'coaching', part: ''});
       await wait(200);
-      const mach = ER.rows('plan_machine') || [], plan = ER.rows('plan') || [];
+      const plan = planItems();
       let fresh = true;
       try {
         fresh = localStorage.getItem('elevendash.train') === null;
       } catch (e) {
         // no storage: the picks start as the plan says all the same
       }
-      const withSet = plan.filter((r) => mach.some((m) => m.item === r.key && m.level === r.level));
+      const withSet = plan.filter((r) => presetOf(r));
       const ticks = (key) => qa('[data-train="' + key + '"]');
       const on = (key) => ticks(key).map((b) => b.getAttribute('aria-pressed'));
       let bad = '';
       withSet.forEach((r) => {
         const head = q('#plan-' + r.key + ' .er-phead .er-train'), row = q('#ballmachine .er-bmtick[data-train="' + r.key + '"]');
         if (!head || !row) bad += ' ' + r.key + ': no tick';
+        else if (!row.querySelector('.er-bmwhat').textContent.includes(ER.F.pct(presetOf(r).share))) bad += ' ' + r.key + ': not its preset';
       });
       plan.filter((r) => !withSet.includes(r)).forEach((r) => {
-        if (ticks(r.key).length) bad += ' ' + r.key + ': a tick and no settings';
+        if (ticks(r.key).length) bad += ' ' + r.key + ': a tick and no preset';
       });
-      const keepOf = (r) => r.status === 'reached' || (r.gain != null && r.gain < 0.15);
+      const listed = qa('#ballmachine .er-bmtick').length;
+      if (listed !== withSet.length) bad += ' ' + listed + ' rows for ' + withSet.length + ' items with a preset';
+      const keepOf = (r) => r.status === 'reached';
       const aiK = new Set((ER.people() ? [] : ER.rows('ai_plan') || []).map((a) => a.key).filter((k) => withSet.some((r) => r.key === k)));
       const startOk = !fresh || withSet.every((r) => on(r.key).every((v) => v === String(aiK.size ? aiK.has(r.key) : !keepOf(r))));
       const t = withSet.find(keepOf) || withSet[0];
@@ -378,12 +452,19 @@
           // nothing kept
         }
       }
+      const trainName = 'ball machine training: Train this and the list are one set of picks, those still to work on picked first';
+      if (!withSet.length) {
+        skip(trainName, plan.length ? 'no item has a ball machine preset' : 'the plan has no item');
+        // with nothing to put on the machine the section says so plainly, and nothing in it can be ticked
+        const note = plan.length ? /No item of the plan has a ball machine preset yet/ : /The plan has no item yet/;
+        check('ball machine training: with nothing to put on the machine the section says so in a plain note', note.test(q('#ballmachine').innerText) && !bad && !qa('[data-train]').length,
+          q('#ballmachine').innerText.slice(0, 200) + bad);
+      } else check(trainName, !bad && startOk && synced && summed && back && opened,
+        withSet.length + ' items' + bad + (startOk ? '' : '; start picks off') + (synced ? '' : '; not in step') + (summed ? '' : '; summary did not change')
+          + (back ? '' : '; did not go back') + (opened ? '' : '; settings not opened'));
       const order = [...q('#plan').parentNode.children].filter((e) => e.matches('section')).map((e) => e.id);
       const placed = order.indexOf('ballmachine') === order.indexOf('plan') + 1 && order.indexOf('brief') === order.indexOf('ballmachine') + 1;
-      check('ball machine training: Train this and the list are one set of picks, those still to work on picked first',
-        !bad && startOk && synced && summed && back && opened && (withSet.length > 0 || !mach.length) && placed,
-        withSet.length + ' items' + bad + (startOk ? '' : '; start picks off') + (synced ? '' : '; not in step') + (summed ? '' : '; summary did not change')
-          + (back ? '' : '; did not go back') + (opened ? '' : '; settings not opened') + (placed ? '' : '; sections in order ' + order.join(',')));
+      check('coaching: the ball machine section and then the brief follow the plan', placed, placed ? '' : 'sections in order ' + order.join(','));
       const noapp = q('#bm-noapp'), bnoapp = q('#brief-noapp');
       check('coaching brief: its own section after the ball machine, saying where it is made without the app',
         seen(q('#brief h2')) && seen(noapp) && seen(bnoapp) && q('#bm-act').children.length === 0, q('#brief h2') ? q('#brief h2').innerText : 'no heading');
@@ -411,9 +492,8 @@
       const had = dash.data('ai_plan'), area0 = ER.area(), part0 = ER.part();
       dash.setData('ai_plan', []);
       await wait(150);
-      const plan = (ER.rows('plan') || []).slice().sort((a, b) => a.rank - b.rank);
-      const mach = ER.rows('plan_machine') || [];
-      const can = plan.filter((r) => mach.some((m) => m.item === r.key && m.level === r.level));
+      const plan = planItems(), win = planWin();
+      const can = plan.filter((r) => presetOf(r));
       const order0 = () => qa('#plan-items > li, #plan-keep > li').map((e) => e.id).join(',');
       const ids0 = order0();
       if (can.length >= 2 && !ER.people()) {
@@ -434,12 +514,12 @@
         };
         const pickTwo = can.length > 3 ? [can[0], can[3]] : [can[0], can[1]];
         const rowFor = (r, i) => ({
-          plan: 'R2', created: '2026-12-02 15:32:05', brief: 'brief-test', level: r.level, ok: true, n: i + 1, item: 'P' + (i + 1), key: r.key,
+          plan: 'R2', created: '2026-12-02 15:32:05', brief: 'brief-test', level: win.level, ok: true, n: i + 1, item: 'P' + (i + 1), key: r.key,
           item_title: ER.tx(r, 'title'), title: 'AI title ' + i, summary: 'sum',
           seen: ['Seen one ' + i + '.', 'Seen two ' + i + '.', 'Seen three ' + i + '.'],
           cues: JSON.stringify([{cue: 'Cue number ' + i + '. Then the rest ' + i + '.', why: 'because ' + i}]),
-          drills: JSON.stringify([{name: 'Drill ' + i, setup: 'set up ' + i, sets: '3 sets', success: '8 of 10', preset: 'P' + r.rank + '-topspin',
-            preset_key: r.key, preset_kind: 'topspin', progression: ['first step', 'second step']}]),
+          drills: JSON.stringify([{name: 'Drill ' + i, setup: 'set up ' + i, sets: '3 sets', success: '8 of 10', preset: 'P' + r.rank + '-' + String(presetOf(r).kind).replace(/ /g, ''),
+            preset_key: r.key, preset_kind: String(presetOf(r).kind).replace(/ /g, ''), progression: ['first step', 'second step']}]),
           targets: JSON.stringify([{metric: i === 0 ? r.key : 'm', label: 'Target label ' + i, then_pct: 60, then_tries: 40, target_pct: 70, min_tries: 30, after_pct: 65, after_tries: 10,
             lower_is_better: false, by: '', status: 'too few tries yet'}]),
         });
@@ -454,6 +534,7 @@
         const has = keys.every((k) => {
           const li = q('#plan-' + k), c = li && li.querySelector('.er-paicoach');
           return li && li.classList.contains('er-pai') && c && c.textContent.includes('Cue number') && c.textContent.includes('first step') && li.querySelector('.er-ptag.ai') && li.querySelector('.er-paiview')
+            && [...c.querySelectorAll('.er-paichip')].some((e) => /preset/.test(e.textContent))
             && !li.closest('#plan-keep');
         });
         const lead = qa('#plan-items > li').slice(0, 2).map((e) => e.id.replace('plan-', ''));
@@ -492,8 +573,94 @@
         check('coaching: with the AI plan gone the items and the default picks are as before', gone && back2,
           'blocks ' + qa('.er-paicoach').length + ', order ' + (order0() === ids0) + ', line hidden ' + q('#plan-ai').hidden + ', picks ' + ER.train().keys.join(',') + ' was ' + before);
         setTrain(was);
+      } else {
+        const why = ER.people() ? 'the page is on the online side' : 'the plan has ' + can.length + ' item' + (can.length === 1 ? '' : 's') + ' with a ball machine preset, two are needed';
+        skip('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Train in game picks them', why);
+        skip('coaching: the AI target leads on an item whose own measure it targets', why);
+        skip('coaching: no AI plan on the online side', why);
+        skip('coaching: with the AI plan gone the items and the default picks are as before', why);
       }
       if (had.status === 'ok') dash.setData('ai_plan', had.data);
+      ER.go({area: area0, part: part0});
+      await wait(150);
+    }
+
+    // 3c. a plan of no item is a state of its own, not an error: the Training plan says why in plain words, the keep-it-up
+    // group, the history and the ball machine each say or hide what they cannot show, and nothing throws. The window row
+    // says how many kinds of ball were compared. Made here by emptying the items and patching the count (the page's own
+    // are put back after); a file whose plan really holds no item is read as built as well.
+    {
+      const name = 'plan with no item, or no window row: the Training plan says why, in plain words, and nothing throws';
+      const SAYS = {
+        0: 'No kind of ball stands out yet. A kind needs 30 balls to be compared with your other balls that came just as fast, and none has that many yet.',
+        1: 'No kind of ball stands out yet. 1 kind of ball was compared with your other balls that came just as fast, and it is not clearly worse.',
+        3: 'No kind of ball stands out yet. 3 kinds of ball were compared with your other balls that came just as fast, and none is clearly worse.',
+      };
+      const area0 = ER.area(), part0 = ER.part(), win = planWin();
+      const hadPlan = dash.data('plan'), hadWin = dash.data('plan_window');
+      const errors = () => errs.length + (window.__errors || []).length;
+      const readOut = () => {
+        const text = (sel) => (q(sel) ? q(sel).textContent.trim() : '');
+        return {
+          items: text('#plan-items'), keepItems: qa('#plan-keep .er-pitem').length, keepText: text('#plan-keep'),
+          keepHead: q('#plan-keephead') ? q('#plan-keephead').hidden : null, cells: qa('[data-draw="plan-lead"] > div').length,
+          two: !!q('[data-draw="plan-lead"]') && q('[data-draw="plan-lead"]').classList.contains('er-two'),
+          overview: text('[data-draw="ov-plan"]'), history: text('[data-draw="plan-history"]'), machine: text('[data-draw="machine-pick"]'),
+          ticks: qa('[data-train]').length, fails: qa('.er-fail').length, elements: qa('#plan-items > li.er-pitem').length,
+        };
+      };
+      if (!win || hadPlan.status !== 'ok' || hadWin.status !== 'ok') skip(name, win ? 'the plan is not plain data in this file' : 'the page has no window row (no matches at one level yet)');
+      else {
+        const e0 = errors(), bad = [];
+        try {
+          if (!planItems().length) {
+            ER.go({area: 'coaching', part: ''});
+            await wait(200);
+            const o = readOut(), want = win.kindsRated === 0 ? SAYS[0] : win.kindsRated === 1 ? SAYS[1] : SAYS[3].replace('3 kinds', win.kindsRated + ' kinds');
+            if (o.items !== want) bad.push('as built it says "' + o.items.slice(0, 80) + '"');
+          }
+          ER.go({area: 'coaching', part: ''});
+          dash.setData('plan', []);
+          for (const n of [0, 1, 3]) {
+            dash.setData('plan_window', [Object.assign({}, win, {kindsRated: n})]);
+            await wait(350);
+            const o = readOut(), at = 'kinds rated ' + n + ': ';
+            if (o.items !== SAYS[n]) bad.push(at + 'the plan says "' + o.items.slice(0, 80) + '"');
+            if (o.elements || o.keepItems || o.keepText) bad.push(at + 'an item or a keep-it-up line');
+            if (o.keepHead !== true) bad.push(at + 'the keep-it-up head shows');
+            if (o.cells !== 2 || !o.two) bad.push(at + o.cells + ' cells in the lead');
+            if (o.overview !== SAYS[n]) bad.push(at + 'the overview says "' + o.overview.slice(0, 60) + '"');
+            if (!/no item on the plan yet/i.test(o.history)) bad.push(at + 'the history says "' + o.history.slice(0, 60) + '"');
+            if (!/The plan has no item yet/.test(o.machine) || o.ticks) bad.push(at + 'the ball machine says "' + o.machine.slice(0, 60) + '"');
+            if (/\bAI\b|[Ll]evel/.test(o.items + o.overview + o.history + o.machine.replace(/At level \d+/g, ''))) bad.push(at + 'a note names the AI or a level');
+            if (o.fails) bad.push(at + 'something failed to load');
+          }
+          // no window row either (no matches at one level yet): the page keeps what it showed before, and nothing fails
+          dash.setData('plan_window', []);
+          await wait(350);
+          {
+            const o = readOut(), at = 'no window row: ';
+            if (!/^Lately you play every item about as well as balls that came just as fast\./.test(o.items) || o.elements) bad.push(at + 'the plan says "' + o.items.slice(0, 60) + '"');
+            if (!/^Nothing here yet/.test(o.keepText) || o.keepHead !== false) bad.push(at + 'the keep-it-up group says "' + o.keepText.slice(0, 40) + '"');
+            if (o.cells) bad.push(at + o.cells + ' cells in the lead');
+            if (!/^Lately you play every item about as well as balls that came just as fast\./.test(o.overview)) bad.push(at + 'the overview says "' + o.overview.slice(0, 60) + '"');
+            if (!/No sessions to show yet/.test(o.history)) bad.push(at + 'the history says "' + o.history.slice(0, 60) + '"');
+            if (!/^No item of the plan has a ball machine preset yet/.test(o.machine) || o.ticks) bad.push(at + 'the ball machine says "' + o.machine.slice(0, 60) + '"');
+            if (o.fails) bad.push(at + 'something failed to load');
+          }
+        } catch (e) {
+          bad.push('threw ' + e);
+        } finally {
+          dash.setData('plan_window', hadWin.data);
+          dash.setData('plan', hadPlan.data);
+          await wait(350);
+        }
+        const back = readOut(), items = (hadPlan.data || []).length;
+        if (back.elements + back.keepItems !== items) bad.push('the items did not come back: ' + (back.elements + back.keepItems) + ' of ' + items);
+        if (back.keepHead !== (items === 0)) bad.push('the keep-it-up head is ' + (back.keepHead ? 'hidden' : 'shown') + ' with ' + items + ' items');
+        if (errors() !== e0) bad.push('errors: ' + errs.concat(window.__errors || []).slice(e0).join(' | ').slice(0, 200));
+        check(name, !bad.length, bad.join('; ') || 'empty plan with kinds rated 0, 1 and 3, and with no window row');
+      }
       ER.go({area: area0, part: part0});
       await wait(150);
     }
@@ -1059,29 +1226,38 @@
       if (q('#replay-play-stop') && !q('#replay-play-stop').hidden) q('#replay-play').click();
     }
 
-    // 5c. See these tries: a plan item's tries in Find shots are the ones its "now" counts, and the landing items land
-    //     as often there as on the plan
+    // 5c. See these tries: a plan item's tries in Find shots are the ones its "now" counts: every try of its kind (landed or
+    //     not) at the plan's level in the recent window, as many as the item says and landing as often as it says
     {
-      const plan = (ER.rows('plan') || []).filter((r) => ER.planShots(r));
-      const LAND = new Set(['steady', 'fast', 'fh']);
-      const wrong = [];
-      for (const r of plan) {
-        const b = q(`[data-see="${r.key}"]`);
-        if (!b) {
-          if (r.status !== 'none' || q('#plan-' + r.key)) wrong.push(r.key + ': no button');
-          continue;
+      const plan = planItems(), win = planWin();
+      const name = 'See these tries: Find shots holds the tries the plan counts';
+      if (!plan.length) skip(name, 'the plan has no item');
+      else {
+        const wrong = [];
+        let buttons = 0;
+        for (const r of plan) {
+          const b = q(`[data-see="${r.key}"]`);
+          if (!r.nowTries) {
+            if (b) wrong.push(r.key + ': a button for no tries');
+            continue;
+          }
+          if (!b) {
+            wrong.push(r.key + ': no button');
+            continue;
+          }
+          buttons += 1;
+          b.click();
+          await wait(400);
+          const s = ER.shots.chosen(), n = s.list.length, ok = s.list.filter((x) => x.ok).length;
+          if (n !== r.nowTries) wrong.push(`${r.key}: ${n} of ${r.nowTries} tries`);
+          else if (Math.abs(100 * ok / n - r.now) > 0.051) wrong.push(`${r.key}: ${(100 * ok / n).toFixed(1)} landed, plan ${r.now}`);
+          if (ER.shots.filters.level !== String(win.level) || ER.shots.filters.period !== 'recent' || ER.shots.filters.out) wrong.push(r.key + ': filters not the plan\'s level, recent window and every try');
+          if (ER.area() !== 'shots') wrong.push(r.key + ': stayed in ' + ER.area());
         }
-        b.click();
-        await wait(400);
-        const s = ER.shots.chosen(), n = s.list.length, ok = s.list.filter((x) => x.ok).length;
-        if (n !== r.nowTries) wrong.push(`${r.key}: ${n} of ${r.nowTries} tries`);
-        else if (LAND.has(r.key) && Math.abs(100 * ok / n - r.now) > 0.051) wrong.push(`${r.key}: ${(100 * ok / n).toFixed(1)} landed, plan ${r.now}`);
-        else if (LAND.has(r.key) && !(q('[data-draw="sx-summary"]') || {}).textContent.includes(r.now.toFixed(1) + '%')) wrong.push(`${r.key}: the summary does not say ${r.now}%`);
-        if (ER.area() !== 'shots') wrong.push(r.key + ': stayed in ' + ER.area());
+        check(name, buttons > 0 && !wrong.length, wrong.join('; ') || buttons + ' items');
+        q('#sx-clear').click();
+        await wait(300);
       }
-      check('See these tries: Find shots holds the tries the plan counts', plan.length >= 4 && !wrong.length, wrong.join('; ') || plan.length + ' items');
-      q('#sx-clear').click();
-      await wait(300);
     }
 
     // 5d. findings that open their evidence: the lost points on your miss (as many as the finding's rows of How you lose
@@ -1265,6 +1441,31 @@
       }
       check('online: nothing failed to load', qa('.er-fail').length === 0, qa('.er-fail').length);
       check('online: nothing hidden shows', showing().length === 0, showing().slice(0, 3).map((e) => e.className || e.id || e.tagName).join(', '));
+      {
+        // the Training plan of the online side: the ball machine plays the AI's balls, so no item carries a preset, a note
+        // about one or a Train this; See these tries opens Find shots on the item's kind with no level to pick
+        ER.go({area: 'coaching', part: ''});
+        await wait(300);
+        const its = planItems();
+        const stray = qa('#plan .er-bm, #plan .er-pnopreset, #plan [data-train]').length;
+        check('online: no ball machine preset, note or Train this on a plan item', stray === 0 && !seen(q('#ballmachine')), stray + ' on the plan');
+        const name = 'online: See these tries opens the tries the plan counts, with no level picked';
+        const it = its.find((r) => r.nowTries);
+        if (!it) skip(name, its.length ? 'no item has a try' : 'the online plan has no item');
+        else {
+          const b = q('[data-see="' + it.key + '"]');
+          if (!b) check(name, false, it.key + ': no button');
+          else {
+            b.click();
+            await wait(400);
+            const s = ER.shots.chosen(), n = s.list.length, ok = s.list.filter((x) => x.ok).length;
+            check(name, n === it.nowTries && Math.abs(100 * ok / n - it.now) <= 0.051 && ER.shots.filters.level === '' && ER.shots.filters.period === 'recent',
+              n + ' of ' + it.nowTries + ' tries, level "' + ER.shots.filters.level + '", period "' + ER.shots.filters.period + '"');
+            q('#sx-clear').click();
+            await wait(300);
+          }
+        }
+      }
       {
         // the online misses list: each kind of ball, by the way its sidespin curves too, picks exactly its balls
         ER.go({area: 'shots', part: 'explorer'});

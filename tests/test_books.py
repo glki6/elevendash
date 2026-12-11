@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 sys.path.insert(0, HERE)
 from elevendash import backup, books, cli, coach, diagnose, plans, sample, workspace  # noqa: E402
-from coachkit import valid_plan  # noqa: E402
+from coachkit import old_six_builds, valid_plan  # noqa: E402
 
 # A made-up coaching book: each section is long enough to be a passage of its own.
 BOOK = """# Practical Table Tennis
@@ -321,6 +321,7 @@ class Briefs(Base):
         cls.data = tempfile.TemporaryDirectory()
         cls.ws = workspace.init(os.path.join(cls.data.name, 'ws'))
         sample.write_logs(cls.ws.logs)
+        old_six_builds(cls)         # the coach still measures the plan's old six items (coachkit.py)
         with contextlib.redirect_stdout(io.StringIO()):
             cli.do_build(cls.ws)
         cls.pack = coach.make(cls.ws.build, 'standard')['pack']

@@ -16,6 +16,7 @@ import datetime
 import json
 import math
 import random
+import re
 import string
 
 BASE_Y, BASE_Z, ARM = 1.207, 1.800, 0.119      # metres: the launch point of a preset at position (0, 0, 0)
@@ -33,13 +34,12 @@ FILE = 'BallLauncherSettings.json'
 QUEST_DIR = 'settings'
 MARK = 'From Eleven Dashboard'
 MAX_FILE = 4 << 20              # the largest ball machine file read (a preset is under 1 KB)
-PLAN_ON = 0.15                  # an item is on the training plan from this gain on (as on the page)
 PRESET_KEYS = ('Description', 'isActive', 'position', 'direction', 'spin', 'speedAndRate', 'DataName', 'CanUpdate')
-# English only: the game's menu may have no Chinese letters.
-NAME = {'easy': 'Slower ball', 'steady': 'Slower ball', 'fast': 'Fast ball', 'bh': 'Serve to BH side', 'fh': 'Serve to FH side'}
-WHAT = {'easy': "the AI's slower balls in rallies", 'steady': "the AI's slower balls in rallies",
-        'fast': "the AI's fast balls in rallies", 'bh': "the AI's serves to your backhand side",
-        'fh': "the AI's serves to your middle or forehand side"}
+# A preset's Description says which training plan item it is for, in this fixed form (the item's key, a kind of ball, in
+# square brackets), and practice.py reads it back. A preset from before the plan's items were kinds of ball has
+# "training plan:" and no key: it is still the dashboard's (ours: Train in game replaces it) but for no item, so the
+# balls it launches count as other ball machine balls.
+ITEM = re.compile(re.escape(MARK) + r', training plan \[([A-Za-z0-9-]+)\]')
 FIELDS = ('x', 'y', 'z', 'h', 'v', 'speed', 'tb', 'lr', 'every')
 
 
@@ -93,10 +93,17 @@ TEMPLATE = {'Description': '', 'isActive': 'False',
             'DataName': '', 'CanUpdate': 'True'}
 
 
-def _preset(r, name, about, made, on):
+def item_in(description):
+    """The training plan item (its key) a preset's Description names, or None: a preset of the player's own, or one
+    from before items were kinds of ball."""
+    m = ITEM.match(str(description or ''))
+    return m[1] if m else None
+
+
+def _preset(r, title, name, made, on):
     """One plan_machine row as a preset, keys in the game's order."""
     p = json.loads(json.dumps(TEMPLATE))
-    p['Description'] = f'{MARK}, training plan: {about} with {r["kind"]}, from your recent sessions. Made {made}.'
+    p['Description'] = f'{MARK}, training plan [{r["item"]}]: {title}, from your recent sessions. Made {made}.'
     p['isActive'] = 'True' if on else 'False'
     p['position'] = {'raw': {'x': _num(r['x']), 'y': _num(r['y']), 'z': _num(r['z'])},
                      'spread': {'x': _num(r['xSpread']), 'y': _num(r['ySpread']), 'z': _num(r['zSpread'])}}
@@ -111,48 +118,35 @@ def _preset(r, name, about, made, on):
 
 
 def needs(r):
-    """Still to work on, as the page splits the plan: not at its target, and not worth under PLAN_ON points a match."""
-    return r.get('status') != 'reached' and not (r.get('gain') is not None and r['gain'] < PLAN_ON)
+    """Still to work on, as the page splits the plan: not yet at its target."""
+    return r.get('status') != 'reached'
 
 
 def choices(plan_rows, machine_rows):
     """Every item of the training plan that has ball machine settings, in the plan's order, on the AI side (the machine
-    plays the AI's balls): [(plan row, [machine rows], still to work on)]."""
-    out = []
-    rows = [r for r in plan_rows or [] if isinstance(r.get('level'), (int, float)) and not isinstance(r.get('level'), bool)
-            and isinstance(r.get('key'), str)]
-    for r in sorted(rows, key=lambda r: r.get('rank') or 0):
-        ms = sorted([m for m in machine_rows or [] if m.get('item') == r['key'] and m.get('level') == r['level']],
-                    key=lambda m: m.get('order', 0))
-        if ms:
-            out.append((r, ms, needs(r)))
-    return out
+    plays the AI's balls): [(plan row, machine row, still to work on)]. An item has one preset, a machine row of its
+    key."""
+    by_item = {m['item']: m for m in machine_rows or [] if isinstance(m.get('item'), str)}
+    rows = [r for r in plan_rows or [] if isinstance(r.get('key'), str)]
+    return [(r, by_item[r['key']], needs(r)) for r in sorted(rows, key=lambda r: r.get('rank') or 0) if r['key'] in by_item]
 
 
 def plan_items(plan_rows, machine_rows, picks=None):
-    """The items to put on the ball machine, in the plan's order: [(plan row, [machine rows])]. picks: the item keys
-    picked on the page; None means every item still to work on. Two items about the same ball (both slower-ball
-    items) give it once. ValueError for a pick that has no settings, or for none at all."""
+    """The items to put on the ball machine, in the plan's order: [(plan row, machine row)]. picks: the item keys
+    picked on the page; None means every item still to work on. ValueError for a pick that has no settings, or for
+    none at all."""
     every = choices(plan_rows, machine_rows)
     if picks is None:
-        chosen = [(r, ms) for r, ms, need in every if need]
-    else:
-        if not isinstance(picks, (list, tuple)) or not all(isinstance(k, str) for k in picks):
-            raise ValueError('items must be a list of plan item keys')
-        known = {r['key'] for r, _, _ in every}
-        unknown = [k for k in picks if k not in known]
-        if unknown:
-            raise ValueError('These items have no ball machine settings: ' + ', '.join(unknown[:5]))
-        if not picks:
-            raise ValueError('Pick at least one item to train.')
-        chosen = [(r, ms) for r, ms, _ in every if r['key'] in picks]
-    out, seen = [], set()
-    for r, ms in chosen:
-        sig = tuple(tuple(m.get(f) for f in FIELDS) for m in ms)
-        if sig not in seen:
-            seen.add(sig)
-            out.append((r, ms))
-    return out
+        return [(r, m) for r, m, need in every if need]
+    if not isinstance(picks, (list, tuple)) or not all(isinstance(k, str) for k in picks):
+        raise ValueError('items must be a list of plan item keys')
+    known = {r['key'] for r, _, _ in every}
+    unknown = [k for k in picks if k not in known]
+    if unknown:
+        raise ValueError('These items have no ball machine settings: ' + ', '.join(unknown[:5]))
+    if not picks:
+        raise ValueError('Pick at least one item to train.')
+    return [(r, m) for r, m, _ in every if r['key'] in picks]
 
 
 def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
@@ -160,8 +154,9 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
 
     current: the file now on the Quest (bytes or text). The dashboard's presets from before (Description starting with
     MARK) are taken out; the player's own are kept as they are, only switched off, so the machine sends the plan's ball
-    alone. Each picked item gets a numbered group after the player's highest number (49.1, 49.2 ...); the first
-    item's presets are switched on, the others are there to switch on in the game.
+    alone. Each picked item gets a numbered group after the player's highest number (49.1, 50.1 ...), named by the
+    item's short label (the plan row's 'short'); the first item's preset is switched on, the others are there to switch
+    on in the game. Each Description names its item (item_in).
     Returns (text, info): the file in the game's layout, and {added: [{name, number ('49.1'), group (49), on, item,
     title, title_zh}], removed, kept, top (the player's own highest number, 0 for none), items}."""
     cur = read(current)
@@ -182,16 +177,15 @@ def merge(current, plan_rows, machine_rows, picks=None, today=None, rng=None):
     nums = [int(str(p.get('DataName', '')).split('.')[0]) for p in data.values() if str(p.get('DataName', '')).split('.')[0].isdigit()]
     top = max(nums, default=0)
     added = []
-    for gi, (r, ms) in enumerate(items):
-        for i, m in enumerate(ms, 1):
-            while True:
-                sid = ''.join(rng.choice(string.ascii_uppercase) for _ in range(6))
-                if sid not in data:
-                    break
-            name = '%d.%d %s %s' % (top + 1 + gi, i, NAME.get(r['key'], r['key']), m['kind'])
-            data[sid] = _preset(m, name, WHAT.get(r['key'], r.get('title', r['key'])), today, gi == 0)
-            added.append({'name': name, 'number': '%d.%d' % (top + 1 + gi, i), 'group': top + 1 + gi, 'on': gi == 0,
-                          'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
+    for gi, (r, m) in enumerate(items):
+        while True:
+            sid = ''.join(rng.choice(string.ascii_uppercase) for _ in range(6))
+            if sid not in data:
+                break
+        name = '%d.1 %s' % (top + 1 + gi, r.get('short') or r['key'])
+        data[sid] = _preset(m, r.get('title', r['key']), name, today, gi == 0)
+        added.append({'name': name, 'number': '%d.1' % (top + 1 + gi), 'group': top + 1 + gi, 'on': gi == 0,
+                      'item': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', '')})
     _drills_in_step(new, set(removed))
     return dump(new), {'added': added, 'removed': len(removed), 'kept': len(data) - len(added), 'top': top,
                        'items': [r['key'] for r, _ in items]}
@@ -218,15 +212,16 @@ def _drills_in_step(v, removed):
     plain['shots'] += [{'shotKey': k, 'isActive': p.get('isActive', 'False')} for k, p in data.items() if k not in listed]
 
 
+MIN_BALLS = 20          # an item's ball gets a preset when the log has the settings of this many of its balls at least
 RALLY_SPREAD = 0.5      # a rally ball preset's spread, as a share of the half-width of the AI's middle half
 
 
-def spread(q1, q3, item):
+def spread(q1, q3, role):
     """A preset setting's spread from the quartiles of the AI's balls for a plan item: half the width of their middle
     half, and RALLY_SPREAD of that for a rally ball. The machine draws each setting on its own, while in the balls a
     preset comes from they go together, so at the full width a speed or an elevation at its edge sends a rally ball
-    long or into the net (builddata, plan_machine). The serve items (bh, fh) keep it whole."""
-    return (q3 - q1) / 2 * (1.0 if item in ('bh', 'fh') else RALLY_SPREAD)
+    long or into the net (builddata, plan_machine). A serve (role R, a return's ball) keeps it whole."""
+    return (q3 - q1) / 2 * (1.0 if role == 'R' else RALLY_SPREAD)
 
 
 def preset(pos, vel, rr):

@@ -1,0 +1,181 @@
+"""The training plan as the builder writes it, on the generated demo logs: a player whose plan has no item, and (with the
+finder's thresholds lowered, since the demo has too few balls to stand out under the real ones) one whose plan has the
+most items it can have. Every number is checked against the records the build itself holds."""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
+from elevendash import cli, drills, facts, kinds, machine, names, practice, trainplan  # noqa: E402
+
+PLAN_SETS = ('plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine')
+
+
+class Built(unittest.TestCase):
+    patches = {}            # the finder's thresholds for the build
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.ws = os.path.join(cls.tmp.name, 'demo')
+        if cls.patches:
+            patch = mock.patch.multiple(kinds, **cls.patches)
+            patch.start()
+            cls.addClassCleanup(patch.stop)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(['demo', cls.ws])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    @property
+    def build(self):
+        return os.path.join(self.ws, 'build')
+
+    def rows(self, name):
+        with open(os.path.join(self.build, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['rows']
+
+    def records(self):
+        """The player's shots against the AI as the finder reads them (builddata's records: speeds in 0.1 m/s, miss a string)."""
+        out = []
+        for r in facts.shots(self.build):
+            if r.get('vs') == 'AI':
+                out.append(dict(r, miss=r.get('miss') or '', inSpeed=None if r.get('inSpeed') is None else round(r['inSpeed'] * 10)))
+        return out
+
+
+class NoItems(Built):
+    """The demo player has no kind of ball that clearly costs him: the plan has no item, and says why."""
+
+    def test_the_plan_is_empty_and_well_formed(self):
+        for name in PLAN_SETS[1:]:
+            self.assertEqual(self.rows(name), [], name)
+            with open(os.path.join(self.build, name + '.json'), encoding='utf-8') as f:
+                self.assertEqual(sorted(json.load(f)), ['meta', 'rows'])
+        (w,) = self.rows('plan_window')
+        self.assertEqual((w['level'], w['items'], w['kindsClear'], w['totalGain']), (100, 0, 0, 0))
+        self.assertGreater(w['kindsRated'], 0)            # kinds were compared: none stood out
+        self.assertEqual(w['levelMatches'], sum(1 for m in self.rows('matches') if m['vs'] == 'AI' and m['level'] == 100))
+        self.assertTrue(w['recentFrom'] <= w['recentTo'] and w['recentPoints'] > 0)
+        self.assertEqual(w['recentSince'][:10], w['recentFrom'])
+
+    def test_the_online_side_has_its_window_too(self):
+        (w,) = self.rows('plan_window_h')
+        self.assertEqual(w['level'], 999)
+        self.assertEqual(w['items'], len(self.rows('plan_h')))
+
+    def test_the_shot_list_reads_the_same_window(self):
+        (w,) = self.rows('plan_window')
+        recent = [g for g in self.rows('shot_groups') if g['scope'] == 'recent']
+        self.assertTrue(recent)
+        self.assertEqual({g['from'] for g in recent}, {w['recentFrom']})
+        self.assertEqual({g['matches'] for g in recent}, {w['recentMatches']})
+
+
+class WithItems(Built):
+    patches = {'LEAST': 15, 'BAND_MIN': 5, 'Z_MIN': 0.5, 'GAP_MIN': 0.0}
+
+    def test_items_are_kinds_of_ball_ranked_by_cost(self):
+        plan = self.rows('plan')
+        self.assertEqual(len(plan), trainplan.MAX_ITEMS)
+        self.assertEqual([r['rank'] for r in plan], list(range(1, len(plan) + 1)))
+        self.assertEqual([r['gain'] for r in plan], sorted((r['gain'] for r in plan), reverse=True))
+        self.assertEqual(len({r['key'] for r in plan}), len(plan))
+        (w,) = self.rows('plan_window')
+        self.assertEqual((w['items'], w['totalGain']), (len(plan), round(sum(r['gain'] for r in plan), 1)))
+        self.assertGreaterEqual(w['kindsClear'], len(plan))
+        for r in plan:
+            k = (r['role'], r['came'], r['spin'], r['side'], r['depth'], r['pace'], r['curve'])
+            self.assertEqual(kinds.key(k), r['key'])
+            self.assertEqual(r['short'], drills.short(k))
+            self.assertIsNotNone(r['target'], r['key'])
+            self.assertIn(r['status'], ('working', 'reached'))
+            if r['status'] == 'reached':
+                self.assertEqual(r['gain'], 0)        # nothing left to gain from reaching it
+            else:
+                self.assertGreater(r['gain'], 0)
+            self.assertTrue(r['title'] and r['title_zh'] and r['why'] and r['drill'] and r['metric'])
+            self.assertIn('you miss or do not reach', r['why'])
+            self.assertEqual(r['drill'].split(' Train in game')[0], drills.words(lambda s: s)[drills.family(k).id])
+
+    def test_every_number_comes_from_the_same_tries(self):
+        # now, its tries, and the balls the ball machine preset is made from are the item's balls in the recent window
+        (w,) = self.rows('plan_window')
+        recent = [r for r in self.records() if r['level'] == w['level'] and r['match'] >= w['recentSince']]
+        for r in self.rows('plan'):
+            mine = [x for x in recent if kinds.kind(x) is not None and kinds.key(kinds.kind(x)) == r['key']]
+            self.assertEqual(len(mine), r['nowTries'], r['key'])
+            self.assertEqual(round(100 * sum(x['ok'] for x in mine) / len(mine), 1), r['now'], r['key'])
+        sessions = {s['key']: s for s in self.rows('sessions')}
+        recent_keys = {m['key'] for m in self.rows('matches') if m['vs'] == 'AI' and m['level'] == w['level'] and m['key'] >= w['recentSince']}
+        self.assertEqual(len(recent_keys), w['recentMatches'])
+        self.assertTrue(sessions)
+
+    def test_a_preset_is_made_from_the_balls_the_item_faced(self):
+        plan = {r['key']: r for r in self.rows('plan')}
+        mach = self.rows('plan_machine')
+        self.assertTrue(mach)
+        for m in mach:
+            r = plan[m['item']]
+            self.assertEqual(m['key'], m['item'])
+            self.assertEqual((m['order'], m['itemBalls']), (0, r['nowTries']))
+            self.assertGreaterEqual(m['balls'], machine.MIN_BALLS)
+            self.assertLessEqual(m['balls'], m['itemBalls'])
+            self.assertEqual(m['share'], round(100 * m['balls'] / m['itemBalls'], 1))
+            self.assertIn('Train in game puts this ball on the ball machine.', r['drill'])
+            self.assertEqual(m['kind'], names.KIND_NAME[r['spin']])
+        # an item with too few balls has no preset, and its drill does not promise one
+        for r in plan.values():
+            if r['key'] not in {m['item'] for m in mach}:
+                self.assertNotIn('Train in game', r['drill'])
+        # the preset turns back into the machine file with the item named in its Description
+        text, info = machine.merge(_empty_file(), list(plan.values()), mach, today='2026-12-01')
+        added = [p for p in machine.read(text)['shots']['data'].values() if machine.ours(p)]
+        self.assertEqual([practice.items_of(practice._flat(p))[0] for p in added], info['items'])
+        self.assertEqual({p['DataName'].split(' ', 1)[1] for p in added}, {plan[k]['short'] for k in info['items']})
+
+    def test_history_is_per_item_and_ends_at_the_plan(self):
+        plan = {r['key']: r for r in self.rows('plan')}
+        n_sessions = sum(1 for s in self.rows('sessions') if s['level'] == 100)
+        prog, hist, trend = self.rows('plan_progress'), self.rows('plan_history'), self.rows('plan_trend')
+        self.assertEqual(sorted(g['key'] for g in prog), sorted(plan))
+        for g in prog:
+            r = plan[g['key']]
+            mine = sorted((h for h in hist if h['item'] == g['key']), key=lambda h: h['session'])
+            self.assertEqual(len(mine), n_sessions)
+            self.assertEqual([h['key'] for h in mine], [f"{g['key']}|{h['session']}" for h in mine])
+            self.assertEqual(''.join(h['state'] for h in mine), g['states'])
+            self.assertEqual(g['state'], {'reached': '0', 'working': '1'}[r['status']])
+            self.assertEqual(mine[-1]['gain'], r['gain'])
+        self.assertEqual(len({h['key'] for h in hist}), len(hist))
+        for t in trend:
+            self.assertEqual(t['key'], f"{t['item']}|{t['session']}")
+            self.assertIn(t['item'], plan)
+            self.assertGreaterEqual(t['tries'], trainplan.TREND_TRIES)
+            self.assertIn(t['recent'], (0, 1))
+
+    def test_no_dataset_holds_a_level_for_an_item(self):
+        # the plan's level is in plan_window alone
+        for name in ('plan', 'plan_machine', 'plan_progress', 'plan_history', 'plan_trend'):
+            for row in self.rows(name):
+                self.assertNotIn('level', row, name)
+                self.assertNotIn('recentFrom', row, name)
+
+
+def _empty_file():
+    shots = {}
+    v = {'settingsVersion': '3', 'ballCount': '0', 'timeScale': '1', 'shuffle': 'False',
+         'shots': {'LastModified': '1/1/0001 12:00:00 AM', 'Dirty': 'False', 'Deleted': 'False', 'data': shots},
+         'showSidePanel': 'True'}
+    return machine.dump(v)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -13,11 +13,11 @@ Coordinates are "your view": your half of the table is z < 0, the AI's half z > 
 """
 import glob, json, math, os, sys
 from collections import Counter, defaultdict
-from . import health, i18n, logstore, names, parsed
+from . import drills, health, i18n, logstore, names, parsed, trainplan
 from . import kinds as ball_kinds         # "kinds" is a local name in places below
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
-from .machine import preset as machine_preset, spread as machine_spread
+from .machine import MIN_BALLS as MACHINE_MIN, preset as machine_preset, spread as machine_spread
 from .metrics import player_metrics, match_metrics, metric_sums, from_sums
 from .landing import GAP, call as landing_call
 
@@ -272,9 +272,21 @@ def replay_track(p, you, sx):
 # forehand, by thirds of the width), its depth on your half (s short, h middle, l long, by thirds), its pace (f fast,
 # names.FAST m/s or more, s slower), and its sidespin (b or B curving toward your backhand side, f or F toward your
 # forehand side, lower case light and upper case heavy, n none); - where the log does not say.
+# Two more fields stay in memory and are not packed: pw (1 when you won the point, which is what landing a kind of ball
+# is worth) and ball (the ball that came, as the settings of the game's ball machine, or None where the log does not
+# have them: the training plan's presets are made from them). They are set in the same place as cls, so a ball's kind
+# and its settings cannot disagree.
 FAST = names.FAST
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
                'since', 'rise', 'cls', 'up', 'cz', 'lx', 'lz', 'kind', 'sd', 'inSd', 'sk']
+
+
+def ball_settings(e, sx):
+    """A bat contact from a point's track as ball machine settings, mirrored to the frame where you stand at -z."""
+    if e.get('vel') is None or e.get('rr') is None:
+        return None
+    m3 = lambda v: (v[0] * sx, v[1], v[2] * sx)
+    return machine_preset(m3(e['pos']), m3(e['vel']), m3(e['rr']))
 
 
 def shot_records(p, you, sx):
@@ -293,7 +305,8 @@ def shot_records(p, you, sx):
         """Fill in what came at you: the opponent's shot j, and its first bounce on your half."""
         prev = hits[j]
         b = next((e for e in tr[at[j] + 1:at[j + 1] if j + 1 < len(at) else len(tr)] if e['k'] == 'table' and e['side'] == you), None)
-        r.update(inShot=SHOT_CODE[prev['stroke']], inSpeed=round(prev['speed'] * 10), inTop=round(prev['top']))
+        r.update(inShot=SHOT_CODE[prev['stroke']], inSpeed=round(prev['speed'] * 10), inTop=round(prev['top']),
+                 ball=ball_settings(tr[at[j]], sx))
         if prev.get('sd') is not None:
             r['inSd'] = round(prev['sd'])
         if b:
@@ -314,7 +327,8 @@ def shot_records(p, you, sx):
         r = {'n': h['n'], 'role': 'S' if i == 0 else 'R' if i == 1 else 'A', 'shot': SHOT_CODE[h['stroke']], 'ok': int(h['ok']),
              'miss': '' if h['ok'] else landing_call(fields, at[i]) or 'o', 'speed': round(h['speed'] * 10),
              'top': round(h['top']), 'win': int(bool(h.get('win'))), 'cx': round(e['pos'][0] * sx * 100), 'cy': round(e['pos'][1] * 100),
-             'cz': round(e['pos'][2] * sx * 100), 'kind': h.get('kind') or '-', 'sk': curve_letter(h.get('curve'), 'l', 'r')}
+             'cz': round(e['pos'][2] * sx * 100), 'kind': h.get('kind') or '-', 'sk': curve_letter(h.get('curve'), 'l', 'r'),
+             'pw': int(p['winner'] == you)}
         if h.get('sd') is not None:
             r['sd'] = round(h['sd'])
         v = e.get('vel')
@@ -334,7 +348,7 @@ def shot_records(p, you, sx):
         out.append(r)
     last = hits[-1]
     if last['side'] != you and last['ok'] and p['winner'] != you:           # it landed and you never touched it
-        r = {'n': last['n'] + 1, 'role': 'R' if len(hits) == 1 else 'A', 'shot': 'X', 'ok': 0, 'miss': 'x', 'win': 0}
+        r = {'n': last['n'] + 1, 'role': 'R' if len(hits) == 1 else 'A', 'shot': 'X', 'ok': 0, 'miss': 'x', 'win': 0, 'pw': 0}
         incoming(r, len(hits) - 1, None)
         out.append(r)
     return out
@@ -525,7 +539,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
         r['session'] = f"{ms[0]['date']} {ms[0]['start']}"; r['sessionMatch'] = i + 1
 # every dataset of sums, in the order written. A pass with no matches of its own (you only play online, or only the
 # AI) writes them empty, so nothing of an earlier build is left standing.
-SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan', 'plan_trend', 'plan_machine', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
+SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_machine', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
            'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
 if not scope_ms:
@@ -669,353 +683,6 @@ if scope_ms:
             matches_before[r['level']] += 1
     write('sessions', session_rows)
     write('session_notes', session_notes)
-
-    # ---------------- training plan ----------------
-    # Built for the AI level you have been playing lately. Everything you hit falls in exactly one of five parts
-    # (serve; return from the backhand side; return from the middle or forehand side; rally shot against a slower ball;
-    # rally shot against a fast ball). Each part is counted on one thing, except the slower ball, which is counted on two
-    # that work separately (how often it lands, and how often you hit it firmly), so the estimated gains can be added up.
-    #   now    = your recent sessions at that level, pooled (the latest ones holding at least RECENT_POINTS points)
-    #   target = what your better matches among those recent ones reach (plan_target)
-    #   gain   = tries a match x (target - now) x what one more success is worth in points, from all your points there
-    PACE, HARD, RECENT_POINTS, MIN_TARGET = names.FAST, names.HARD, 1000, 40      # m/s, m/s, points, tries
-    # A target comes from the same recent matches as now, not from the matches you won: picking matches by their result
-    # picks the ones where things went your way, partly by luck, and that sets every target too high; and older matches
-    # would hold it back as you improve. Each match's number is pulled toward your average over them, by as much as
-    # chance explains: a match with few tries moves little, and when your matches differ no more than chance would make
-    # them, they all sit at the average and there is no gap. The target is the number a quarter of those matches reach
-    # or beat. An item has no target until TARGET_MATCHES of them have TARGET_TRIES tries.
-    TARGET_SHARE, TARGET_MATCHES, TARGET_TRIES, TARGET_PULL_MAX = 0.75, 10, 5, 1000
-
-
-    def plan_target(tallies, num, den):
-        """(the target from 0 to 1, or None; the matches it comes from) for one plan number, from match tallies."""
-        ms = [c for c in tallies if c[den] >= TARGET_TRIES]
-        if len(ms) < TARGET_MATCHES:
-            return None, len(ms)
-        avg = sum(c[num] for c in ms) / sum(c[den] for c in ms)
-        spread = sum((c[num] / c[den] - avg) ** 2 for c in ms) / len(ms)          # how much the matches differ
-        chance = sum(avg * (1 - avg) / c[den] for c in ms) / len(ms)              # how much chance alone would make them
-        pull = TARGET_PULL_MAX if spread <= chance else min(TARGET_PULL_MAX, avg * (1 - avg) / (spread - chance))
-        xs = sorted((c[num] + pull * avg) / (c[den] + pull) for c in ms)
-        at = TARGET_SHARE * (len(xs) - 1)
-        lo = int(at)
-        return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (at - lo), len(ms)
-
-
-    def plan_tally(items):
-        c = Counter()
-        for you, p in items:
-            hits, won = p['hits'], p['winner'] == you
-            c['pts'] += 1; c['won'] += won
-            if not hits:
-                continue
-            sv, sx = hits[0], 1 if you == 'A' else -1
-            rb = next((b for b in p['bounces'] if b['side'] != sv['side']), None)
-            if sv['side'] == you:
-                top = sv.get('kind') == 'T'          # heavy topspin: it lands rolling or more and kicks on
-                c['sv'] += 1; c['svTop'] += top; c['svTopWon'] += top and won; c['svFlatWon'] += (not top) and won
-                if rb:
-                    band = {'short': 'svShort', 'middle': 'svMid', 'long': 'svLong'}[DEPTH_OF(rb['pos'][2])]
-                    c[band] += 1; c[band + 'Won'] += won
-            for i, h in enumerate(hits):
-                if h['side'] != you or h['serve'] or i == 0:
-                    continue
-                ok, pace = h['ok'], h['speed'] >= PACE
-                if h['n'] == 2:
-                    if rb and SIDE_OF(rb['pos'][0] * sx) == BH:  # the serve came to your backhand side
-                        c['bh'] += 1; c['bhOk'] += ok; c['bhWon'] += won; c['bhPace'] += pace
-                    else:
-                        c['fh'] += 1; c['fhOk'] += ok; c['fhWon'] += won; c['fhOkWon'] += ok and won; c['fhPace'] += pace
-                        k = 'fhHard' if h['speed'] >= HARD else 'fhFirm' if pace else 'fhSoft'
-                        c[k] += 1; c[k + 'Ok'] += ok; c[k + 'Won'] += won
-                elif hits[i - 1]['speed'] >= PACE:
-                    c['fast'] += 1; c['fastOk'] += ok; c['fastOkWon'] += ok and won
-                else:
-                    k = 'easyPace' if pace else 'easySoft'
-                    c['easy'] += 1; c['easyOk'] += ok; c['easyOkWon'] += ok and won; c[k] += 1; c[k + 'Ok'] += ok; c[k + 'Won'] += won
-        return c
-
-
-    fr = lambda c, a, b: c[a] / c[b] if c[b] else None       # a share from 0 to 1, or None
-    pf = lambda x: '–' if x is None else f'{100 * x:.1f}%'
-    # key, title, what is counted, numerator, denominator, what one more success is worth in points, drill
-    PLAN = [
-        ('easy', W('Put pace on the slower ball'), W("Rally shots hit at 10 m/s or more when the AI's ball comes in under 10 m/s"),
-         'easyPace', 'easy', lambda c: (fr(c, 'easyPaceWon', 'easyPace') or 0) - (fr(c, 'easySoftWon', 'easySoft') or 0),
-         W("Have slow balls fed to you (the ball machine, or the AI at a low level) and play every one as a firm topspin stroke: "
-           "not a push, not a smash. Sets of 20, counting the ones that land. Once 15 land, have the feed moved around.")),
-        ('steady', W('Keep the slower ball on the table'), W("Rally shots you land when the AI's ball comes in under 10 m/s"),
-         'easyOk', 'easy', lambda c: fr(c, 'easyOkWon', 'easyOk') or 0,
-         W("Rally at a steady, firm pace with the ball machine, or with the AI at a level you beat comfortably, and count shots "
-           "in a row, starting again at every miss. Aim for runs of 10 before you go back to matches.")),
-        ('fast', W('Get the fast ball back'), W("Shots you land when the AI's ball arrives at 10 m/s or more"),
-         'fastOk', 'fast', lambda c: fr(c, 'fastOkWon', 'fastOk') or 0,
-         W("Have hard balls sent at you and only block them: short stroke, bat angle closed, no backswing. Sets of 20. "
-           "Add pace of your own only after 12 go back.")),
-        ('bh', W('A firmer backhand return'), W('Points won when the AI serves to your backhand side'),
-         'bhWon', 'bh', lambda c: 1.0,
-         W("Serve practice to your backhand side only. Return every serve with a short topspin backhand at a corner, firm enough "
-           "that it cannot be attacked. Sets of 20 serves.")),
-        ('fh', W('Land the other returns'), W("Returns you land when the AI serves to the middle or your forehand side"),
-         'fhOk', 'fh', lambda c: fr(c, 'fhOkWon', 'fhOk') or 0,
-         W("Serve practice to the middle and your forehand side. Keep attacking, at three-quarter pace, aiming a hand's width "
-           "inside the lines. Sets of 20 serves, aiming for 15 on the table.")),
-        ('serve', W('Serve with heavy topspin'), W('Serves you hit with heavy topspin'),
-         'svTop', 'sv', lambda c: (fr(c, 'svTopWon', 'svTop') or 0) - ((c['svFlatWon'] / (c['sv'] - c['svTop'])) if c['sv'] > c['svTop'] else 0),
-         W("Ten minutes of serves on their own: heavy topspin, to both corners, bouncing in the middle of the AI's half rather "
-           "than close to the net.")),
-    ]
-
-
-    def plan_why(key, c, m):
-        """One or two sentences of evidence for a plan item, from every point at the plan's level (c) over m matches."""
-        if key == 'easy':
-            a, b = fr(c, 'easyPaceOk', 'easyPace'), fr(c, 'easySoftOk', 'easySoft')
-            s = T("When the AI's ball comes in under {pace} m/s and you answer at {pace} m/s or more, you win {firm} of those points. "
-                  "When you answer slower, you win {soft}.",
-                  pace=PACE, firm=pf(fr(c, 'easyPaceWon', 'easyPace')), soft=pf(fr(c, 'easySoftWon', 'easySoft')))
-            if a is not None and b is not None:
-                s += (T(' The firmer shot lands {a} of the time and the slower one {b}, so holding back buys no safety.', a=pf(a), b=pf(b))
-                      if a >= b - 0.02 else T(' The firmer shot lands {a} of the time, the slower one {b}.', a=pf(a), b=pf(b)))
-            return s
-        if key == 'steady':
-            kw = dict(n=f"{c['easy'] / m:.0f}", pace=PACE, land=pf(fr(c, 'easyOk', 'easy')), won=pf(fr(c, 'easyOkWon', 'easyOk')))
-            if (fr(c, 'easyOkWon', 'easyOk') or 0) > 0.5 and c['easy'] > c['fast'] + c['bh'] + c['fh']:
-                return T('About {n} of your rally shots a match are against balls under {pace} m/s, more than your returns and your shots '
-                         'against fast balls put together, and {land} of them land. When one lands you go on to win the point '
-                         '{won} of the time, so every extra ball on the table is worth over half a point.', **kw)
-            return T('About {n} of your rally shots a match are against balls under {pace} m/s and {land} of them land. '
-                     'When one lands you go on to win the point {won} of the time.', **kw)
-        if key == 'fast':
-            return T('About {n} balls a match reach you at {pace} m/s or more and you put {back} of them back, against {slow} of slower '
-                     'balls. When one does go back, you win the point {won} of the time.',
-                     n=f"{c['fast'] / m:.0f}", pace=PACE, back=pf(fr(c, 'fastOk', 'fast')), slow=pf(fr(c, 'easyOk', 'easy')),
-                     won=pf(fr(c, 'fastOkWon', 'fastOk')))
-        if key == 'bh':
-            return T('The AI serves to your backhand side about {n} times a match and you win {won} of those points, against {other} on '
-                     'its other serves. The returns land about as often on both sides ({bh} and {fh}), but only {pace_bh} of the backhand '
-                     'ones are hit at {pace} m/s or more, against {pace_fh} of the others.',
-                     n=f"{c['bh'] / m:.0f}", won=pf(fr(c, 'bhWon', 'bh')), other=pf(fr(c, 'fhWon', 'fh')), bh=pf(fr(c, 'bhOk', 'bh')),
-                     fh=pf(fr(c, 'fhOk', 'fh')), pace_bh=pf(fr(c, 'bhPace', 'bh')), pace=PACE, pace_fh=pf(fr(c, 'fhPace', 'fh')))
-        if key == 'fh':
-            a, b = fr(c, 'fhHardOk', 'fhHard'), fr(c, 'fhFirmOk', 'fhFirm')
-            wa, wb = fr(c, 'fhHardWon', 'fhHard'), fr(c, 'fhFirmWon', 'fhFirm')
-            if None not in (a, b, wa, wb) and b > a + 0.05 and wb >= wa - 0.03:
-                return T('From the middle and forehand side, your returns at {hard} m/s or more land {a} of the time and win {wa} of '
-                         'points. At {pace} to {hard} m/s they land {b} and win {wb}: taking a little off costs you nothing.',
-                         hard=HARD, pace=PACE, a=pf(a), b=pf(b), wa=pf(wa), wb=pf(wb))
-            return T('You land {land} of returns from the middle and forehand side, and win {won} of the points when one lands.',
-                     land=pf(fr(c, 'fhOk', 'fh')), won=pf(fr(c, 'fhOkWon', 'fhOk')))
-        flat = c['sv'] - c['svTop']
-        s = T('Your heavy topspin serves win {top} of points and your other serves {other}.',
-              top=pf(fr(c, 'svTopWon', 'svTop')), other=pf(c['svFlatWon'] / flat if flat else None))
-        if c['svShort'] >= MIN_TARGET and c['svMid'] >= MIN_TARGET:
-            s += T(" Serves that bounce in the third of the AI's half nearest the net win {short}; those in its middle third win {mid}.",
-                   short=pf(fr(c, 'svShortWon', 'svShort')), mid=pf(fr(c, 'svMidWon', 'svMid')))
-        return s
-
-
-    recent_pts = Counter()
-    for row in session_rows[-5:]:
-        recent_pts[row['level']] += row['points']
-    plan_level = recent_pts.most_common(1)[0][0]
-    # every session with a match at the plan's level, its other matches left out (sess_items): a session is mostly at
-    # one level, but one that mixed levels still holds plan-level points, and the plan's totals count them
-    lv_sessions = [(row, ms) for row, ms in zip(session_rows, sessions) if any(r['level'] == plan_level for r in ms)]
-    sess_items = lambda ms: [(scope_items[r['key']][0], p) for r in ms for p in scope_items[r['key']][1] if r['level'] == plan_level]
-    sess_tallies = [(row, plan_tally(sess_items(ms))) for row, ms in lv_sessions]
-    # and each of their matches at the plan's level on its own, for the targets
-    match_tallies = [[plan_tally([(scope_items[r['key']][0], p) for p in scope_items[r['key']][1]]) for r in ms if r['level'] == plan_level]
-                     for _, ms in lv_sessions]
-    n_recent, c_recent = 0, Counter()
-    while n_recent < len(sess_tallies) and c_recent['pts'] < RECENT_POINTS:
-        n_recent += 1
-        c_recent.update(sess_tallies[-n_recent][1])
-    c_before = Counter()
-    for _, c in sess_tallies[:-n_recent]:
-        c_before.update(c)
-    lv_ms = [r for r in scope_ms if r['level'] == plan_level]
-    c_all = plan_tally(level_items[plan_level])
-    per_match = c_all['pts'] / len(lv_ms)
-    recent_rate = c_recent['won'] / c_recent['pts']
-    plan, plan_trend = [], []
-    for key, title, metric, num, den, worth, drill in PLAN:
-        now, was = fr(c_recent, num, den), fr(c_before, num, den)
-        target, t_matches = plan_target([c for cs in match_tallies[len(match_tallies) - n_recent:] for c in cs], num, den)
-        tries = c_all[den] / len(lv_ms)
-        gain = None if target is None or now is None else max(0.0, tries * (target - now) * worth(c_all))
-        move = 0        # 1 = recent sessions clearly above the earlier ones, -1 = clearly below
-        if was is not None and now is not None and c_recent[den] >= MIN_TRIES and c_before[den] >= MIN_BASE:
-            pool = (c_recent[num] + c_before[num]) / (c_recent[den] + c_before[den])
-            se = math.sqrt(pool * (1 - pool) * (1 / c_recent[den] + 1 / c_before[den]))
-            move = 0 if not se or abs(now - was) / se < MIN_Z else 1 if now > was else -1
-        row = {'key': key, 'now': pc(c_recent[num], c_recent[den]), 'nowTries': c_recent[den],
-               'was': pc(c_before[num], c_before[den]), 'all': pc(c_all[num], c_all[den]),
-               'target': None if target is None else r1(100 * target), 'targetMatches': t_matches,
-               'perMatch': r1(tries), 'gain': None if gain is None else round(gain, 2), 'move': move,
-               'status': 'none' if gain is None else 'reached' if now >= target else 'gap'}
-        for f, v in (('title', title), ('metric', metric), ('why', plan_why(key, c_all, len(lv_ms))), ('drill', drill)):
-            put(row, f, v)
-        plan.append(row)
-        for row, c in sess_tallies:
-            if c[den] >= MIN_TRIES:
-                plan_trend.append({'key': f"{key}|{row['n']}", 'item': key, 'session': row['n'], 'sessionKey': row['key'],
-                                   'date': row['date'], 'value': pc(c[num], c[den]), 'tries': c[den],
-                                   'recent': int(row['n'] >= sess_tallies[-n_recent][0]['n'])})
-    plan.sort(key=lambda r: -(r['gain'] or 0))      # stable: equal gains keep the order above
-    total_gain = sum(r['gain'] or 0 for r in plan)
-    for i, r in enumerate(plan):
-        r.update({'rank': i + 1, 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
-                  'recentSessions': n_recent, 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
-                  'recentFrom': sess_tallies[-n_recent][0]['date'], 'recentTo': sess_tallies[-1][0]['date'],
-                  'pointsPerMatch': r1(per_match), 'wonPerMatch': r1(per_match * recent_rate),
-                  'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(total_gain)})
-    write('plan', plan)
-    write('plan_trend', plan_trend)
-
-    # ---------------- plan_machine: each plan item's ball as settings for the game's own ball machine ----------------
-    # The ball an item is about, over the same recent sessions as its number now: the AI's slower rally balls (both
-    # slower-ball items), its fast ones, its serves to your backhand side, its serves to the middle or your forehand
-    # side. Serve with heavy topspin has none. Each ball as it left the AI's bat turns into ball machine settings
-    # (machine.py). The balls are split by spin kind as everywhere else on the page (names.py: heavy backspin, light
-    # backspin, topspin, heavy topspin; one preset between kinds would throw neither), and each kind that is at least
-    # MACHINE_SHARE of the item's balls, with MACHINE_MIN balls or more, gets a preset: each setting the median over its
-    # balls, its spread half the width of their middle half, halved again for rally balls (machine.spread; the
-    # machine adds up to the spread either way at random).
-    # The game runs several presets in turn, or shuffled. Rally balls come as often as the AI's do in your rallies (the
-    # median time between two of its shots); serves every 2 s. The machine adds about MACHINE_ADDS seconds of its own to
-    # the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26, 0.94 gave
-    # 1.14), so 'every' is the setting that gives that time between balls.
-    # The machine draws each setting on its own, evenly within its spread (the logged launches of the dashboard's
-    # presets: quartiles at half the spread either way, no correlation between settings). A rally preset comes from
-    # balls the player played, so balls that landed, and in those the settings go together: a ball at the edge of its
-    # speed or its elevation has the rest that keeps it on the table. Drawn on its own, the speed or the elevation alone
-    # at the edge of the full width sends the ball long or into the net (the flight model of the logs, measured on one
-    # player's presets and practice, 2026-12-10); at half of it nearly all land, at the cost of a little variety. So a
-    # rally ball's spread is machine.RALLY_SPREAD of that half-width. Serves keep it whole: the flight model reads a
-    # serve's two bounces too poorly to say.
-    MACHINE_MIN, MACHINE_SHARE, MACHINE_SERVE_EVERY, MACHINE_ADDS = 20, 0.15, 2.0, 0.2
-    MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
-    MACHINE_BALL = {'easy': 'easy', 'steady': 'easy', 'fast': 'fast', 'bh': 'bh', 'fh': 'fh'}
-
-
-    def quantile(xs, f):
-        at = f * (len(xs) - 1)
-        lo = int(at)
-        return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (at - lo)
-
-
-    def ball_settings(e, sx):
-        """A bat contact from a point's track as ball machine settings, mirrored to the frame where you stand at -z."""
-        if e.get('vel') is None or e.get('rr') is None:
-            return None
-        m3 = lambda v: (v[0] * sx, v[1], v[2] * sx)
-        return machine_preset(m3(e['pos']), m3(e['vel']), m3(e['rr']))
-
-
-    machine_balls, machine_gaps = defaultdict(list), []
-    for you, p in [it for _, ms in lv_sessions[len(lv_sessions) - n_recent:] for it in sess_items(ms)]:
-        hits, sx = p['hits'], 1 if you == 'A' else -1
-        trk = [e for e in p.get('track') or [] if e['k'] == 'hit']
-        if not hits or len(trk) != len(hits):
-            continue
-        rb = next((b for b in p['bounces'] if b['side'] != hits[0]['side']), None)
-        if hits[0]['side'] != you and rb:
-            s = ball_settings(trk[0], sx)
-            if s:
-                machine_balls['bh' if SIDE_OF(rb['pos'][0] * sx) == BH else 'fh'].append((spin_kind(hits[0]), s))
-        for i, h in enumerate(hits):
-            if h['side'] != you or h['serve'] or i == 0 or h['n'] == 2:
-                continue
-            s = ball_settings(trk[i - 1], sx)
-            if s:
-                machine_balls['fast' if hits[i - 1]['speed'] >= PACE else 'easy'].append((spin_kind(hits[i - 1]), s))
-        theirs = [e['gt'] for e, h in zip(trk, hits) if h['side'] != you and not h['serve'] and e.get('gt') is not None]
-        machine_gaps += [b - a for a, b in zip(theirs, theirs[1:]) if 0.4 < b - a < 4]
-    machine_gaps.sort()
-    rally_every = round(quantile(machine_gaps, 0.5), 2) if len(machine_gaps) >= MACHINE_MIN else 1.5
-    plan_machine = []
-    for key, *_ in PLAN:
-        balls = machine_balls.get(MACHINE_BALL.get(key), [])
-        kinds = [(k, [s for kk, s in balls if kk == k]) for k in (names.KIND_NAME[c] for c in names.KINDS)]
-        kinds = [(k, bs) for k, bs in kinds if len(bs) >= MACHINE_MIN and len(bs) >= MACHINE_SHARE * len(balls)]
-        for order, (kind, bs) in enumerate(sorted(kinds, key=lambda t: -len(t[1]))):
-            row = {'key': f'{key}|{kind}', 'item': key, 'kind': kind, 'order': order, 'level': plan_level, 'balls': len(bs),
-                   'itemBalls': len(balls), 'share': pc(len(bs), len(balls)),
-                   'every': round(max(0.3, (MACHINE_SERVE_EVERY if key in ('bh', 'fh') else rally_every) - MACHINE_ADDS), 2)}
-            for f, nd in MACHINE_FIELDS:
-                xs = sorted(b[f] for b in bs)
-                row[f] = round(quantile(xs, 0.5), nd) + 0.0
-                row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), key), nd) + 0.0
-            plan_machine.append(row)
-    write('plan_machine', plan_machine)
-
-    # ---------------- plan progress: each item since it joined the list ----------------
-    # The plan keeps no history: it is rebuilt from the logs at every update. So the same sums are done again as they would
-    # have stood after each earlier session at the plan's level (the sessions up to that one only), which gives every item a
-    # state session by session: on the list (1), already working (0: at its target, or worth under PLAN_KEEP points a
-    # match) or without a target yet (-). An item joined the list at the first session that put it there. Its number then
-    # (the recent sessions as they stood at that session) is set against its number over the sessions played since, with
-    # the same one-in-ten rule for calling a change clear. An item joins when its number is low, and a low number is partly
-    # bad luck, so some rise afterwards would come without any practice: read a small rise with that in mind.
-    PLAN_KEEP = 0.15        # points a match; the page uses the same value to split the list from "Already working"
-    sess_n = [sum(r['level'] == plan_level for r in ms) for _, ms in lv_sessions]
-
-
-    def plan_asof(k):
-        """The plan as it stood after session k (an index into sess_tallies): {item: state, gain, and the recent tallies}."""
-        rec, n = Counter(), 0
-        while n <= k and rec['pts'] < RECENT_POINTS:
-            rec.update(sess_tallies[k - n][1])
-            n += 1
-        tot = Counter()
-        for j in range(k + 1):
-            tot.update(sess_tallies[j][1])
-        m, out = sum(sess_n[:k + 1]), {}
-        for key, _title, _metric, num, den, worth, _drill in PLAN:
-            now, target = fr(rec, num, den), plan_target([c for cs in match_tallies[k + 1 - n:k + 1] for c in cs], num, den)[0]
-            gain = None if target is None or now is None else round(max(0.0, tot[den] / m * (target - now) * worth(tot)), 2)
-            state = '-' if gain is None else '0' if now >= target or gain < PLAN_KEEP else '1'
-            out[key] = {'state': state, 'gain': gain, 'num': rec[num], 'den': rec[den]}
-        return out
-
-
-    plan_hist = [plan_asof(k) for k in range(len(sess_tallies))]
-    for r in plan:      # the last step of the history is the plan itself (a difference is a bug: say so, do not stop)
-        if plan_hist[-1][r['key']]['gain'] != r['gain']:
-            print(f"warning: plan history ends at {plan_hist[-1][r['key']]['gain']} for {r['key']}, the plan says {r['gain']}",
-                  file=sys.stderr)
-    plan_progress = []
-    for key, title, metric, num, den, worth, drill in PLAN:
-        states = ''.join(h[key]['state'] for h in plan_hist)
-        run = len(states.rstrip(states[-1]))      # where the latest unbroken run of the current state began
-        row = {'key': key, 'level': plan_level, 'state': states[-1], 'states': states, 'ever': int('1' in states),
-               'runSession': sess_tallies[run][0]['n'], 'runDate': sess_tallies[run][0]['date'],
-               'sessionsKnown': len(states) - states.count('-')}
-        if row['ever']:
-            e = states.index('1')
-            then, since = plan_hist[e][key], Counter()
-            for _, c in sess_tallies[e + 1:]:
-                since.update(c)
-            move = 0
-            if then['den'] >= MIN_TRIES and since[den] >= MIN_TRIES:
-                pool = (then['num'] + since[num]) / (then['den'] + since[den])
-                se = math.sqrt(pool * (1 - pool) * (1 / then['den'] + 1 / since[den]))
-                d = since[num] / since[den] - then['num'] / then['den']
-                move = 0 if not se or abs(d) / se < MIN_Z else 1 if d > 0 else -1
-            row.update({'session': sess_tallies[e][0]['n'], 'sessionKey': sess_tallies[e][0]['key'], 'date': sess_tallies[e][0]['date'],
-                        'sessionsOn': states[e:].count('1'), 'sessionsFrom': len(states) - e,
-                        'sessionsSince': len(states) - 1 - e, 'matchesSince': sum(sess_n[e + 1:]),
-                        'then': pc(then['num'], then['den']), 'thenTries': then['den'], 'thenGain': then['gain'],
-                        'since': pc(since[num], since[den]), 'sinceTries': since[den], 'move': move})
-        plan_progress.append(row)
-    write('plan_progress', plan_progress)
-    # plan_history: every item's state after each session at the plan's level, with what it was worth then. The page draws
-    # from it when each item joined the plan, whether it left and whether it came back.
-    write('plan_history', [{'key': f"{key}|{row['n']}", 'item': key, 'session': row['n'], 'sessionKey': row['key'], 'date': row['date'],
-                            'state': h[key]['state'], 'gain': h[key]['gain']}
-                           for key, *_ in PLAN for (row, _c), h in zip(sess_tallies, plan_hist)])
 
     # ---------------- form: your latest matches at a level, and how a session goes from its first match to its last ----------------
     # form: one row per AI match, in order at its level, with the share of matches and of points won over the last 10, 20
@@ -1542,40 +1209,181 @@ if scope_ms:
                 wvl.append({'key': f'{lvl}|{res}', 'level': lvl, 'result': res,
                             'matches': sum(1 for r in ms if r['result'] == res), **agg(its)})
 
-    # ---------------- shot explorer: the kinds of ball that cost you most ----------------
-    # At the plan's level, your returns are grouped by the serve (side, spin, depth) and your rally shots by the ball that
-    # came: chops and pushes (any backspin off the bat) as one kind, every other ball by spin kind, side, fast or slower;
-    # returns and those balls also by the way the ball's sidespin curves it, if it has any
-    # (kinds.py; the names are names.py's). A try is a ball you
-    # hit or one that landed untouched; it fails when you miss it or never reach it. A group's cost is how many more of
-    # its balls fail in a match than would in your other balls of the same role that came at the same speeds (kinds.finder). Two scopes: recent (every match at
-    # that level from the plan's recent sessions on) and all.
-    assert FAST == PACE
-    TOP_GROUPS = 8
+    # ---------------- the names of kinds of ball, for the plan's titles and the misses list ----------------
     SIDE_TO = {'B': W('to your backhand side'), 'M': W('into the middle'), 'F': W('to your forehand side')}
     PACE_WORD = {'f': W('fast'), 's': W('slower')}
     CURVE_TO = {'bB': W('sidespin curving toward your backhand side'), 'fF': W('sidespin curving toward your forehand side')}
     C_SPIN = names.KIND_NAME
     C_DEPTH = {v: k for k, v in names.DEPTH_LETTER.items()}
+
+
+    def kind_label(kind):
+        """A kind of ball (kinds.kind's tuple) in words: the misses list's label, and the training plan's title."""
+        role, came, spin, side, depth, pace, curve = kind
+        if role == 'R':
+            where = type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side], C_SPIN[spin], C_DEPTH[depth])
+            return T('Returns of serves: {type}', type=lower(join(', ', [where, CURVE_TO[curve]], '、') if curve in CURVE_TO else where))
+        if came:
+            return T('Rally shots against {spin} (chops and pushes)', spin=SPIN_WORD[C_SPIN[spin]])
+        if curve in CURVE_TO:
+            return T('Rally shots against {pace} {spin} {side}, with {curve}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
+                     side=SIDE_TO[side], curve=CURVE_TO[curve])
+        return T('Rally shots against {pace} {spin} {side}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]], side=SIDE_TO[side])
+
+
+    # ---------------- training plan ----------------
+    # Built for the AI level you have been playing lately, from the finder (kinds.py): one item for each kind of ball you
+    # clearly miss or do not reach more often than other balls that came just as fast, the most costly first, at most
+    # MAX_ITEMS. trainplan.py has the numbers (now, target, cost) and why each is counted as it is, and drills.py what to
+    # practise for each family of kinds. Everything about the plan's level and its recent window, which holds for a player
+    # with no item too, is in plan_window.
+    #   plan_window    one row: the level, the recent window and the plan's total, and how many kinds were rated
+    #   plan           one row for each item
+    #   plan_trend     each item's share landed in every session with enough tries
+    #   plan_progress  when each item joined the plan and how its number has gone since
+    #   plan_history   each item's state after each session, worked out as the plan's rules would have then
+    #   plan_machine   each item's ball as settings for the game's own ball machine
+    recent_pts = Counter()
+    for row in session_rows[-5:]:
+        recent_pts[row['level']] += row['points']
+    plan_level = recent_pts.most_common(1)[0][0]
+    lv_ms = [r for r in scope_ms if r['level'] == plan_level]
+    # every session with a match at the plan's level, its other matches left out: a session is mostly at one level, but
+    # one that mixed levels still holds plan-level points, and the plan counts them
+    lv_sessions = [(row, [r for r in ms if r['level'] == plan_level]) for row, ms in zip(session_rows, sessions)
+                   if any(r['level'] == plan_level for r in ms)]
+    lv_plan = trainplan.Level([trainplan.Session(row['n'], row['key'], row['date'], len(ms), sum(len(scope_items[r['key']][1]) for r in ms),
+                                               ball_kinds.Tally(rec for r in ms for rec in shot_items.get(r['key'], [])))
+                             for row, ms in lv_sessions])
+    n_start = lv_plan.start()
+    recent_sessions = lv_sessions[n_start:]
+    # the recent window's matches: every plan-level match from the first recent session on (a match key is its date and
+    # start, so the page can pick the same ones by comparing keys)
+    recent_since = recent_sessions[0][0]['key']
+    recent_ms = [r for r in lv_ms if r['key'] >= recent_since]
+    c_all = tally(level_items[plan_level])
+    c_recent = tally([(scope_items[r['key']][0], p) for r in recent_ms for p in scope_items[r['key']][1]])
+    per_match = c_all['pts'] / len(lv_ms)
+    recent_rate = c_recent['won'] / c_recent['pts']
+    plan_stand, n_rated, n_clear = lv_plan.plan()
+    plan_hist = lv_plan.history(plan_stand)
+
+    # the ball machine: each item's balls, the ones its tries faced in the recent window (records carry the ball that came,
+    # as settings, from the same place as the kind), as one preset each. Each setting is the median over its balls, its
+    # spread half the width of their middle half, and for a rally ball RALLY_SPREAD of that (machine.spread; the machine
+    # adds up to the spread either way at random, drawing each setting on its own. The balls a rally preset comes from
+    # were played, so in them the settings go together: a ball at the edge of its speed or its elevation has the rest that
+    # keeps it on the table. Drawn on its own, the speed or the elevation alone at the edge of the full width sends the
+    # ball long or into the net (the flight model of the logs, measured on one player's presets and practice, 2026-12-10);
+    # at half of it nearly all land, at the cost of a little variety. Serves keep the whole spread: the flight model reads
+    # a serve's two bounces too poorly to say). An item with fewer than MACHINE_MIN balls with settings gets no preset.
+    # The game runs several presets in turn, or shuffled. Rally balls come as often as the AI's do in your rallies (the
+    # median time between two of its shots); serves every MACHINE_SERVE_EVERY s. The machine adds about MACHINE_ADDS seconds
+    # of its own to the seconds per launch it is set to (in the logs: 1.18 set gave a ball every 1.38 s, 1.05 gave 1.26,
+    # 0.94 gave 1.14), so 'every' is the setting that gives that time between balls.
+    MACHINE_SERVE_EVERY, MACHINE_ADDS = 2.0, 0.2
+    MACHINE_FIELDS = (('x', 2), ('y', 2), ('z', 2), ('h', 1), ('v', 1), ('speed', 2), ('tb', 1), ('lr', 1))
+
+
+    def quantile(xs, f):
+        at = f * (len(xs) - 1)
+        lo = int(at)
+        return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (at - lo)
+
+
+    item_balls = defaultdict(list)          # item key -> the ball of each of its tries in the recent window (None: no settings)
+    for r in recent_ms:
+        for rec in shot_items.get(r['key'], []):
+            k = ball_kinds.kind(rec)
+            if k is not None:
+                item_balls[ball_kinds.key(k)].append(rec.get('ball'))
+    shot_gaps = []                               # the seconds between the opponent's shots in the recent sessions
+    for r in recent_ms:
+        you, pts = scope_items[r['key']]
+        for p in pts:
+            trk = [e for e in p.get('track') or [] if e['k'] == 'hit']
+            if p['hits'] and len(trk) == len(p['hits']):
+                theirs = [e['gt'] for e, h in zip(trk, p['hits']) if h['side'] != you and not h['serve'] and e.get('gt') is not None]
+                shot_gaps += [b - a for a, b in zip(theirs, theirs[1:]) if 0.4 < b - a < 4]
+    shot_gaps.sort()
+    rally_every = round(quantile(shot_gaps, 0.5), 2) if len(shot_gaps) >= MACHINE_MIN else 1.5
+    plan_machine = {}
+    for s in plan_stand:
+        bs = [b for b in item_balls[s.key] if b]
+        if len(bs) < MACHINE_MIN:
+            continue
+        role = s.kind[0]
+        row = {'key': s.key, 'item': s.key, 'kind': names.KIND_NAME[s.kind[2]], 'order': 0, 'balls': len(bs), 'itemBalls': len(item_balls[s.key]),
+               'share': pc(len(bs), len(item_balls[s.key])),
+               'every': round(max(0.3, (MACHINE_SERVE_EVERY if role == 'R' else rally_every) - MACHINE_ADDS), 2)}
+        for f, nd in MACHINE_FIELDS:
+            xs = sorted(b[f] for b in bs)
+            row[f] = round(quantile(xs, 0.5), nd) + 0.0
+            row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), role), nd) + 0.0
+        plan_machine[s.key] = row
+
+    pf = lambda x: f'{100 * x:.1f}%'
+    drill_of = drills.words(W)
+    plan, plan_trend = [], []
+    for i, s in enumerate(plan_stand):
+        w = s.row
+        role, came, spin, side, depth, pace, curve = s.kind
+        row = {'key': s.key, 'rank': i + 1, 'role': role, 'came': came, 'spin': spin, 'side': side, 'depth': depth, 'pace': pace,
+               'curve': curve, 'now': pc(s.now_ok, s.now_n), 'nowTries': s.now_n,
+               'was': pc(s.was_ok, s.was_n) if s.was_n >= trainplan.MOVE_MIN else None, 'all': pc(s.all_ok, s.all_n),
+               'target': None if trainplan.target(s) is None else r1(100 * trainplan.target(s)),
+               'perMatch': r1(s.all_n / len(lv_ms)), 'gain': round(s.gain, 2),
+               'move': trainplan.moved(s.was_ok, s.was_n, s.now_ok, s.now_n), 'status': trainplan.status(s),
+               'scope': s.scope, 'rate': r1(100 * w.rate), 'usual': r1(100 * w.yardstick), 'extra': round(w.extra, 2), 'z': r1(w.z),
+               'short': drills.short(s.kind)}
+        why = (T('In your recent sessions you miss or do not reach {rate} of these balls, against {usual} of your other balls '
+                 'that came just as fast: about {extra} more misses a match.', rate=pf(w.rate), usual=pf(w.yardstick), extra=f'{w.extra:.1f}')
+               if s.scope == 'recent' else
+               T('Over all your matches you miss or do not reach {rate} of these balls, against {usual} of your other balls '
+                 'that came just as fast: about {extra} more misses a match.', rate=pf(w.rate), usual=pf(w.yardstick), extra=f'{w.extra:.1f}'))
+        drill = drill_of[drills.family(s.kind).id]
+        if s.key in plan_machine and not PEOPLE:
+            drill = drill + ' ' + W('Train in game puts this ball on the ball machine.')
+        put(row, 'title', kind_label(s.kind))
+        put(row, 'metric', W('Balls of this kind you land: a try is a ball you hit or one that got past you'))
+        put(row, 'why', why)
+        put(row, 'drill', drill)
+        plan.append(row)
+        plan_trend += lv_plan.trend(s)
+    window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
+              'recentSessions': len(recent_sessions), 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
+              'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
+              'recentMatches': len(recent_ms), 'pointsPerMatch': r1(per_match), 'wonPerMatch': r1(per_match * recent_rate),
+              'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(sum(r['gain'] for r in plan)),
+              'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan)}
+    write('plan_window', [window])
+    write('plan', plan)
+    write('plan_trend', plan_trend)
+    write('plan_machine', list(plan_machine.values()))
+    write('plan_progress', [lv_plan.progress(plan_hist[s.key]) for s in plan_stand])
+    write('plan_history', [row for s in plan_stand for row in lv_plan.history_rows(plan_hist[s.key])])
+
+    # ---------------- shot explorer: the kinds of ball that cost you most ----------------
+    # At the plan's level, your returns are grouped by the serve (side, spin, depth) and your rally shots by the ball that
+    # came: chops and pushes (any backspin off the bat) as one kind, every other ball by spin kind, side, fast or slower;
+    # returns and those balls also by the way the ball's sidespin curves it, if it has any (kinds.py; the names are
+    # names.py's). A try is a ball you hit or one that landed untouched; it fails when you miss it or never reach it. A
+    # group's cost is how many more of its balls fail in a match than would in your other balls of the same role that came
+    # at the same speeds (kinds.finder). Two scopes: recent (every match at that level from the plan's recent window on:
+    # plan_window) and all. Its labels are the plan's titles.
+    TOP_GROUPS = 8
     shot_groups = []
-    recent_from = plan[0]['recentFrom']
-    for scope, ms in (('recent', [r for r in lv_ms if r['date'] >= recent_from]), ('all', lv_ms)):
+    for scope, ms in (('recent', recent_ms), ('all', lv_ms)):
         found = [w for w in ball_kinds.finder((r for m in ms for r in shot_items.get(m['key'], [])), len(ms)) if w.extra > 0]
         for i, w in enumerate(found[:TOP_GROUPS]):
             role, came, spin, side, depth, pace, curve = w.kind
             # 'usual' is the yardstick: the failure rate of your other balls of the same role that came at the same speeds
             row = {'key': f'{scope}|{i + 1}', 'id': w.key, 'scope': scope, 'rank': i + 1, 'level': plan_level, 'matches': len(ms),
-                   'from': recent_from if scope == 'recent' else None, 'role': role, 'came': came, 'spin': spin, 'side': side,
+                   'from': window['recentFrom'] if scope == 'recent' else None, 'role': role, 'came': came, 'spin': spin, 'side': side,
                    'depth': depth, 'pace': pace, 'curve': curve, 'n': w.n, 'failed': w.failed, 'rate': pc(w.failed, w.n),
                    'usual': r1(100 * w.yardstick), 'extra': round(w.extra, 2), 'z': r1(w.z), 'clear': w.clear,
                    'balls': w.balls, 'ballsFailed': w.balls_failed, **w.miss}
-            kind_of = type_label('recv', {'B': BH, 'M': 'middle', 'F': FH}[side], C_SPIN[spin], C_DEPTH[depth]) if role == 'R' else None
-            put(row, 'label', T('Returns of serves: {type}', type=lower(join(', ', [kind_of, CURVE_TO[curve]], '、') if curve in CURVE_TO else kind_of))
-                if role == 'R' else T('Rally shots against {spin} (chops and pushes)', spin=SPIN_WORD[C_SPIN[spin]]) if came
-                else T('Rally shots against {pace} {spin} {side}, with {curve}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
-                       side=SIDE_TO[side], curve=CURVE_TO[curve]) if curve in CURVE_TO
-                else T('Rally shots against {pace} {spin} {side}', pace=PACE_WORD[pace], spin=SPIN_WORD[C_SPIN[spin]],
-                       side=SIDE_TO[side]))
+            put(row, 'label', kind_label(w.kind))
             shot_groups.append(row)
     write('shot_groups', shot_groups)
 

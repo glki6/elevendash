@@ -207,5 +207,23 @@ class SameSpeeds(unittest.TestCase):
         self.assertIsNone(self.cmp(shots(1, 40, 20) + shots(5, 30, 0), shots(1, 100, 80) + shots(5, 9, 9)))
 
 
+class Tallies(unittest.TestCase):
+    """The finder over a Tally (what each session of the training plan is counted into) is the finder over the records."""
+
+    def test_tallies_add_up_to_the_finder_over_all_records(self):
+        a = balls(300, 90, 'A', 'tMhsn') + balls(60, 36, 'A', 'tBhfn')
+        b = balls(200, 70, 'A', 'tMhsn') + balls(40, 20, 'A', 'tBhfn', speed=40) + balls(50, 5, 'R', 'bFlsn', came='S')
+        together = kinds.finder(a + b, 10)
+        added = kinds.finder(kinds.Tally(a).update(kinds.Tally(b)), 10)
+        self.assertEqual(added, together)
+        self.assertEqual(kinds.finder(kinds.Tally(), 10), [])
+
+    def test_a_tally_counts_the_balls_that_landed_in_a_point_won(self):
+        rs = [dict(rec('A', i < 8, 'tBhfn'), pw=int(i % 2 == 0)) for i in range(10)]
+        rs.append(rec('A', 1, 'tBhfn', speed=None))             # no speed, no pw: still a ball of the kind
+        seen = kinds.Tally(rs).seen[TB]
+        self.assertEqual((seen['n'], seen['failed'], seen['won']), (11, 2, 4))
+
+
 if __name__ == '__main__':
     unittest.main()

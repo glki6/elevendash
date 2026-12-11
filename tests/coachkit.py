@@ -1,6 +1,46 @@
-"""Shared by the coaching tests (test_coach.py, test_app.py): a plan an AI could have written from a brief's facts."""
+"""Shared by the coaching tests (test_coach.py, test_app.py, test_books.py, test_model.py): a plan an AI could have written
+from a brief's facts, and the training plan those tests ask their brief about.
+
+The AI coach's measures (facts.py METRICS, INVESTIGATE, EXTRA; checks.py; books.py) are still the six items the plan had
+before its items were kinds of ball found by kinds.finder, and the demo player has no kind of ball that stands out, so
+no item. Until the coach is rebuilt on the plan's items (the next stage), the coaching tests build the demo as usual and
+then put the old six items in the build (old_six_plan.json, made from the demo as it was before: made-up numbers): the
+coach is tested on the six, and the new plan on its own (test_trainplan.py, test_build.py).
+"""
 import copy
 import json
+import os
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def write_old_six(build):
+    """Replace the build's plan, plan_machine and plan_window with the old six items (the first two are what the coach
+    reads, and the window is where the plan's level and recent window are now)."""
+    with open(os.path.join(HERE, 'old_six_plan.json'), encoding='utf-8') as f:
+        old = json.load(f)
+    for name, rows in (('plan', old['plan']), ('plan_machine', old['plan_machine']), ('plan_window', [old['window']])):
+        path = os.path.join(build, name + '.json')
+        with open(path, encoding='utf-8') as f:
+            meta = json.load(f).get('meta', [])
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'rows': rows, 'meta': meta}, f, ensure_ascii=False)
+
+
+def old_six_builds(cls):
+    """In a test class's setUpClass, before it builds: every build in the class (the demo's, and one the app runs on an
+    import) ends with the old six items in place (write_old_six), until the class is done."""
+    from elevendash import cli
+    real = cli.do_build
+
+    def build(ws, *a, **kw):
+        out = real(ws, *a, **kw)
+        write_old_six(ws.build)
+        return out
+    patch = mock.patch.object(cli, 'do_build', build)
+    patch.start()
+    cls.addClassCleanup(patch.stop)
 
 
 def valid_plan(pack, brief, item='P1'):

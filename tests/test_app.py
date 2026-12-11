@@ -13,6 +13,7 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from elevendash import app, logstore, sample, workspace  # noqa: E402
 
@@ -25,6 +26,8 @@ class AppServer(unittest.TestCase):
         os.makedirs(cls.src)
         cls.names = sample.write_logs(cls.src)
         cls.ws = workspace.init(os.path.join(cls.tmp.name, 'ws'))
+        from coachkit import old_six_builds
+        old_six_builds(cls)         # the coach still measures the plan's old six items (coachkit.py)
         cls.app = app.App(cls.ws, port=0, idle_exit=0, open_browser=False).bind()
         cls.port = cls.app.port
         cls.thread = threading.Thread(target=cls.app.serve, daemon=True)

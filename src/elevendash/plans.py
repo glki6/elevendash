@@ -28,7 +28,7 @@ import math
 import os
 import re
 
-from . import books, checks, facts, names, practice
+from . import books, checks, facts, names
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
@@ -59,7 +59,8 @@ level you name, with one focus), serve_practice, shadow, other. Give sets and re
 criterion (e.g. "15 of 20 land"), and a progression of 2-4 steps from easy to match-like.
 5. targets: measurable targets ONLY on metric keys from the METRICS list (e.g. "fh", "return_net_share"). Percentages \
 are written 0-100 (72.5, not 0.725). Copy now_pct exactly from that list; set target_pct better than now and \
-reachable in a few sessions (the MEASURES show what the player's better recent matches reached); give min_tries (how \
+reachable in a few sessions (the MEASURES give the dashboard's own target, as well as balls that came just as fast: \
+set a step toward it); give min_tries (how \
 many tries before judging) and by (when to judge).
 6. sources: cite passage ids (e.g. "B3") only where a passage actually supports the point. Do not invent what a book \
 says. If no passages are given, cite none and coach from your own knowledge, unless the Books part \
@@ -362,8 +363,9 @@ def asked(rec, f):
 
 def done(ask, prows, after=None, upto=None):
     """What the logs show of that practice between after and upto (match keys; None: open): the ball machine balls
-    of the dashboard's presets for the focus's items (practice.item_of), the balls of them the bat touched, the days,
-    and every other ball machine ball in that time. read False: no build has read the logs for practice yet.
+    of the dashboard's presets for the focus's items (a run's preset says its item), the balls of them the bat touched,
+    the days, and every other ball machine ball in that time (the dashboard's presets from before items were kinds of
+    ball say no item, so theirs count as other). read False: no build has read the logs for practice yet.
     Nothing else the player practises shows in the logs."""
     if prows is None:
         return {'read': False}
@@ -375,8 +377,7 @@ def done(ask, prows, after=None, upto=None):
             continue
         for p in _objs(r.get('presets')):
             n = p.get('balls') if isinstance(p.get('balls'), int) else 0
-            got = practice.item_of(p.get('name')) if p.get('ours') else None
-            if got and set(got[0]) & set(ask['keys']):
+            if p.get('ours') and set(p.get('items') or ()) & set(ask['keys']):
                 balls += n
                 touched += p.get('touched') if isinstance(p.get('touched'), int) else 0
                 days.add(start[:10])

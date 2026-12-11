@@ -222,9 +222,9 @@ The owner kept this board over four new directions; it was refined inside its lo
   match, Stop the list or closing the window ends it. A row's points are the points its bar counts.
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
-  item's tries (its level, its recent sessions, the balls you reached, which is why the Result filter has Reached), a
-  finding's points are the ones its bars add up to. Where a filter cannot say it (serves by their own spin), there is no
-  button. What works for you already had See it on every line.
+  item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why
+  the Result filter has Reached), a finding's points are the ones its bars add up to. Where a filter cannot say it, there
+  is no button. What works for you already had See it on every line.
 - **No dead ends in Find shots.** Each option says how many shots it would leave with the other filters as they are,
   and one that would leave none is greyed out. If the shots still run out, the empty court goes and the message holds
   "Clear the filters". A filter change glides to its new numbers like a level change.

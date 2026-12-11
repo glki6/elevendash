@@ -192,6 +192,7 @@
 
 /* training plan */
 .er-plead>div{gap:8px;padding:16px 18px 16px}
+.er-multi.er-two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .er-pnum{display:flex;align-items:baseline;gap:.25em;font-family:var(--er-display);font-weight:600;font-stretch:88%;font-size:clamp(30px,4.4cqi,40px);line-height:1;font-variant-numeric:tabular-nums}
 .er-pnum small{font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-caption);font-weight:400;font-stretch:100%;color:var(--color-fg-muted)}
 .er-plan{list-style:none;margin:0;padding:0;display:grid}
@@ -700,7 +701,7 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-cap
   .er-rstage{justify-items:center}
   .er-rcourt{max-width:260px}
   .er-rbar{width:100%;max-width:300px}
-  .er-multi{grid-template-columns:minmax(0,1fr)}
+  .er-multi,.er-multi.er-two{grid-template-columns:minmax(0,1fr)}
   .er-card{padding:16px 16px 18px}
   .er-fold>summary{padding:14px 16px}
   .er-foldbody{padding:0 16px 18px}
@@ -944,7 +945,7 @@ html.pdf .er-finder{display:none}
   </div>
   <div class="er-card" id="ov-plan">
     <div class="er-ovhead"><h2>Top of your training plan</h2><button class="er-goto" type="button" data-jump="plan">Training plan →</button></div>
-    <div class="er-ovplan" data-draw="ov-plan" data-source="plan"></div>
+    <div class="er-ovplan" data-draw="ov-plan" data-source="plan plan_window"></div>
   </div>
 </div>
 </div>
@@ -1562,22 +1563,22 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="plan">
   <div class="er-sechead">
-    <div><h2>Training plan</h2><p class="er-muted">What to practise next, in order of how many points a match each item is worth.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">The plan is rebuilt from the logs at every update, so an item drops down the list as you close its gap. Each item also shows its number since the session that first put it on the plan.</p></details></div>
-    <div class="er-legend"><span><i class="er-sw dot"></i>Recent sessions, counted as now</span><span><i class="er-sw hollow"></i>Earlier sessions</span><span><i class="er-sw dash"></i>Target: what your better matches reach</span><span><i class="er-sw vdot"></i>Joined the plan</span></div>
+    <div><h2>Training plan</h2><p class="er-muted">What to practise next, in order of how many points a match each item is worth.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">An item is a kind of ball that you miss or do not reach clearly more often than other balls that came just as fast: at most six, the one worth the most points a match first. Its target is to land them about as well as those other balls (within 5 points); once your recent sessions show that, it moves to Already working, and it leaves the plan when your matches no longer show it. When no kind stands out, the plan holds no item. The plan is rebuilt from the logs at every update, so an item drops down the list as you close its gap. Each item also shows its number since the session that first put it on the plan.</p></details></div>
+    <div class="er-legend"><span><i class="er-sw dot"></i>Recent sessions, counted as now</span><span><i class="er-sw hollow"></i>Earlier sessions</span><span><i class="er-sw dash"></i>Target: about as well as balls that came just as fast</span><span><i class="er-sw vdot"></i>Joined the plan</span></div>
   </div>
-  <div class="er-multi er-plead" data-draw="plan-lead" data-source="plan"></div>
+  <div class="er-multi er-plead" data-draw="plan-lead" data-source="plan_window plan"></div>
   <div class="er-paline" id="plan-ai" data-draw="plan-ai" data-source="ai_plan" hidden></div>
-  <ol class="er-plan" id="plan-items" data-draw="plan-items" data-source="plan plan_machine"></ol>
-  <div class="er-keephead"><h3>Already working</h3><p class="er-muted">At or close to what your better matches reach. Nothing to drill here; keep doing it.</p></div>
-  <ul class="er-plan keep" id="plan-keep" data-draw="plan-keep" data-source="plan plan_machine"></ul>
+  <ol class="er-plan" id="plan-items" data-draw="plan-items" data-source="plan plan_window plan_machine"></ol>
+  <div class="er-keephead" id="plan-keephead"><h3>Already working</h3><p class="er-muted">Your recent sessions show these about as well landed as balls that came just as fast. Nothing to drill here; keep it up.</p></div>
+  <ul class="er-plan keep" id="plan-keep" data-draw="plan-keep" data-source="plan plan_window plan_machine"></ul>
 </section>
 
 <section data-part="plan" class="er-section" id="ballmachine">
   <div class="er-sechead">
-    <div><h2>Ball machine training</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine. Pick what to train here or with Train this on the plan, and Train in game puts it in the game.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's presets are the AI's own balls for that item in your recent sessions, one preset for each kind of spin it sends there: the numbers are under Ball machine settings on the item. Train in game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the presets it put there before, switches your own presets off (they stay in the game) and adds each picked item as a new numbered group, with the first item's presets switched on. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back. Two items about the same ball share their presets.</p></details></div>
+    <div><h2>Ball machine training</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine. Pick what to train here or with Train this on the plan, and Train in game puts it in the game.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the logs. Train in game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the presets it put there before, switches your own presets off (they stay in the game) and adds each picked item as a new numbered group holding one preset, named by the item's short label, with the first item's preset switched on. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy back.</p></details></div>
   </div>
   <div class="er-card er-bmcard">
-    <div class="er-bmpick" data-draw="machine-pick" data-source="plan plan_machine"></div>
+    <div class="er-bmpick" data-draw="machine-pick" data-source="plan plan_window plan_machine"></div>
     <div class="er-bmfoot">
       <p class="er-bmsum" id="bm-sum"></p>
       <div class="er-bmact" id="bm-act"></div>
@@ -1599,10 +1600,10 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="plan-history-part">
   <div class="er-sechead" id="plan-history">
-    <div><h2>Plan history</h2><p class="er-muted">When each item joined the plan, whether it left, and whether it came back.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">One square is one of the sessions the plan is built from, the oldest on the left. The plan keeps no record of its own, so it is worked out again as it would have stood after each session, from the sessions up to that one only. An item is on the plan when its recent number is under its target (the same number in the matches you had won by then) and closing the gap is worth 0.15 points a match or more. Otherwise it is already working. Until you have won some of those matches there is no target. An item close to that line can go on and off the plan from one session to the next by chance: read one square lightly and a long run seriously.</p></details></div>
-    <div class="er-legend"><span><i class="er-sw"></i>On the plan</span><span><i class="er-sw ok"></i>Already working</span><span><i class="er-sw none"></i>No target yet</span></div>
+    <div><h2>Plan history</h2><p class="er-muted">When each item joined the plan, whether it left, and whether it came back.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">One square is one of the sessions the plan is built from, the oldest on the left. The plan keeps no record of its own, so each item is worked out again as it would have stood after each session, from the sessions up to that one only. A square is on the plan when the item was a clear weakness over every match up to then and among the six worth most, already working when the recent sessions then showed its gap to balls that came just as fast under 5 points, and empty when it was not on the plan. An item close to its target can go on and off the plan from one session to the next by chance: read one square lightly and a long run seriously.</p></details></div>
+    <div class="er-legend"><span><i class="er-sw"></i>On the plan</span><span><i class="er-sw ok"></i>Already working</span><span><i class="er-sw none"></i>Not on the plan then</span></div>
   </div>
-  <div class="er-phist" data-draw="plan-history" data-source="plan_history"></div>
+  <div class="er-phist" data-draw="plan-history" data-source="plan plan_window plan_history"></div>
 </section>
 
 <section data-part="strengths" class="er-section" id="works">
@@ -1665,7 +1666,7 @@ html.pdf .er-finder{display:none}
     <li>Everything comes from the game's own log files, copied from the Quest through Eleven's File Sharing. The Quest keeps only its most recent launches, so a copy of every log is kept on your computer. Nothing is sent anywhere: the numbers are worked out there, by code anyone can read.</li>
     <li>A session is a run of AI matches with less than 45 minutes between one ending and the next starting.</li>
     <li>The session report sets each session against all your earlier points at the same AI level. A change is called out when a session of that size would show a gap that large by chance only about one time in ten, so about one line in ten is still luck. The notes are written by the same code that builds the data.</li>
-    <li>The training plan is built for the AI level you played most in your last five sessions. Now is your latest sessions at that level, taken together until they hold 1,000 points. The target is what your better matches among those same recent ones reach: each match's number, pulled toward your average over them by as much as chance explains (a match with few tries moves little), then the number a quarter of those matches reach or beat. Taking it from the matches you won would set it too high, as a match won is partly one where things went your way. An item gets a target once 10 of those matches have 5 tries or more of it. What an item is worth is the number of tries you get in a match, times the gap between now and the target, times what one more success has been worth in points over all your points at that level. That assumes the extra balls you land win as often as the ones you land today, and that the AI plays the same way, so read it as a ranking and not as a promise. An arrow marks a number that moved further from your earlier sessions than chance explains about nine times in ten. Speeds are the ball's speed just after the hit. The plan keeps no history, so to say when an item joined it, the same sums are done again as they would have stood after each earlier session at that level. Then is the item's number over the recent sessions as they stood when it first made the list; since is every session at that level played after that one. An item joins when its number is low, and a low number is partly bad luck, so a small rise afterwards would come even without practice.</li>
+    <li>The training plan is built for the AI level you played most in your last five sessions. Now is your latest sessions at that level, taken together until they hold 1,000 points. An item is a kind of ball that came at you, by its spin, side, depth and speed. It makes the plan when you have faced it at least 30 times and miss or do not reach it at least 5 points more often than other balls that came just as fast, by more than chance explains. At most six items are kept, the one worth the most points a match first. What an item is worth is the balls a match that fail beyond its target, times how often you win the point after a ball of that kind lands, over all your points at that level. That assumes the extra balls you land win as often as the ones you land today, and that the AI plays the same way, so read it as a ranking and not as a promise. The target is the share you would land if you missed these at most 5 points more often than those other balls: what you land now plus the gap still to close. An item has reached it when your recent sessions hold 30 or more of these balls to compare and the gap is under 5 points; with fewer it stays on the plan, as there is no evidence yet that it is fixed. An arrow marks a number that moved further from your earlier sessions than chance explains about nine times in ten. Speeds are the ball's speed just after the hit. The plan keeps no history, so to say when an item joined it, the same sums are done again as they would have stood after each earlier session at that level. Then is the item's number over the recent sessions as they stood when it first made the list; since is every session at that level played after that one. An item joins when its number is low, and a low number is partly bad luck, so a small rise afterwards would come even without practice.</li>
     <li>How balls and shots are named. The log measures the ball, never the stroke, so every name is a rule on the ball as it left the bat, the same for both players in every match. Spin is split as 11hero splits it: topspin or backspin (the part that rolls the ball forward or back), sidespin (the part that curves it left or right) and corkscrew (spin about the ball's own path, which does not curve it). Spin does not change in flight, only at a bounce. Topspin or backspin is named by how strong it is for the ball's speed (the speed of the ball's surface from the spin, over its horizontal speed), at lines set by what the game's table bounce does to a ball, not by anyone's results: heavy backspin still spins backward after a bounce; light backspin is turned into topspin by the bounce; topspin lands with less than rolling spin, so its bottom slips on the table and the bounce adds spin and slows it; heavy topspin lands with rolling spin or more and kicks on. Because the lines go by speed, a slow ball with modest spin can be heavy. This scale is the dashboard's own: 11hero counts spin in r/s against a fixed 20 r/s line, and coaches go by feel. Sidespin is named by how far it bends the ball, which in the game depends only on the sidespin for the ball's speed (the same kind of measure as above) and on how far it flies, not on how fast: no sidespin when it bends the ball less than the ball's own width (4 cm) over the length of the table (about how far a rally ball flies before it bounces), light sidespin up to half a bat's width (7.5 cm), heavy sidespin beyond. The bend keeps growing after the bounce, so by the receiver's bat it is more again. It is named on its own, so one ball can be heavy topspin and heavy sidespin, and the bounce does not change it. Corkscrew spin does not bend the flight and is not named. Strokes: backspin is a push when it was met over the table and a chop when it was met behind the table's end; topspin is a loop when it is heavy topspin and a drive otherwise. Sides and depths are thirds of the table: the middle third of its width, and the third of a half nearest the net (short), the middle third and the last third (long). Short is not the coaching sense of a ball that would bounce twice, which almost no ball does in the game. Speeds and times are shown in bands, with their numbers. The shot metrics keep 11hero's own definitions, so they match its site.</li>
     <li>In Serves and returns, depth is where the serve first bounces on the receiver's half, by thirds of the half: short, middle and long. A serve's spin is its kind as it left the server's bat, named as above. A serve bounces on the server's own half first, and that bounce takes most of its backspin: every backspin serve measured so far met the receiver's bat with topspin, though a serve cut harder than those may keep some. So a backspin serve here says what the server put on the ball, not what the receiver meets. A point is won by the return when the AI does not reach it or misses its next shot; it is lost to the AI's next shot when you do not reach that shot or miss it. The same goes for your serve and third ball. Rows and serve types with fewer than 30 serves are left out, and the written notes use only groups of 50 or more.</li>
     <li>The point replay moves the ball in straight lines between the contacts the game logged, at the logged times, so a ball that curved with sidespin is drawn straight. The ball is drawn larger the higher it is; its height between contacts is worked out from the contact heights and gravity. When the log stops with the ball in the air, the last stretch carries on the way the ball was going for 0.4 seconds. The 3D view curves each flight instead: the log gives the ball's velocity just after every hit and as it arrives at every contact, and the curve is the smooth path that leaves and arrives with those. Where the two can be compared, on a shot from bat to table, this path and a simpler one sit about 2 cm apart at mid-flight. The log has nothing between contacts, no bats and no players, and the spin shown is the spin as the ball left the bat.</li>
@@ -1748,7 +1749,7 @@ html.pdf .er-finder{display:none}
   // matches. Online matches all stand at one level, ER.H_LEVEL, where the AI side has the AI's levels. A dashboard
   // with matches on one side only shows that side, and no switch.
   ER.H_LEVEL = 999;
-  ER.H_SETS = new Set(['summary', 'sessions', 'session_notes', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'form', 'session_shape',
+  ER.H_SETS = new Set(['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'form', 'session_shape',
     'form_notes', 'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'levels', 'insights', 'zones', 'won_vs_lost',
     'shot_groups', 'findings', 'rating', 'rating_bands', 'rating_notes']);
   const raw = (id) => {
@@ -3981,28 +3982,42 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
 </script>
 
 <script>
-// Training plan. The plan source holds the ranked items (evidence, drill, now, target, worth); plan_trend holds each
-// item's number in every session at the plan's level; plan_progress says when each item joined the plan and what its
-// number was then and has been since.
+// Training plan. plan_window holds the plan's level and its recent window, one row whether or not the plan has an item
+// (none when there are no matches at one level yet); plan holds the ranked items, one for each kind of ball you clearly
+// fail more than other balls that came just as fast (none when no kind stands out); plan_trend holds each item's number
+// in every session at the plan's level; plan_progress says when each item joined the plan and what its number was then
+// and has been since.
 (() => {
   const ER = window.ER;
-  const KEEP_UNDER = 0.15;   // points a match: an item worth less than this counts as already working (PLAN_KEEP in the builder)
-  const isKeep = (r) => r.status === 'reached' || (r.gain != null && r.gain < KEEP_UNDER);
+  const isKeep = (r) => r.status === 'reached';
   const ranked = () => {
     const rows = ER.rows('plan');
     return rows ? rows.slice().sort((a, b) => a.rank - b.rank) : null;
   };
+  // the plan's window row, or null while it loads and when there are no matches at one level yet
+  const planWindow = () => {
+    const rows = ER.rows('plan_window');
+    return rows && rows.length ? rows[0] : null;
+  };
+  // Why the plan holds no item, when it has a window: the finder rates a kind from 30 balls
+  const noItems = (w) => (w.kindsRated === 0
+    ? ER.tr('No kind of ball stands out yet. A kind needs 30 balls to be compared with your other balls that came just as fast, and none has that many yet.')
+    : w.kindsRated === 1 ? ER.tr('No kind of ball stands out yet. 1 kind of ball was compared with your other balls that came just as fast, and it is not clearly worse.')
+      : ER.tr('No kind of ball stands out yet. {0} kinds of ball were compared with your other balls that came just as fast, and none is clearly worse.', w.kindsRated));
 
   // What to train on the ball machine: one set of picks for Train this on the plan's items and for the list in Ball
-  // machine training, so a tick in one shows in the other. Every item with ball machine settings can be picked; the
+  // machine training, so a tick in one shows in the other. Every item with a ball machine preset can be picked; the
   // ones still to work on are picked until you change it. The picks are kept in this browser until the plan changes
   // (another item needs work, or another level).
   const TRAIN = 'elevendash.train';
   const bm = {sig: null, picks: null};
-  const BALL = ['x', 'y', 'z', 'h', 'v', 'speed', 'tb', 'lr', 'every'];
-  const machRows = (r) => (ER.rows('plan_machine') || []).filter((m) => m.item === r.key && m.level === r.level).sort((p, q) => p.order - q.order);
-  const ballSig = (r) => JSON.stringify(machRows(r).map((m) => BALL.map((f) => m[f])));
-  const trainable = () => (ranked() || []).filter((r) => machRows(r).length);
+  // an item's one preset (plan_machine, by item): none when fewer than 20 of its balls have ball machine settings, and none
+  // on the online side, which the ball machine (it plays the AI's balls) is left out of. null until plan_machine is in.
+  const machOf = (key) => {
+    const all = ER.rows('plan_machine');
+    return all && !ER.people() ? all.find((m) => m.item === key) || null : null;
+  };
+  const trainable = () => (ranked() || []).filter((r) => machOf(r.key));
   // The player's own AI keeps a coaching plan (page dataset ai_plan, one row for each item it works on, in its order).
   // It is about matches against the AI: never on the online side. Its lists arrive as JSON text from the app.
   const listOf = (v) => {
@@ -4029,7 +4044,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   const picks = () => {
     const items = trainable();
     const ai = aiKeys();
-    const sig = items.map((r) => r.key + (isKeep(r) ? ':0' : ':1')).join(',') + '@' + (items.length ? items[0].level : '') + '|' + (aiPlanId() || '') + ':' + ai.join(',');
+    const w = planWindow();
+    const sig = items.map((r) => r.key + (isKeep(r) ? ':0' : ':1')).join(',') + '@' + (w ? w.level : '') + '|' + (aiPlanId() || '') + ':' + ai.join(',');
     if (bm.picks && bm.sig === sig) return bm.picks;
     let saved = null;
     try {
@@ -4043,21 +4059,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     bm.picks = new Set(saved ? saved.filter((k) => keys.includes(k)) : ai.length ? ai : items.filter((r) => !isKeep(r)).map((r) => r.key));
     return bm.picks;
   };
-  // The picked items in the plan's order, and how many presets they put in the game (two items about the same ball
-  // put it once). The app's Train in game sends these keys.
+  // The picked items in the plan's order, each with its one preset. The app's Train in game sends these keys.
   ER.train = () => {
-    const p = picks(), seen = new Set(), items = [];
-    let presets = 0;
-    trainable().forEach((r) => {
-      if (!p.has(r.key)) return;
-      items.push(r);
-      const s = ballSig(r);
-      if (!seen.has(s)) {
-        seen.add(s);
-        presets += machRows(r).length;
-      }
-    });
-    return {keys: items.map((r) => r.key), items, presets, any: items.length > 0, can: trainable().length > 0};
+    const p = picks(), items = trainable().filter((r) => p.has(r.key));
+    return {keys: items.map((r) => r.key), items, presets: items.length, any: items.length > 0, can: trainable().length > 0};
   };
   const showPicks = () => {
     const p = picks();
@@ -4068,8 +4073,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       else if (!t.any) sum.replaceChildren(ER.tr('Nothing picked yet: tick what to train.'));
       else {
         const n = t.items.length;
-        const head = n === 1 ? (t.presets === 1 ? ER.tr('1 item picked: 1 preset.') : ER.tr('1 item picked: {0} presets.', t.presets))
-          : ER.tr('{0} items picked: {1} presets.', n, t.presets);
+        const head = n === 1 ? ER.tr('1 item picked: 1 preset.') : ER.tr('{0} items picked: {1} presets.', n, t.presets);
         const first = ER.el('b', null, ER.tx(t.items[0], 'title'));
         sum.replaceChildren(head, ER.lang() === 'zh' ? '' : ' ', ...ER.trn('Switched on in the game: {0}.', first));
       }
@@ -4088,9 +4092,9 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     showPicks();
   };
   ER.setTrain = setPick;
-  // Train this, beside a plan item that has ball machine settings
+  // Train this, beside a plan item that has a ball machine preset
   const trainBtn = (r) => {
-    if (!machRows(r).length) return null;
+    if (!machOf(r.key)) return null;
     const b = ER.el('button', 'er-train', ER.tr('Train this'));
     b.type = 'button';
     b.dataset.train = r.key;
@@ -4100,19 +4104,15 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return b;
   };
 
-  // See these tries: an item's tries in Find shots, the same balls its now counts (its level, its recent sessions, the
-  // balls you reached). The serve item has none: Find shots does not pick serves by their own spin.
-  const PLAN_SHOTS = {easy: {role: 'A', pace: 's'}, steady: {role: 'A', pace: 's'}, fast: {role: 'A', pace: 'f'},
-    bh: {role: 'R', side: 'B'}, fh: {role: 'R', side: 'MF'}};
-  ER.planShots = (r) => (PLAN_SHOTS[r.key] && r.nowTries
-    ? Object.assign({out: 'hit', period: 'recent', level: ER.people() ? '' : String(r.level)}, PLAN_SHOTS[r.key]) : null);
+  // See these tries: an item's tries in Find shots, the balls its now counts: every ball of its kind (landed, missed and
+  // not reached) at the plan's level in the recent window. The online side has no level to pick.
   const seeBtn = (r) => {
-    const set = ER.planShots(r);
-    if (!set) return null;
+    const w = planWindow();
+    if (!w || !r.nowTries) return null;
     const b = ER.el('button', 'er-btn er-psee', ER.tr('See these tries'));
     b.type = 'button';
     b.dataset.see = r.key;
-    b.addEventListener('click', () => ER.shots && ER.shots.look(set));
+    b.addEventListener('click', () => ER.shots && ER.shots.look(Object.assign(ER.shots.kindSet(r), {period: 'recent', level: ER.people() ? '' : String(w.level)})));
     return b;
   };
 
@@ -4159,9 +4159,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
 
   dash.draw('plan-lead', (el) => {
-    const rows = ranked();
-    if (!rows || !rows.length) return ER.wait(el, ['plan']);
-    const r = rows[0];
+    const rows = ranked(), r = planWindow();
+    if (!rows || !r) return ER.wait(el, ['plan_window', 'plan']);
     const cell = (label, num, note) => {
       const d = ER.el('div');
       d.append(ER.el('div', 'er-label', label), num, ER.el('p', 'er-muted', note));
@@ -4174,23 +4173,25 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     };
     const span = r.recentFrom === r.recentTo ? ER.F.date(r.recentTo) : ER.tr('{0} to {1}', ER.F.date(r.recentFrom), ER.F.date(r.recentTo));
     const sessions = r.recentSessions === 1 ? ER.tr('your last session') : ER.tr('your last {0} sessions', r.recentSessions);
+    // no item, no worth to add up: two cells (er-two), and the items' own list says why
+    el.classList.toggle('er-two', !rows.length);
     el.replaceChildren(
       cell(ER.tr('Points you win a match'),
-        num(ER.span(ER.fmt1(r.wonPerMatch), 'plan', 'wonPerMatch', r.key), ER.el('small', null, ER.tr('of {0}', ER.fmt1(r.pointsPerMatch)))),
+        num(ER.span(ER.fmt1(r.wonPerMatch), 'plan_window', 'wonPerMatch', r.key), ER.el('small', null, ER.tr('of {0}', ER.fmt1(r.pointsPerMatch)))),
         ER.tr('At level {0} over {1} ({2}, {3} points): {4} of points.', r.level, sessions, span, ER.F.int(r.recentPoints), ER.F.pct(r.recentRate))),
       cell(ER.tr('Short of even'),
-        num(ER.span(ER.fmt1(r.shortBy), 'plan', 'shortBy', r.key), ER.el('small', null, ER.tr('points a match'))),
+        num(ER.span(ER.fmt1(r.shortBy), 'plan_window', 'shortBy', r.key), ER.el('small', null, ER.tr('points a match'))),
         r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.pointsPerMatch / 2)) : ER.tr('You are winning half the points or more.')),
-      cell(ER.tr('The plan is worth'),
-        num(ER.span('+' + ER.fmt1(r.totalGain), 'plan', 'totalGain', r.key), ER.el('small', null, ER.tr('points a match'))),
+      ...(rows.length ? [cell(ER.tr('The plan is worth'),
+        num(ER.span('+' + ER.fmt1(r.totalGain), 'plan_window', 'totalGain', r.key), ER.el('small', null, ER.tr('points a match'))),
         aiRows().length ? ER.tr("If you reach the dashboard's own targets. An estimate from your own points, not a promise.")
-          : ER.tr('If you reach every target below. An estimate from your own points, not a promise.')));
+          : ER.tr('If you reach every target below. An estimate from your own points, not a promise.'))] : []));
   });
 
-  const trend = (box, r, pts, g) => {
+  const trend = (box, r, pts, g, level) => {
     if (!pts.length || ER.few(box, pts.length)) return;
     const W = Math.max(220, box.clientWidth || 320), H = 118;
-    const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), r.level));
+    const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), level));
     const vals = pts.map((p) => p.value).concat(r.target == null ? [] : [r.target]);
     const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.15 || 2;
     const y = d3.scaleLinear().domain([Math.max(0, lo - pad), Math.min(100, hi + pad)]).nice(3);
@@ -4291,68 +4292,66 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return d;
   };
 
-  // The game's own ball machine set to send this item's ball (plan_machine): a column for each kind of spin the AI
-  // sends often enough here, its share of those balls on top, each setting with the spread the machine adds at random
-  // either way. A setting that is 0 for every column is left out (the AI's balls have no side spin): the game's 0 stands.
+  // The game's own ball machine set to send this item's ball (plan_machine, one preset for each item): one column, its
+  // share of the item's balls on top, each setting with the spread the machine adds at random either way. A setting that
+  // is 0 is left out (the AI's balls have no side spin): the game's 0 stands. An item with no preset says why.
   const MACHINE = [['x', ER.k('Position X (m)'), 2], ['y', ER.k('Position Y (m)'), 2], ['z', ER.k('Position Z (m)'), 2],
     ['h', ER.k('Horizontal angle (°)'), 1], ['v', ER.k('Vertical angle (°)'), 1], ['tb', ER.k('Top/bottom spin (r/s)'), 1],
     ['lr', ER.k('Left/right spin (r/s)'), 1], ['speed', ER.k('Speed (m/s)'), 2]];
   const MACHINE_KIND = ER.KIND_CAP;       // spin kinds by the name the data uses (names.py)
+  const kindOf = (m) => (MACHINE_KIND[m.kind] ? ER.tr(MACHINE_KIND[m.kind]) : String(m.kind));
   ER.machine = (r) => {
-    const ms = (ER.rows('plan_machine') || []).filter((m) => m.item === r.key && m.level === r.level).sort((p, q) => p.order - q.order);
-    if (!ms.length) return null;
+    // the ball machine is the AI's balls: nothing on the online side, and nothing to say before plan_machine is in
+    if (ER.people() || !ER.rows('plan_machine')) return null;
+    const m = machOf(r.key);
+    if (!m) return ER.el('p', 'er-muted er-pnopreset', ER.tr('No ball machine preset for this item: fewer than 20 of its balls have ball machine settings in the logs.'));
     const num = (v, nd) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(nd);
     const head = ER.el('tr'), body = ER.el('tbody'), thead = ER.el('thead');
     head.appendChild(ER.el('th', null, ER.tr('Setting')));
-    ms.forEach((m) => {
-      const th = ER.el('th');
-      th.append(ER.tr(MACHINE_KIND[m.kind]), ' ', ER.span(ER.F.pct(m.share), 'plan_machine', 'share', m.key, 'er-muted'));
-      head.appendChild(th);
-    });
+    const th = ER.el('th');
+    th.append(kindOf(m), ' ', ER.span(ER.F.pct(m.share), 'plan_machine', 'share', m.key, 'er-muted'));
+    head.appendChild(th);
     thead.appendChild(head);
-    const row = (label, cells) => {
-      const tr = ER.el('tr'), th = ER.el('th', null, label);
-      th.scope = 'row';
-      tr.appendChild(th);
-      cells.forEach((c) => tr.appendChild(c));
+    const row = (label, cell) => {
+      const tr = ER.el('tr'), rh = ER.el('th', null, label);
+      rh.scope = 'row';
+      tr.append(rh, cell);
       body.appendChild(tr);
     };
     MACHINE.forEach(([f, label, nd]) => {
-      if (ms.every((m) => !m[f] && !m[f + 'Spread'])) return;
-      row(ER.tr(label), ms.map((m) => {
-        const td = ER.el('td');
-        td.append(ER.span(num(m[f], nd), 'plan_machine', f, m.key), ER.el('span', 'er-muted', ' ±' + Math.abs(m[f + 'Spread']).toFixed(nd)));
-        return td;
-      }));
-    });
-    row(ER.tr('Seconds per launch'), ms.map((m) => {
+      if (!m[f] && !m[f + 'Spread']) return;
       const td = ER.el('td');
-      td.appendChild(ER.span(Number(m.every).toFixed(2), 'plan_machine', 'every', m.key));
-      return td;
-    }));
+      td.append(ER.span(num(m[f], nd), 'plan_machine', f, m.key), ER.el('span', 'er-muted', ' ±' + Math.abs(m[f + 'Spread']).toFixed(nd)));
+      row(ER.tr(label), td);
+    });
+    const every = ER.el('td');
+    every.appendChild(ER.span(Number(m.every).toFixed(2), 'plan_machine', 'every', m.key));
+    row(ER.tr('Seconds per launch'), every);
     const table = ER.el('table', 'er-t er-bm'), wrap = ER.el('div', 'er-tablewrap'), box = ER.el('div', 'er-bmbox');
     table.append(thead, body);
     wrap.appendChild(table);
-    box.append(ER.el('p', 'er-muted', ER.tr("The AI's balls for this item in your recent sessions ({0} of them), as settings for the ball machine in Eleven (its advanced settings). Make one preset for each column, each ± in its Spread tab; with more than one, tick them all so the machine sends them in turn. Leave the settings not listed at 0.", ER.F.int(ms[0].itemBalls))), wrap,
-      ER.el('p', 'er-muted', ER.tr('Or tick Train this: in the app, Train in game under Ball machine training puts these presets in the game for you.')));
+    box.append(ER.el('p', 'er-muted', ER.tr("The AI's balls for this item in your recent sessions ({0} of them), as settings for the ball machine in Eleven (its advanced settings). Make one preset from this column, each ± in its Spread tab. Leave the settings not listed at 0.", ER.F.int(m.itemBalls))), wrap,
+      ER.el('p', 'er-muted', ER.tr('Or tick Train this: in the app, Train in game under Ball machine training puts this preset in the game for you.')));
     return ER.more(ER.tr('Ball machine settings'), box);
   };
 
-  // Ball machine training: every item with ball machine settings to pick, those still to work on first. A tick here
+  // Ball machine training: every item with a ball machine preset to pick, those still to work on first. A tick here
   // and Train this on the item are the same pick. The summary under it and the app's Train in game follow the picks.
   dash.draw('machine-pick', (el) => {
     // the ball machine plays the AI's balls: the section is left out of the online side
     const sec = document.getElementById('ballmachine');
     if (sec) sec.hidden = ER.people();
-    const rows = ranked();
-    if (!rows) return ER.wait(el, ['plan', 'plan_machine']);
-    if (ER.same(el, [ER.lang(), ER.rows('plan'), ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return showPicks();
+    const rows = ranked(), w = ER.rows('plan_window');
+    if (!rows || !w) return ER.wait(el, ['plan', 'plan_window', 'plan_machine']);
+    if (ER.same(el, [ER.lang(), ER.rows('plan'), w, ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return showPicks();
     const items = trainable();
     if (!items.length) {
-      el.replaceChildren(ER.el('p', 'er-muted', ER.tr("No item of the plan has ball machine settings yet. They come from the AI's balls in your recent sessions, so play a few more matches at this level.")));
+      // no item because no kind stands out says so; no item because there are no matches at one level yet is the plain no-preset note
+      el.replaceChildren(ER.el('p', 'er-muted', rows.length || !w.length
+        ? ER.tr('No item of the plan has a ball machine preset yet. An item gets one when at least 20 of its balls in your recent sessions have ball machine settings in the logs.')
+        : ER.tr('The plan has no item yet, so there is nothing to put on the ball machine.')));
       return showPicks();
     }
-    const firstOf = new Map();
     const group = (label, list) => {
       const g = ER.el('div', 'er-bmgroup'), ul = ER.el('ul', 'er-bmlist');
       list.forEach((r) => {
@@ -4362,11 +4361,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         b.setAttribute('aria-pressed', String(picks().has(r.key)));
         const name = ER.el('span', 'er-bmname');
         name.appendChild(ER.span(ER.tx(r, 'title'), 'plan', 'title', r.key));
-        const ms = machRows(r), kinds = ms.map((m) => ER.tr(MACHINE_KIND[m.kind]) + ' ' + ER.F.pct(m.share)).join(ER.lang() === 'zh' ? '、' : ', ');
-        const what = ER.el('span', 'er-bmwhat', ms.length === 1 ? ER.tr('1 preset: {0}', kinds) : ER.tr('{0} presets: {1}', ms.length, kinds));
-        const same = firstOf.get(ballSig(r));
-        if (same) what.append(' · ', ...ER.trn('the same balls as {0}', ER.tx(same, 'title')));
-        else firstOf.set(ballSig(r), r);
+        const m = machOf(r.key);
+        const what = ER.el('span', 'er-bmwhat', ER.tr('1 preset: {0}', kindOf(m) + ' ' + ER.F.pct(m.share)));
         b.append(name, what);
         b.addEventListener('click', () => setPick(r.key, !picks().has(r.key)));
         const go = ER.el('button', 'er-bmgo', ER.tr('See its settings'));
@@ -4417,11 +4413,11 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     s.append(ER.el('span', 'er-paihead', label), ...nodes);
     return s;
   };
-  const aiCoach = (r, ai) => {
+  const aiCoach = (r, ai, level) => {
     const box = ER.el('div', 'er-paicoach');
     if (ai.title && ai.title !== ER.tx(r, 'title')) box.appendChild(ER.el('p', 'er-paititle', ai.title));
     if (ai.ok === false) box.appendChild(ER.el('p', 'er-muted', ER.tr('Kept although it did not pass the checks.')));
-    if (ai.level != null && ai.level !== r.level) box.appendChild(ER.el('p', 'er-muted', ER.tr('Made for level {0}.', ai.level)));
+    if (ai.level != null && ai.level !== level) box.appendChild(ER.el('p', 'er-muted', ER.tr('Made for level {0}.', ai.level)));
     const cues = listOf(ai.cues).filter((c) => c && c.cue), drills = listOf(ai.drills).filter((d) => d && d.name);
     const targets = listOf(ai.targets).filter((t) => t && t.status && t.status !== 'unknown metric' && t.status !== 'measure changed');
     const grid = ER.el('div', 'er-paigrid');
@@ -4437,16 +4433,14 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       grid.appendChild(aiSection(ER.tr('What to change'), ol));
     }
     if (drills.length) {
-      const all = ER.rows('plan_machine') || [];
       const sec = aiSection(ER.tr('Drills'));
       drills.forEach((d) => {
         const dv = ER.el('div', 'er-paid');
         dv.appendChild(ER.el('b', null, d.name));
         const chips = ER.el('div', 'er-paichips'), sets = d.sets == null ? '' : String(d.sets).trim();
         if (sets && sets.length <= 40) chips.appendChild(ER.el('span', 'er-paichip', sets));
-        const m = d.preset_key && d.preset_kind
-          ? all.find((x) => x.item === d.preset_key && x.level === r.level && String(x.kind).replace(/ /g, '') === d.preset_kind) : null;
-        if (m && MACHINE_KIND[m.kind]) chips.appendChild(ER.el('span', 'er-paichip', ER.tr('{0} preset', ER.tr(MACHINE_KIND[m.kind]))));
+        const m = d.preset_key && d.preset_kind ? machOf(d.preset_key) : null;
+        if (m && MACHINE_KIND[m.kind] && String(m.kind).replace(/ /g, '') === d.preset_kind) chips.appendChild(ER.el('span', 'er-paichip', ER.tr('{0} preset', ER.tr(MACHINE_KIND[m.kind]))));
         if (chips.childNodes.length) dv.appendChild(chips);
         if (sets.length > 40) dv.appendChild(ER.el('p', null, sets));
         if (d.success) {
@@ -4496,11 +4490,9 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const view = ER.el('p', 'er-paiview');
     const dt = r.aiTarget ? r.dashTarget : r.target;
     const now = ER.span(ER.F.pct(r.now), 'plan', 'now', r.key);
-    if (r.status === 'none' || (!isKeep(r) && r.gain == null)) view.textContent = ER.tr('On its own, the dashboard has no target for this yet.');
-    else if (isKeep(r)) {
+    if (isKeep(r)) {
       const tg = ER.span(ER.F.pct(dt), 'plan', 'target', r.key);
-      view.append(...ER.trn(r.status === 'reached' ? 'On its own, the dashboard would count this as already working: as good as your better matches ({0} vs {1}).'
-        : 'On its own, the dashboard would count this as already working: close to your better matches ({0} vs {1}).', now, tg));
+      view.append(...ER.trn('On its own, the dashboard would count this as already working: about as good as balls that came just as fast ({0} against a target of {1}).', now, tg));
     } else {
       view.append(...ER.trn(r.gain >= 0.95 && r.gain < 1.05 ? 'On its own, the dashboard ranks this {0} of {1}, worth about {2} point a match.'
         : 'On its own, the dashboard ranks this {0} of {1}, worth about {2} points a match.',
@@ -4527,7 +4519,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   // its evidence, number and chart folded under In full (the chart is drawn when the fold first opens). One of the AI's
   // (`ai`) leads with the AI's tag, what the data shows and the machine settings, its coaching in full width under both
   // columns; `pos` is its place in the list when the AI leads it.
-  const item = (r, keep, g, pos, rows) => {
+  const item = (r, keep, g, pos, rows, level) => {
     const ai = aiFor(r);
     const li = ER.el('li', 'er-pitem' + (keep ? ' er-pshort' : ''));
     li.id = 'plan-' + r.key;
@@ -4539,10 +4531,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     head.appendChild(h);
     const train = trainBtn(r);
     if (train) head.appendChild(train);
-    const tag = ER.el('span', 'er-ptag' + (r.status === 'none' ? ' none' : keep ? ' ok' : ''));
-    if (r.status === 'none') tag.textContent = ER.tr('Not enough matches yet for a target');
-    else if (r.status === 'reached') tag.textContent = ER.tr('As good as your better matches');
-    else if (keep) tag.textContent = ER.tr('Close to your better matches');
+    const tag = ER.el('span', 'er-ptag' + (keep ? ' ok' : ''));
+    if (keep) tag.textContent = ER.tr('About as good as balls just as fast');
     else tag.append(...ER.trn(r.gain >= 0.95 && r.gain < 1.05 ? 'Worth about {0} point a match' : 'Worth about {0} points a match',
       ER.span('+' + ER.fmt1(r.gain), 'plan', 'gain', r.key)));
     const why = ER.el('p');
@@ -4562,6 +4552,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       tb.appendChild(r.aiTarget ? ER.span(ER.F.pct(r.target), 'ai_plan', 'targets', r.key) : ER.span(ER.F.pct(r.target), 'plan', 'target', r.key));
       t.append(...ER.trn('Target {0}', tb));
       now.appendChild(t);
+      // working only for want of evidence: the recent sessions hold too few of these balls to rate the kind
+      if (r.scope !== 'recent' && !keep) now.appendChild(ER.el('span', 'er-muted', ER.tr('Too few of these lately to tell whether it is fixed')));
     }
     if (r.was != null) {
       const chg = ER.el('span', 'er-chg' + (r.move > 0 ? ' good' : r.move < 0 ? ' bad' : ''));
@@ -4598,31 +4590,37 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     b.append(metric, now, box);
     if (prog) b.appendChild(prog);
     li.append(a, b);
-    const coach = ai ? aiCoach(r, ai) : null;
+    const coach = ai ? aiCoach(r, ai, level) : null;
     if (coach) li.appendChild(coach);
     return [li, box, null];
   };
 
+  // The head of the keep-it-up group goes with its list when the plan holds no item at all
   const list = (keep) => (el) => {
-    const rows = ranked();
-    if (!rows) return ER.wait(el, ['plan']);
+    const rows = ranked(), w = ER.rows('plan_window');
+    if (!rows || !w) return ER.wait(el, ['plan', 'plan_window']);
     const prog = ER.rows('plan_progress') || [];
-    if (ER.same(el, [ER.lang(), el.clientWidth, ER.rows('plan'), ER.rows('plan_trend'), ER.rows('plan_progress'), ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return;
+    if (ER.same(el, [ER.lang(), el.clientWidth, ER.rows('plan'), w, ER.rows('plan_trend'), ER.rows('plan_progress'), ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return;
+    const none = !rows.length && w.length > 0;
+    if (keep) document.getElementById('plan-keephead').hidden = none;
     // the AI's items lead the plan while its plan is in use, in its order; they are never in Already working
     const lead = aiLead(rows), leadKeys = new Set(lead.map((r) => r.key));
     const mine = keep ? rows.filter((r) => isKeep(r) && !leadKeys.has(r.key)) : lead.concat(rows.filter((r) => !isKeep(r) && !leadKeys.has(r.key)));
     if (!mine.length) {
-      el.replaceChildren(ER.el('li', 'er-muted', ER.tr(keep ? 'Nothing here yet: every item above still has a gap to close.' : 'Every item is as good as your better matches. Keep playing: the targets move up with you.')));
+      if (none && keep) return el.replaceChildren();
+      el.replaceChildren(ER.el('li', 'er-muted', none ? noItems(w[0])
+        : ER.tr(keep ? 'Nothing here yet: every item above still has a gap to close.' : 'Lately you play every item about as well as balls that came just as fast. Keep it up.')));
       return;
     }
-    const joinedOf = (r) => prog.find((g) => g.key === r.key && g.level === r.level);
+    const level = w.length ? w[0].level : null;
+    const joinedOf = (r) => prog.find((g) => g.key === r.key);
     const view = mine.map(shown);
-    const built = view.map((r, i) => item(r, keep, joinedOf(r), lead.length && !keep ? i + 1 : 0, rows));
+    const built = view.map((r, i) => item(r, keep, joinedOf(r), lead.length && !keep ? i + 1 : 0, rows, level));
     el.replaceChildren(...built.map(([li]) => li));
     const tr = ER.rows('plan_trend');
     if (!tr) return;
     built.forEach(([, box, fold], i) => {
-      const go = () => trend(box, view[i], tr.filter((p) => p.item === view[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(view[i]));
+      const go = () => trend(box, view[i], tr.filter((p) => p.item === view[i].key && p.value != null).sort((p, q) => p.session - q.session), joinedOf(view[i]), level);
       if (!fold || fold.open) return go();
       const once = () => {
         if (!fold.open) return;
@@ -4638,12 +4636,16 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   // Overview: the item at the top of the plan, in short. The plan itself is in Coaching. With an AI plan in use the
   // top is the AI's first item that is on the plan.
   dash.draw('ov-plan', (el) => {
-    const rows = ranked();
-    if (!rows) return ER.wait(el, ['plan']);
+    const rows = ranked(), w = ER.rows('plan_window');
+    if (!rows || !w) return ER.wait(el, ['plan', 'plan_window']);
+    if (!rows.length && w.length) {
+      el.replaceChildren(ER.el('p', 'er-muted', noItems(w[0])));
+      return;
+    }
     const first = aiLead(rows)[0], ai = first ? aiFor(first) : null;
     const r = first ? shown(first) : rows.find((x) => !isKeep(x));
     if (!r) {
-      el.replaceChildren(ER.el('p', 'er-muted', ER.tr('Every item is as good as your better matches. Keep playing: the targets move up with you.')));
+      el.replaceChildren(ER.el('p', 'er-muted', ER.tr('Lately you play every item about as well as balls that came just as fast. Keep it up.')));
       return;
     }
     const h = ER.el('h3');            // under the card's h2
@@ -4663,7 +4665,6 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       return el.replaceChildren(h, pill, line, drill);
     }
     drill.append(ER.el('span', 'er-label', ER.tr('Drill')), ER.span(ER.tx(r, 'drill'), 'plan', 'drill', r.key));
-    if (r.gain == null) return el.replaceChildren(h, line, drill);
     const num = ER.el('div', 'er-pnum');
     num.append(ER.span('+' + ER.fmt1(r.gain), 'plan', 'gain', r.key), ER.el('small', null, ER.tr('points a match')));
     el.replaceChildren(h, num, line, drill);
@@ -4672,7 +4673,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   // Plan history. plan_history holds the state of every item after each session at the plan's level (1 on the plan,
   // 0 already working, - no target yet). Drawn as one square a session, with in words when the item joined, whether
   // it left and whether it came back.
-  const H_STATE = {1: ER.k('On the plan'), 0: ER.k('Already working'), '-': ER.k('No target yet')};
+  const H_STATE = {1: ER.k('On the plan'), 0: ER.k('Already working'), '-': ER.k('Not on the plan then')};
   const H_CLASS = {1: 's1', 0: 's0', '-': 'sn'};
   const history = () => {
     const rows = ER.rows('plan_history'), plan = ranked();
@@ -4695,7 +4696,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const at = (i) => [ER.F.date(cells[i].date), String(cells[i].session)];
     if (!n) return [];
     if (!runs.length) {
-      return [cells[n - 1].state === '-' ? ER.tr('Never on the plan: no target yet.') : ER.tr('Never on the plan: already working in every session that had a target.')];
+      return [cells[n - 1].state === '-' ? ER.tr('Never on the plan.') : ER.tr('Never needed work: already working in every session it was on the plan.')];
     }
     const first = runs[0], last = runs[runs.length - 1], onNow = last.to === n - 1, back = runs.length - 1;
     const out = [ER.tr('Joined on {0} (session {1}).', ...at(first.from))];
@@ -4709,9 +4710,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return out;
   };
   dash.draw('plan-history', (el) => {
-    const hist = history();
-    if (!hist) return ER.wait(el, ['plan', 'plan_history']);
-    if (ER.same(el, [ER.lang(), ER.rows('plan'), ER.rows('plan_history')])) return;
+    const hist = history(), w = ER.rows('plan_window');
+    if (!hist || !w) return ER.wait(el, ['plan', 'plan_window', 'plan_history']);
+    if (ER.same(el, [ER.lang(), ER.rows('plan'), w, ER.rows('plan_history')])) return;
+    if (!hist.length && w.length) return el.replaceChildren(ER.el('p', 'er-muted', ER.tr('No item on the plan yet, so there is no history to show.')));
     if (!hist.length || !hist[0].cells.length) return el.replaceChildren(ER.el('p', 'er-muted', ER.tr('No sessions to show yet.')));
     el.replaceChildren();
     const tip = ER.tip(el);
@@ -6961,7 +6963,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     moment: '', rally: ''};
   const f = Object.assign({}, NONE);
   const st = {limit: PAGE, scope: 'recent', only: ''};       // only: the list shows your attacks that ended one way
-  const SRC = ['shots', 'matches', 'points', 'sessions', 'plan'];
+  const SRC = ['shots', 'matches', 'points', 'sessions', 'plan_window'];
   const ATTACK = new Set(['D', 'L']);       // an attack: a drive or loop off your bat at the build's fast speed or more
   const $ = (id) => document.getElementById(id);
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -7000,9 +7002,9 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   // Every record, newest first, joined to its match and its point.
   let memo = null;
   const data = () => {
-    const rows = ER.rows('shots'), ms = ER.rows('matches'), ps = ER.rows('points'), ss = ER.rows('sessions'), plan = ER.rows('plan');
-    if (!rows || !ms || !ps || !ss || !plan) return null;
-    if (memo && memo.rows === rows && memo.ms === ms && memo.ps === ps && memo.ss === ss && memo.plan === plan) return memo;
+    const rows = ER.rows('shots'), ms = ER.rows('matches'), ps = ER.rows('points'), ss = ER.rows('sessions'), win = ER.rows('plan_window');
+    if (!rows || !ms || !ps || !ss || !win) return null;
+    if (memo && memo.rows === rows && memo.ms === ms && memo.ps === ps && memo.ss === ss && memo.win === win) return memo;
     if (memo && memo.vs !== ER.vs()) {      // filters set for the other side's matches do not carry over
       Object.assign(f, NONE);
       st.only = '';
@@ -7029,9 +7031,12 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       r.next = byN.get(`${r.pt.key}|${r.n + 2}`) || null;
     });
     recs.reverse();
-    memo = {rows, ms, ps, ss, plan, recs, vs: ER.vs(), online: !ER.people() && ms.some((m) => m.vs !== 'AI'),
+    // the plan's recent window: from the first recent session's key on (a match key is its date and start, so two
+    // sessions on one date tell apart), shown by its date
+    memo = {rows, ms, ps, ss, win, recs, vs: ER.vs(), online: !ER.people() && ms.some((m) => m.vs !== 'AI'),
       levels: [...new Set(ms.filter((m) => m.vs === 'AI').map((m) => m.level))].sort((a, b) => a - b),
-      recentFrom: plan.length ? plan[0].recentFrom : null, last: ss.length ? ss[ss.length - 1].key : null};
+      recentFrom: win.length ? win[0].recentFrom : null, recentSince: win.length ? win[0].recentSince : null,
+      last: ss.length ? ss[ss.length - 1].key : null};
     return memo;
   };
   // After you attack: each point once, by the first attack in it among the shots picked (newest first, as they come).
@@ -7060,7 +7065,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     && (!q.spin || (r.cls[0] !== '-' && q.spin.includes(r.cls[0]))) && (!q.curve || (r.cls[4] !== '-' && q.curve.includes(r.cls[4])))
     && (!q.side || (r.cls[1] !== '-' && q.side.includes(r.cls[1]))) && (!q.depth || r.cls[2] === q.depth) && (!q.pace || r.cls[3] === q.pace)
     && (!q.level || (q.level === 'online' ? r.m.vs !== 'AI' : r.m.vs === 'AI' && String(r.m.level) === q.level))
-    && (!q.period || (q.period === 'last' ? r.m.session === d.last : d.recentFrom != null && r.m.date >= d.recentFrom))
+    && (!q.period || (q.period === 'last' ? r.m.session === d.last : d.recentSince != null && r.m.key >= d.recentSince))
     && (!q.moment || Math.max(r.pt.youBefore, r.pt.aiBefore) >= 10) && (!q.rally || r.pt.hits >= 5);
   // What the filters pick: base is everything but Result (the bars), list is base with Result (the map and the list),
   // ref is the same kind of shot over the same matches with nothing else set (your usual).
@@ -7111,7 +7116,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
         ...(d.online ? [['online', ER.tr('Online matches')]] : [])];
     }
     if (k === 'period') {
-      return [['', ER.tr('All sessions')], ...(d.recentFrom ? [['recent', ER.tr('From {0} on', ER.F.date(d.recentFrom))]] : []),
+      return [['', ER.tr('All sessions')], ...(d.recentSince ? [['recent', ER.tr('From {0} on', ER.F.date(d.recentFrom))]] : []),
         ['last', ER.tr('Last session')]];
     }
     return OPTS[k].map(([v, label]) => [v, ER.tr(label, ER.defs().fast)]);
@@ -7541,13 +7546,14 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     el.replaceChildren(...(n ? [ER.tr('Showing {0} of {1}, newest first.', ER.F.int(Math.min(n, st.limit)), ER.F.int(n))] : []));
   };
 
+  // One kind of ball (a row of shot_groups or of plan: role, came, spin, side, depth, pace, curve) as the explorer's filters.
+  // A rally kind other than chops and pushes holds every other ball of its spin, side and speed: Drive or loop. Its
+  // sidespin is as the filter has it (n, bB, fF), so the explorer counts the same balls; none for chops and pushes.
+  const kindSet = (g) => ({role: g.role, came: g.came || (g.role === 'A' ? 'DL' : ''), spin: g.spin, side: g.side, depth: g.depth || '',
+    pace: g.pace || '', curve: g.curve || ''});
   // Where your misses pile up: the builder's groups for the period chosen. A button sets the filters to the group.
   const apply = (g, out) => {
-    // a rally kind other than chops and pushes holds every other ball of its spin, side and speed: Drive or loop
-    const came = g.came || (g.role === 'A' ? 'DL' : '');
-    // its sidespin as the explorer's filter has it (n, bB, fF), so the explorer counts the same balls; none for chops and pushes
-    Object.assign(f, NONE, {role: g.role, came, spin: g.spin, side: g.side, depth: g.depth || '', pace: g.pace || '', curve: g.curve || '', out,
-      level: ER.people() ? '' : String(g.level), period: g.scope === 'recent' ? 'recent' : ''});
+    Object.assign(f, NONE, kindSet(g), {out, level: ER.people() ? '' : String(g.level), period: g.scope === 'recent' ? 'recent' : ''});
     st.limit = PAGE;
     st.only = '';
     redraw(['sx-filter', ...OUT]);
@@ -8748,7 +8754,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
   const P_PACE = {f: ER.k('fast'), s: ER.k('slower')};
   const ballName = (spin, side, pace) => ER.tr('{0}, {1}, {2}', ER.tr(P_SPIN[spin]), ER.tr(P_SIDE[side]), ER.tr(P_PACE[pace]));
-  ER.shots = {data, ballName, filters: f, chosen, apply, groups, strokeRows, versus, attackSum, landSum, hitSum, timeSum, works, apply1: (k, v) => {
+  ER.shots = {data, ballName, kindSet, filters: f, chosen, apply, groups, strokeRows, versus, attackSum, landSum, hitSum, timeSum, works, apply1: (k, v) => {
     f[k] = v;
     st.only = '';
     redraw(['sx-filter', ...OUT]);
@@ -9266,7 +9272,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   };
   dash.draw('records', (el) => {
     const r = records();
-    if (!r) return ER.wait(el, ['shots', 'matches', 'points', 'sessions', 'plan']);
+    if (!r) return ER.wait(el, ['shots', 'matches', 'points', 'sessions', 'plan_window']);
     const none = ER.tr('Nothing yet.'), fresh = ER.tr('Set in your latest session');
     const new1 = (m) => (m && m.session === r.latest ? fresh : null);
     const {rally, shot, run, session} = r;

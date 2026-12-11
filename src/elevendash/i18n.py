@@ -405,7 +405,7 @@ JS_NOT_WORDS = {'full'}
 def data_keys():
     """Every template the builder passes to T or W, read from its source."""
     keys = set()
-    for name in ('builddata.py',):
+    for name in ('builddata.py', 'drills.py'):
         with open(os.path.join(HERE, name), encoding='utf-8') as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
