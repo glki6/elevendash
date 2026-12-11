@@ -6,7 +6,7 @@ browser. A bar above the dashboard imports new logs: from the Quest over Wi-Fi (
 The new logs are compressed after that, in the background at the lowest priority (pack_soon), so an import never
 waits for it; anything that reads the logs stops it first (logs_held).
 Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
-press Train in game or Put back, the game's ball machine file written back there (see machine_put); and, if you set
+press Add to game or Put back, the game's ball machine file written back there (see machine_put); and, if you set
 a speech server for the trainer, the tips' text sent to it to be read out (speech.py); and, if you connect your own AI
 for coaching, the brief (and the fix message, when its answer needs one) sent to it (model.py).
 
@@ -54,6 +54,7 @@ MAX_BACKUP = 16 << 30
 FOLDERS = ('backups', 'export', 'export/coaching', 'export/logs', 'share', 'diagnose')  # what Open folder may open besides the workspace
 MACHINE_BACKUPS = os.path.join('backups', 'ball-machine')    # the Quest's ball machine file as it was before each put
 MACHINE_USED = 'put-back'                                     # under it: backups an Undo has put back, and what they replaced
+MACHINE_SEEN = 'in-game.json'   # under it: what the Quest's ball machine file held when the app last read or wrote it
 REPORT = '.import.json'        # in the workspace: the logs the last build could not read as usual, and why
 INCOMING = '.incoming'         # uploaded logs wait here until the import job copies them in
 BOOK_UPLOAD = '.upload'        # in the books folder: an uploaded book waits here until the book job reads it in
@@ -711,30 +712,63 @@ class App:
         return d, names
 
     @staticmethod
-    def _machine_added(path):
-        """Beside each copy kept before a put: what that put added (numbers and names), so the page can say where
-        the presets are in the game's ball machine. The newest copy's is what the Quest has now, as far as the app knows."""
-        return path[:-len('.json')] + '.added.json'
+    def _seen_of(data, written):
+        """What a ball machine file (bytes) holds, as the page lists it (machine.inventory), with when (at) and whether
+        the app wrote it (the game takes a written file only when Eleven starts again). Worked out before a write, so a
+        file it cannot list is never sent."""
+        return dict(machine.inventory(machine.read(data)), at=datetime.datetime.now().isoformat(timespec='seconds'),
+                    written=written)
+
+    def _seen_keep(self, v):
+        """Keep v as what the Quest holds, for _machine_seen. The Quest is what counts: a failed write here is let go."""
+        path = os.path.join(self.ws.root, MACHINE_BACKUPS, MACHINE_SEEN)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
+                json.dump(v, f, ensure_ascii=False, indent=1)
+                f.write('\n')
+            os.replace(path + '.tmp', path)
+        except OSError:
+            pass
+        return v
+
+    def _machine_seen(self):
+        """What the Quest's ball machine file held when the app last read or wrote it (_seen_of), or None."""
+        path = os.path.join(self.ws.root, MACHINE_BACKUPS, MACHINE_SEEN)
+        try:
+            with open(path, encoding='utf-8') as f:
+                v = json.load(f)
+            return v if isinstance(v, dict) and isinstance(v.get('plan'), list) else None
+        except (OSError, ValueError):
+            return None
 
     def machine_view(self):
         """Every plan item with ball machine settings (needs: still to work on, picked unless the page says otherwise),
-        when the newest copy kept was made (Put back), and what the newest put added (last: {at, top, added})."""
+        when the newest copy kept was made (Put back), and what the game's ball machine holds (game: _machine_seen)."""
         plan, rows = self._plan_rows()
         d, kept = self._machine_kept()
-        at, last = '', None
+        at = ''
         if kept:
             m = re.search(r'(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)', kept[-1])
             at = f'{m[1]}-{m[2]}-{m[3]}T{m[4]}:{m[5]}'
-            try:
-                with open(self._machine_added(os.path.join(d, kept[-1])), encoding='utf-8') as f:
-                    v = json.load(f)
-                if isinstance(v, dict) and isinstance(v.get('added'), list):
-                    last = {'at': at, 'top': v.get('top', 0), 'added': v['added']}
-            except (OSError, ValueError):
-                pass
         return {'items': [{'key': r['key'], 'title': r.get('title', ''), 'title_zh': r.get('title_zh', ''), 'presets': 1,
                            'needs': need} for r, _m, need in machine.choices(plan, rows)],
-                'quest': bool(self.ws.config().get('quest')), 'undo': at, 'last': last}
+                'quest': bool(self.ws.config().get('quest')), 'undo': at, 'game': self._machine_seen()}
+
+    def machine_read(self):
+        """Read the Quest's ball machine file (reads only) and say what it holds: machine_view with game just read."""
+        host = self._machine_host()
+        if not self.machine_lock.acquire(blocking=False):
+            raise ValueError('the ball machine file is being written already')
+        try:
+            data = fetch.machine_get(host)
+            if data is None:
+                raise ValueError('There is no ball machine file on the Quest yet. In Eleven, open the ball machine, save '
+                                 'any preset once, then try again.')
+            self._seen_keep(self._seen_of(data, False))
+        finally:
+            self.machine_lock.release()
+        return self.machine_view()
 
     def machine_put(self, picks=None):
         """picks: the plan item keys to put on the ball machine; None is every item still to work on."""
@@ -751,7 +785,8 @@ class App:
             text, info = machine.merge(before, plan, rows, picks)
             data = text.encode('utf-8')
             if data == before:
-                return dict(info, same=True, backup='')
+                return dict(info, same=True, backup='', game=self._seen_keep(self._seen_of(before, False)))
+            seen = self._seen_of(data, True)            # before anything is kept or sent
             if fetch.machine_get(host) != before:
                 raise ValueError('The ball machine file on the Quest changed while this ran. Close the ball machine menu '
                                  'in Eleven and try again.')
@@ -761,10 +796,7 @@ class App:
             with open(kept, 'wb') as f:
                 f.write(before)
             fetch.machine_put(host, data)
-            with open(self._machine_added(kept), 'w', encoding='utf-8', newline='\n') as f:
-                json.dump({'top': info['top'], 'added': info['added']}, f, ensure_ascii=False, indent=1)
-                f.write('\n')
-            return dict(info, same=False, backup=kept)
+            return dict(info, same=False, backup=kept, game=self._seen_keep(seen))
         finally:
             self.machine_lock.release()
 
@@ -786,11 +818,11 @@ class App:
             if now is not None:            # what Undo replaces is kept too, out of Undo's way
                 with open(os.path.join(used, 'replaced-by-' + kept[-1]), 'wb') as f:
                     f.write(now)
+            seen = self._seen_of(data, now != data)
             if now != data:
                 fetch.machine_put(host, data)
             os.replace(src, os.path.join(used, kept[-1]))
-            if os.path.exists(self._machine_added(src)):     # what that put added is gone from the Quest with it
-                os.replace(self._machine_added(src), self._machine_added(os.path.join(used, kept[-1])))
+            self._seen_keep(seen)
         finally:
             self.machine_lock.release()
         return dict(self.machine_view(), put_back=kept[-1])
@@ -1374,13 +1406,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/machine' and m == 'POST':
                 body = self._body(4096)
                 action, picks = body.get('action'), body.get('items')
-                if action not in ('put', 'undo'):
-                    raise ValueError('action must be put or undo')
+                if action not in ('put', 'undo', 'read'):
+                    raise ValueError('action must be put, undo or read')
                 if picks is not None and (not isinstance(picks, list) or len(picks) > 50
                                           or not all(isinstance(k, str) and len(k) <= 40 for k in picks)):
                     raise ValueError('items must be a list of plan item keys')
                 try:
-                    return self._send(200, app.machine_put(picks) if action == 'put' else app.machine_undo())
+                    return self._send(200, app.machine_put(picks) if action == 'put' else app.machine_undo() if action == 'undo'
+                                      else app.machine_read())
                 except fetch.QuestUnreachable:
                     return self._send(502, {'error': 'unreachable'})
             if path == '/api/share' and m == 'POST':

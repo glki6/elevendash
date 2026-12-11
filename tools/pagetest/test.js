@@ -403,7 +403,7 @@
         withRow + ' with a preset, ' + without + ' without' + bad);
     }
 
-    // 2f. Ball machine training: one set of picks for Train this on the plan and the list under it. Every item with a
+    // 2f. Ball machine manager: one set of picks for Train this on the plan and the list under it. Every item with a
     // preset has both, and the list has no other row; the ones still to work on start picked; a tick in either shows in
     // the other and in the summary; See its settings opens the item's settings. Then the coaching brief has its own section.
     {
@@ -487,7 +487,7 @@
         who.length + ' shots, ' + said);
     }
 
-    // 3b. the player's AI plan (ai_plan): its cues, drills and targets sit on the matching plan items, Train in game
+    // 3b. the player's AI plan (ai_plan): its cues, drills and targets sit on the matching plan items, Add to game
     // picks them by default, and with the plan gone everything is as before. One is made here; the page's own (the
     // player's, on real data) is put back after. After the replays, as the online side unpacks a month of its own.
     {
@@ -550,7 +550,7 @@
         await wait(150);
         const picked = ER.train().keys.join(',');
         const grouped = !!qa('#ballmachine .er-bmgroup .er-label').find((e) => e.textContent.includes('AI') && e.textContent.includes('R2'));
-        check('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Train in game picks them',
+        check('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Add to game picks them',
           drawn2 && has && first && lineOk && picked === keys.join(',') && grouped,
           'drawn=' + !!drawn2 + ' has=' + has + ' first=' + lead.join(',') + ' want=' + keys.join(',') + ' line=' + (line ? line.textContent.slice(0, 60) : 'none') + ' picks=' + picked + ' group=' + grouped);
         check('coaching: the AI target leads on an item whose own measure it targets', aiT, t0 ? t0.textContent.slice(0, 80) : 'none');
@@ -577,7 +577,7 @@
         setTrain(was);
       } else {
         const why = ER.people() ? 'the page is on the online side' : 'the plan has ' + can.length + ' item' + (can.length === 1 ? '' : 's') + ' with a ball machine preset, two are needed';
-        skip('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Train in game picks them', why);
+        skip('coaching: the AI plan leads the Training plan with its cues, drills and targets, and Add to game picks them', why);
         skip('coaching: the AI target leads on an item whose own measure it targets', why);
         skip('coaching: no AI plan on the online side', why);
         skip('coaching: with the AI plan gone the items and the default picks are as before', why);

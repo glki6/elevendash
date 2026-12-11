@@ -132,7 +132,7 @@ class WithItems(Built):
                 self.assertGreater(r['gain'], 0)
             self.assertTrue(r['title'] and r['title_zh'] and r['why'] and r['drill'] and r['metric'])
             self.assertIn('you miss or do not reach', r['why'])
-            self.assertEqual(r['drill'].split(' Train in game')[0], drills.words(lambda s: s)[drills.family(k).id])
+            self.assertEqual(r['drill'].split(' Add to game')[0], drills.words(lambda s: s)[drills.family(k).id])
 
     def test_every_number_comes_from_the_same_tries(self):
         # now, its tries, and the balls the ball machine preset is made from are the item's balls in the recent window
@@ -158,12 +158,12 @@ class WithItems(Built):
             self.assertGreaterEqual(m['balls'], machine.MIN_BALLS)
             self.assertLessEqual(m['balls'], m['itemBalls'])
             self.assertEqual(m['share'], round(100 * m['balls'] / m['itemBalls'], 1))
-            self.assertIn('Train in game puts this ball on the ball machine.', r['drill'])
+            self.assertIn('Add to game puts this ball on the ball machine.', r['drill'])
             self.assertEqual(m['kind'], names.KIND_NAME[r['spin']])
         # an item with too few balls has no preset, and its drill does not promise one
         for r in plan.values():
             if r['key'] not in {m['item'] for m in mach}:
-                self.assertNotIn('Train in game', r['drill'])
+                self.assertNotIn('Add to game', r['drill'])
         # the preset turns back into the machine file with the item named in its Description
         text, info = machine.merge(_empty_file(), list(plan.values()), mach, today='2026-12-01')
         added = [p for p in machine.read(text)['shots']['data'].values() if machine.ours(p)]

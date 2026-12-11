@@ -155,12 +155,15 @@ KEEP = {
     'Level',
     'Angle off your bat, degrees above level',
     # the ball machine plays the AI's balls, on either side of the page
-    "Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under "
-    "Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the "
-    "logs. Train in game reads the ball machine file on your Quest and keeps a copy of it on your computer. It takes out the "
-    "presets it put there before, switches your own presets off (they stay in the game) and adds each picked item as a new "
-    "numbered group holding one preset, named by the item's short label, with the first item's preset switched on. Eleven "
-    "reads the file when it starts, so quit it and start it again. Put back puts the copy back.",
+    "Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are "
+    "under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine "
+    "settings in the logs. Add to game reads the ball machine file on your Quest and keeps a copy of it on your "
+    "computer. It takes out the presets and drills it put there before, switches your own presets off (they and your "
+    "own drills stay in the game) and adds each picked item as a new numbered group holding one preset, named by the "
+    "item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own "
+    "with the same name. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy "
+    "back. In the game lists what the file holds, as the app last read or wrote it: the plan's drills, your own drills, "
+    "your presets and the shots you saved from play.",
 }
 
 _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"), "your opponent's"),

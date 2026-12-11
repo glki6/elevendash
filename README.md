@@ -229,21 +229,29 @@ an item's tries in the shot explorer: the same balls its number counts (every ba
 reached) over the same recent sessions. Plan history, at the end, shows session by session when each item joined the
 plan, whether it left, and whether it came back.
 
-### Ball machine training
+### Ball machine manager
 
 Under the plan, a list of its items to tick: the ones still to work on start ticked (or, with a plan from your own AI
-in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Train in game** puts the
+in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Add to game** puts the
 ticked items' presets in the game's ball machine for you (Eleven and its File Sharing on; then restart Eleven):
 
-- your own presets stay, switched off, and **Put back** undoes it;
-- the new ones are numbered after your own highest preset and named by the item's ball (with yours up to 12:
-  13.1 Slow topspin to middle for the first item, 14.1 Fast topspin to backhand for the next), and the page lists the
-  numbers, by item, until you put the file back. Each preset's description names its item, so the follow-up of a plan
-  counts the balls it launched for that item.
+- each item is a drill of its own in the game, holding its one preset, so you pick it from the drills instead of
+  scrolling the presets; the drills and presets Add to game put there before are replaced;
+- your own presets stay, switched off, your own drills stay (less any of the plan's old presets), and **Put back**
+  undoes it;
+- the new presets are numbered after your own highest preset and named by the item's ball (with yours up to 12:
+  13.1 Slow topspin to middle for the first item, 14.1 Fast topspin to backhand for the next), and each drill has its
+  preset's name. Each preset's description names its item, so the follow-up of a plan counts the balls it launched for
+  that item.
+
+**In the game**, under it, lists what the game's ball machine holds, as the app last read or wrote it: the plan's
+drills, your own drills with their presets, your presets as the game lists them (a run of one number together), and
+how many shots you saved from play. **Read the Quest** reads it again (two read-only calls), for example after you
+change presets or drills in the game.
 
 ### Coaching with your own AI
 
-Under Ball machine training, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
+Under Ball machine manager, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
 Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the
 facts measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball
 only, because the game does not log your body or your bat, and your AI chooses what to work on from them. Each item of
@@ -458,7 +466,8 @@ the fix message, nothing else).
 
 - Importing is two read-only calls (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it
   is on.
-- It never deletes anything on the headset, and it writes there only when you press **Train in game** (or run
+- **Read the Quest** under the Ball machine manager makes the same two read-only calls for the game's ball machine file.
+- It never deletes anything on the headset, and it writes there only when you press **Add to game** (or run
   `elevendash machine --put`): one file, the game's ball machine settings (`settings/BallLauncherSettings.json`),
   after a copy of the one there is kept in `backups/ball-machine`.
 - The app's server listens on this computer only (127.0.0.1). See `SECURITY.md`.

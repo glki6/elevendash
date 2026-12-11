@@ -229,6 +229,13 @@ The owner kept this board over four new directions; it was refined inside its lo
   and dropped: six fixed items scored against the player's own best matches (a weakness the same in every match scored
   nothing), and a target from the player's own better sessions (when sessions differ only by chance it sits at the
   player's average, so reaching it was a coin flip).
+- **Ball machine manager** (2026-12-11). Since the game's drill update, Eleven's ball machine is used by picking a
+  drill, and the presets are one long list to scroll. So Add to game (once Train in game) makes each plan item a drill
+  of its own, holding its one preset, named as the preset is. The dashboard's drills are told apart only by what they
+  hold (exactly one preset, the dashboard's), never by a name or id, since the game rewrites those on its own saves;
+  a drill of the player's own keeps its other presets, and the game's picked drill moves to the new one of its item.
+  In the game lists the file as the app last read or wrote it, in the game's own order and with each drill's own
+  switches; a file written is labelled so until it is read back, because Eleven takes it only when it starts again.
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
   item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why
