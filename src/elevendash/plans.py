@@ -17,7 +17,7 @@ The way round (the Coaching area, app.py /api/coach and /api/plan):
    never put down to the plan unless its practice shows in the logs (reading).
 5. The newest plan still used steers the dashboard page: to_build() writes it into build/ai_plan.json (each build,
    and when a plan is kept or stopped), and the Training plan shows its cues, drills and targets on the items it
-   works on, which Add to game then picks.
+   works on, which the ball machine manager then picks.
 
 No AI runs in the dashboard: the player copies and pastes, or connects their own AI (model.py, Ask my AI), which
 is sent the same brief and fix message and whose answer goes through the same check.

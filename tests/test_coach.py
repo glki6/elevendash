@@ -1358,7 +1358,7 @@ class CommandLine(Base):
         item = [e for e in self.pack['plan'] if e['machine_presets']][-1]     # the picks differ from the plan's own
         code, out, _ = self.run_cli('plan', self.answer(self.plan(item=item['id'])))
         self.assertEqual(code, 0, out)
-        self.assertIn('Add to game picks its items', out)
+        self.assertIn('the ball machine manager picks its items', out)
         with open(path, encoding='utf-8') as f:
             self.assertEqual([(r['plan'], r['key']) for r in json.load(f)['rows']], [('R1', item['key'])])
         os.remove(path)

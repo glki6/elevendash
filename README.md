@@ -232,33 +232,38 @@ plan, whether it left, and whether it came back.
 ### Ball machine manager
 
 Under the plan, a list of its items to tick: the ones still to work on start ticked (or, with a plan from your own AI
-in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Add to game** puts the
-ticked items' presets in the game's ball machine for you (Eleven and its File Sharing on; then restart Eleven):
+in use, the items it works on), and **Train this** on an item ticks the same box. In the app, **Add to the list below**
+adds the ticked items' presets to **In the game** as one change (reading the Quest first if the app has no copy of
+its ball machine file yet):
 
 - each item is a drill of its own in the game, holding its one preset, so you pick it from the drills instead of
-  scrolling the presets; the drills and presets Add to game put there before are replaced;
-- your own presets stay, switched off, your own drills stay (less any of the plan's old presets), and **Put back**
-  undoes it;
+  scrolling the presets; the plan's drills and presets from before are replaced;
+- your own presets stay, switched off, and your own drills stay, less any of the plan's old presets (a drill you made
+  in the game of those alone goes);
 - the new presets are numbered after your own highest preset and named by the item's ball (with yours up to 12:
   13.1 Slow topspin to middle for the first item, 14.1 Fast topspin to backhand for the next), and each drill has its
   preset's name. Each preset's description names its item, so the follow-up of a plan counts the balls it launched for
   that item.
 
-**In the game**, under it, lists what the game's ball machine holds, as the app last read or wrote it: the plan's
-drills, your own drills with their presets, your presets as the game lists them (a run of one number together), and
-how many shots you saved from play. **Read the Quest** reads it again (two read-only calls), for example after you
-change presets or drills in the game.
+**In the game** lists what the game's ball machine holds, as the app last read or wrote it: the plan's drills, your own
+drills with their presets, your presets as the game lists them (a run of one number together), and how many shots you
+saved from play. **Read the Quest** reads it again (two read-only calls), for example after you change presets or
+drills in the game.
 
-There you can also change it. Tick presets to **Remove** them, to **Make a drill** of them (named as you type), or to
-**Put in** a drill of yours; in a drill, a tick switches a preset on, **Take out** takes it out of the drill, and
-**Remove this drill** removes the drill but keeps its presets. Each change shows at once as the file would be after
-it, listed under **Not written to the Quest yet**, with **Undo the last change** and **Discard the changes**. Nothing
-reaches the headset until **Write to the Quest**, which keeps a copy of the file first (so **Put back** undoes the
-lot) and writes only if the file there is still the one read: if Eleven saved it meanwhile, read it again and your
-changes are tried on that. A plan preset you put in a drill of yours becomes yours, so Add to game leaves it; its
-balls still count for its item, and your drill takes the place of the plan's own drill for it. A drill is never left empty: removing its only preset removes the drill too, and
-Take out keeps the last one (remove the drill instead). The last preset of all stays. The game's built-in drills are
-not in the file, so they cannot be changed here.
+You change it there too. Tick presets to **Remove** them, **Rename** one, **Make a drill** of them (named as you type),
+or **Put in** a drill of yours; in a drill, a tick switches a preset on, **Take out** takes it out of the drill, and
+**Rename this drill** and **Remove this drill** (which keeps its presets) do what they say. A preset keeps its number
+when renamed. Each change shows at once as the file would be after it, listed under **Not written to the Quest yet**,
+with **Undo the last change** and **Discard the changes**. Nothing reaches the headset until **Write to the Quest**
+(Eleven and its File Sharing on; then restart Eleven), which keeps a copy of the file first, so **Put back** undoes
+the lot. It writes only the very file it showed you: if Eleven saved the file meanwhile, or what your changes make
+changed (an update to the plan, or a new day), it shows your changes again on what is there now, for you to look over
+and write.
+
+A plan preset you rename or put in a drill of yours becomes yours, so adding from the plan again leaves it; its balls
+still count for its item, and your drill takes the place of the plan's own drill for it. A drill is never left empty:
+removing its only preset removes the drill too, and Take out keeps the last one (remove the drill instead). The last
+preset of all stays. The game's built-in drills are not in the file, so they cannot be changed here.
 
 ### Coaching with your own AI
 
@@ -478,8 +483,8 @@ the fix message, nothing else).
 - Importing is two read-only calls (`/getListing` and `/downloadFile`); the trainer makes the same two calls while it
   is on.
 - **Read the Quest** under the Ball machine manager makes the same two read-only calls for the game's ball machine file.
-- It never deletes a file on the headset, and it writes there only when you press **Add to game**, **Write to the
-  Quest** or **Put back** (or run `elevendash machine --put` or `--undo`): one file, the game's ball machine settings
+- It never deletes a file on the headset, and it writes there only when you press **Write to the Quest** or **Put
+  back** (or run `elevendash machine --put` or `--undo`): one file, the game's ball machine settings
   (`settings/BallLauncherSettings.json`), after a copy of the one there is kept in `backups/ball-machine`.
 - The app's server listens on this computer only (127.0.0.1). See `SECURITY.md`.
 

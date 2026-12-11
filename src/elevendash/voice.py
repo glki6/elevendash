@@ -157,15 +157,16 @@ KEEP = {
     # the ball machine plays the AI's balls, on either side of the page
     "Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are "
     "under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine "
-    "settings in the logs. Add to game reads the ball machine file on your Quest and keeps a copy of it on your "
-    "computer. It takes out the presets and drills it put there before, switches your own presets off (they and your "
-    "own drills stay in the game) and adds each picked item as a new numbered group holding one preset, named by the "
-    "item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own "
-    "with the same name. Eleven reads the file when it starts, so quit it and start it again. Put back puts the copy "
-    "back. In the game lists what the file holds, as the app last read or wrote it: the plan's drills, your own drills, "
-    "your presets and the shots you saved from play. There you can remove presets and drills, group presets into drills "
-    "of your own and switch them on in a drill: nothing is sent until Write to the Quest, which keeps a copy of the "
-    "file first.",
+    "settings in the logs. Add to the list below reads the ball machine file on your Quest when the app has no copy "
+    "yet, and adds the picked items as one change: the presets and drills the plan put there before go, your own "
+    "presets are switched off (they and your own drills stay), and each item comes in as a new numbered group holding "
+    "one preset, named by the item's short label, with the first item's preset switched on, and, in a game with "
+    "drills, as a drill of its own with the same name. In the game lists what the file holds, as the app last read or "
+    "wrote it, with the changes waiting to be written: there you can also remove presets and drills, rename them, "
+    "group presets into drills of your own and switch them on in a drill. A plan preset you rename or put in a drill "
+    "of yours becomes yours, so adding from the plan again leaves it. Nothing is sent until Write to the Quest, which "
+    "keeps a copy of the file first, so Put back puts it back. Eleven reads the file when it starts, so quit it and "
+    "start it again.",
 }
 
 _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"), "your opponent's"),

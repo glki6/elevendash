@@ -6,7 +6,7 @@ browser. A bar above the dashboard imports new logs: from the Quest over Wi-Fi (
 The new logs are compressed after that, in the background at the lowest priority (pack_soon), so an import never
 waits for it; anything that reads the logs stops it first (logs_held).
 Nothing is hosted anywhere and nothing leaves this computer, except those reads from your own Quest and, when you
-press Add to game or Put back, the game's ball machine file written back there (see machine_put); and, if you set
+press Write to the Quest or Put back, the game's ball machine file written back there (see machine_edit); and, if you set
 a speech server for the trainer, the tips' text sent to it to be read out (speech.py); and, if you connect your own AI
 for coaching, the brief (and the fix message, when its answer needs one) sent to it (model.py).
 
@@ -170,6 +170,10 @@ class Job:
     def view(self):
         with self.lock:
             return {'busy': self.busy, 'kind': self.kind, 'lines': self.lines[-40:], 'result': self.result, 'seq': self.seq}
+
+
+class Stale(ValueError):
+    """The ball machine changes asked to be written are no longer what the page showed: it shows them again."""
 
 
 class App:
@@ -821,28 +825,35 @@ class App:
         fetch.machine_put(host, data)
         return dict(info, same=False, backup=kept, game=self._seen_keep(seen))
 
-    def machine_edit(self, steps, base=None):
-        """The player's own changes to the ball machine file (machine.edit), made on the file as the app last read or
-        wrote it. Without base, what it would hold (game), the changes in words and the file they were made on (base:
-        its sha256), and nothing is sent. With base, the same sent to the Quest as Add to game sends (a copy kept
-        first), provided both the app's copy and the Quest's file are still that file: else the player reads it again
-        and sees the changes on what it holds then."""
+    def machine_edit(self, steps, base=None, result=None):
+        """The player's own changes to the ball machine file (machine.edit, with the training plan for a plan step),
+        made on the file as the app last read or wrote it. Without base, what it would hold (game), the changes in words,
+        the file they were made on (base: its sha256) and the file they make (result: its sha256), and nothing is sent.
+        With base and result, the same sent to the Quest (a copy kept first), provided it is still exactly what was
+        shown: the same file on the Quest and in the app, and the same file made from it (a rebuild may change the plan
+        meanwhile). Else Stale: the page reads the Quest again and shows the changes on what it holds then."""
         seen = self._machine_seen(whole=True)
         if not seen:
             raise ValueError('Read the Quest first: the app has no copy of its ball machine file to change yet.')
+        plan = self._plan_rows() if any(isinstance(st, dict) and st.get('do') == 'plan' for st in steps) else None
         if base is None:
-            text, changes = machine.edit(seen['file'], steps)
-            return {'game': self._shown(dict(self._seen_of(text.encode('utf-8'), seen.get('written')), at=seen.get('at'))),
-                    'changes': changes, 'base': seen['sha256']}
+            text, changes = machine.edit(seen['file'], steps, plan=plan)
+            data = text.encode('utf-8')
+            return {'game': self._shown(dict(self._seen_of(data, seen.get('written')), at=seen.get('at'))),
+                    'changes': changes, 'base': seen['sha256'], 'result': hashlib.sha256(data).hexdigest()}
         host = self._machine_host()
         if not self.machine_lock.acquire(blocking=False):
             raise ValueError('the ball machine file is being written already')
         try:
             before = fetch.machine_get(host)
             if before is None or base != seen.get('sha256') or hashlib.sha256(before).hexdigest() != base:
-                raise ValueError('The ball machine file on the Quest changed since it was read (Eleven saves it too). '
-                                 'Read the Quest again: your changes are tried on what it holds then.')
-            text, changes = machine.edit(before, steps)
+                raise Stale('The ball machine file on the Quest changed since it was read (Eleven saves it too). Your '
+                            'changes are shown again on what it holds now: look them over, then write.')
+            text, changes = machine.edit(before, steps, plan=plan)
+            if hashlib.sha256(text.encode('utf-8')).hexdigest() != result:
+                raise Stale('What your changes make is not what was shown: the training plan changed (the dashboard was '
+                            'updated) or a new day began, which the plan\'s presets carry. They are shown again: look them '
+                            'over, then write.')
             return self._machine_write(host, before, text.encode('utf-8'), {'changes': changes})
         finally:
             self.machine_lock.release()
@@ -1456,11 +1467,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if action not in ('put', 'undo', 'read', 'edit'):
                     raise ValueError('action must be put, undo, read or edit')
                 if action == 'edit':
-                    steps, base = body.get('changes'), body.get('base')
-                    if not isinstance(steps, list) or len(steps) > 500 or not (base is None or isinstance(base, str) and len(base) == 64):
-                        raise ValueError('changes must be a list of at most 500, and base the sha256 of the file they were shown on')
+                    steps, base, result = body.get('changes'), body.get('base'), body.get('result')
+                    sha = lambda v: isinstance(v, str) and len(v) == 64
+                    if not isinstance(steps, list) or len(steps) > 500 or not (base is None and result is None or sha(base) and sha(result)):
+                        raise ValueError('changes must be a list of at most 500; to write them, base and result are the sha256 '
+                                         'of the file they were shown on and of the file they make')
                     try:
-                        return self._send(200, app.machine_edit(steps, base))
+                        return self._send(200, app.machine_edit(steps, base, result))
+                    except Stale as e:              # not 409, which the page takes for another job running
+                        return self._send(412, {'error': str(e)})
                     except fetch.QuestUnreachable:
                         return self._send(502, {'error': 'unreachable'})
                 if picks is not None and (not isinstance(picks, list) or len(picks) > 50
