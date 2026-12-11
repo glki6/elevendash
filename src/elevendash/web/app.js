@@ -603,7 +603,7 @@
       undo.className = 'ed-app-link';
       undo.id = 'ed-machine-undo';
       undo.hidden = true;
-      note.append(...two('Eleven must be open with File Sharing on. Afterwards quit Eleven and start it again: it reads the ball machine file when it starts. Then Practice › Ball machine, where each item is a drill of its own. The plan's drills and presets from before are replaced; your own presets stay, switched off, your own drills stay (less any of the plan's old presets), and a copy of the file is kept first.',
+      note.append(...two("Eleven must be open with File Sharing on. Afterwards quit Eleven and start it again: it reads the ball machine file when it starts. Then Practice › Ball machine, where each item is a drill of its own. The plan's drills and presets from before are replaced; your own presets stay, switched off, your own drills stay (less any of the plan's old presets), and a copy of the file is kept first.",
         'Eleven 必須開著，檔案分享也要開著。完成後請結束 Eleven 再重新開啟：它在啟動時讀取發球機檔案。然後到「練習 › 發球機」。你自己的預設會保留，但會關閉；也會先保留一份檔案副本。'));
       msg.className = 'ed-app-msg';
       msg.setAttribute('role', 'status');
