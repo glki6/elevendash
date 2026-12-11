@@ -136,6 +136,21 @@ class Reading(unittest.TestCase):
         self.assertEqual(one['start'], '2030-01-02 10:00:03')
         self.assertLess(one['end'], two['start'])
 
+    def test_the_ball_put_away_under_the_floor_is_no_ball(self):
+        # as the ball machine opens the game sends its ball to p:(0,-100,0) with no speed: not a launch, and a visit
+        # that holds nothing else is no run
+        parked = '[MPMatch]Sending ball toss to opponent: p:(0,-100,0)  v:(0,0,0)'
+        lines = practice_log()
+        at = next(i for i, line in enumerate(lines) if 'CURRENT ballMachine' in line) + 1
+        lines.insert(at, stamp(2100) + parked)
+        log = Log()
+        log.state(900_000, 'Home', 'ballMachine')
+        log.add(900_100, parked)
+        log.state(905_000, 'ballMachine', 'Home')
+        got = practice.runs(lines + log.lines[1:])
+        self.assertEqual([(r['balls'], r['unknown'], r['touched']) for r in got], [(51, 0, 29), (4, 0, 0)])
+        self.assertEqual(got[0]['start'], '2030-01-02 10:00:03')
+
     def test_a_combos_balls_are_its_own_though_a_plan_preset_fits_the_first(self):
         # a drill plays a combo's balls in order: the first, though the plan's preset of the same ball (switched on)
         # fits it as well, is the combo's when the combo's second ball comes right after it
