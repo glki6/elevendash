@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 from elevendash import cli, drills, facts, kinds, machine, names, practice, sample, trainplan  # noqa: E402
 
-PLAN_SETS = ('plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine', 'plan_combos')
+PLAN_SETS = ('plan_window', 'plan', 'plan_small', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine', 'plan_combos')
 
 
 class Built(unittest.TestCase):
@@ -111,13 +111,25 @@ class WithItems(Built):
     patches = {'LEAST': 15, 'BAND_MIN': 5, 'Z_MIN': 0.5, 'GAP_MIN': 0.0}
 
     def test_items_are_kinds_of_ball_ranked_by_cost(self):
-        plan = self.rows('plan')
-        self.assertEqual(len(plan), trainplan.MAX_ITEMS)
+        plan, small = self.rows('plan'), self.rows('plan_small')
+        (w,) = self.rows('plan_window')
+        # every clear kind is an item, up to six, or worth too little (under MIN_GAIN over every match) and named apart
+        self.assertEqual(len(plan), min(trainplan.MAX_ITEMS, w['kindsClear'] - len(small)))
+        self.assertTrue(small and all(r['gain'] <= trainplan.MIN_GAIN for r in small))
+        self.assertEqual(([r['rank'] for r in small], w['small'], w['minGain']), (list(range(1, len(small) + 1)), len(small), trainplan.MIN_GAIN))
+        self.assertFalse({r['key'] for r in plan} & {r['key'] for r in small})
         self.assertEqual([r['rank'] for r in plan], list(range(1, len(plan) + 1)))
         self.assertEqual([r['gain'] for r in plan], sorted((r['gain'] for r in plan), reverse=True))
         self.assertEqual(len({r['key'] for r in plan}), len(plan))
-        (w,) = self.rows('plan_window')
-        self.assertEqual((w['items'], w['totalGain']), (len(plan), round(sum(r['gain'] for r in plan), 1)))
+        # the top line adds up the items still to work on (one already working shows no worth of its own)
+        working = [r for r in plan if r['status'] == 'working']
+        self.assertEqual((w['items'], w['totalGain']), (len(plan), round(sum(r['gain'] for r in working), 1)))
+        self.assertAlmostEqual(w['beyond'], sum(max(r['extra'], 0) for r in working), delta=0.06)
+        # each point lost in the recent window once, at the ball it ended on
+        parts = sum(w[f] for f in ('lostServe', 'lostReturns', 'lostSlow', 'lostFast', 'lostChops', 'lostOther'))
+        self.assertAlmostEqual(parts, w['lostPerMatch'], delta=0.35)
+        self.assertAlmostEqual(w['lostPerMatch'], w['recentPerMatch'] * (1 - w['recentRate'] / 100), delta=0.11)
+        self.assertTrue(all(r['short'] for r in small))
         self.assertGreaterEqual(w['kindsClear'], len(plan))
         self.assertEqual(w['trendTries'], trainplan.TREND_TRIES)     # the page's note on an item with no chart names it
         for r in plan:
@@ -126,10 +138,9 @@ class WithItems(Built):
             self.assertEqual(r['short'], drills.short(k))
             self.assertIsNotNone(r['target'], r['key'])
             self.assertIn(r['status'], ('working', 'reached'))
-            if r['status'] == 'reached':
-                self.assertEqual(r['gain'], 0)        # nothing left to gain from reaching it
-            else:
-                self.assertGreater(r['gain'], 0)
+            self.assertGreaterEqual(r['gain'], 0)
+            self.assertLessEqual(r['gain'], max(r['extra'], 0) + 0.01)     # a landed ball does not always win its point
+            self.assertLessEqual(r['ends'], r['balls'])
             self.assertTrue(r['title'] and r['title_zh'] and r['why'] and r['drill'] and r['metric'])
             self.assertIn('you miss or do not reach', r['why'])
             self.assertEqual(r['drill'].split(' Train this')[0], drills.words(lambda s: s)[drills.family(k).id])

@@ -351,6 +351,11 @@ def shot_records(p, you, sx):
         r = {'n': last['n'] + 1, 'role': 'R' if len(hits) == 1 else 'A', 'shot': 'X', 'ok': 0, 'miss': 'x', 'win': 0, 'pw': 0}
         incoming(r, len(hits) - 1, None)
         out.append(r)
+    # again: you landed it and your next ball in the point was of the same kind (a chop after a chop); the plan's worth of
+    # a kind counts the next one too (trainplan.gain). Not on the page (not in SHOT_FIELDS).
+    for a, b in zip(out, out[1:]):
+        k = ball_kinds.kind(a)
+        a['again'] = int(bool(a['ok']) and k is not None and ball_kinds.kind(b) == k)
     return out
 
 
@@ -539,7 +544,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
         r['session'] = f"{ms[0]['date']} {ms[0]['start']}"; r['sessionMatch'] = i + 1
 # every dataset of sums, in the order written. A pass with no matches of its own (you only play online, or only the
 # AI) writes them empty, so nothing of an earlier build is left standing.
-SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
+SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_small', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
            'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
 if not scope_ms:
@@ -1265,7 +1270,7 @@ if scope_ms:
     c_recent = tally([(scope_items[r['key']][0], p) for r in recent_ms for p in scope_items[r['key']][1]])
     per_match = c_all['pts'] / len(lv_ms)
     recent_rate = c_recent['won'] / c_recent['pts']
-    plan_stand, n_rated, n_clear = lv_plan.plan()
+    plan_stand, n_rated, n_clear, plan_small_stand = lv_plan.plan()
     plan_hist = lv_plan.history(plan_stand)
 
     # the ball machine: each item's balls, the ones its tries faced in the recent window (records carry the ball that came,
@@ -1394,6 +1399,7 @@ if scope_ms:
     pf = lambda x: f'{100 * x:.1f}%'
     drill_of = drills.words(W)
     plan, plan_trend = [], []
+
     for i, s in enumerate(plan_stand):
         w = s.row
         role, came, spin, side, depth, pace, curve = s.kind
@@ -1404,12 +1410,13 @@ if scope_ms:
                'perMatch': r1(s.all_n / len(lv_ms)), 'gain': round(s.gain, 2),
                'move': trainplan.moved(s.was_ok, s.was_n, s.now_ok, s.now_n), 'status': trainplan.status(s),
                'scope': s.scope, 'rate': r1(100 * w.rate), 'usual': r1(100 * w.yardstick), 'extra': round(w.extra, 2), 'z': r1(w.z),
-               'short': drills.short(s.kind)}
+               'short': drills.short(s.kind), 'balls': r1(w.balls / s.scope_matches), 'ends': r1(w.balls_failed / s.scope_matches),
+               'again': r1(100 * s.again)}
         why = (T('In your recent sessions you miss or do not reach {rate} of these balls, against {usual} of your other balls '
-                 'that came just as fast: about {extra} more misses a match.', rate=pf(w.rate), usual=pf(w.yardstick), extra=f'{w.extra:.1f}')
+                 'that came just as fast.', rate=pf(w.rate), usual=pf(w.yardstick))
                if s.scope == 'recent' else
                T('Over all your matches you miss or do not reach {rate} of these balls, against {usual} of your other balls '
-                 'that came just as fast: about {extra} more misses a match.', rate=pf(w.rate), usual=pf(w.yardstick), extra=f'{w.extra:.1f}'))
+                 'that came just as fast.', rate=pf(w.rate), usual=pf(w.yardstick)))
         drill = drill_of[drills.family(s.kind).id]
         if s.key in plan_machine and not PEOPLE:
             drill = drill + ' ' + W('Train this picks it for the ball machine.')
@@ -1419,14 +1426,52 @@ if scope_ms:
         put(row, 'drill', drill)
         plan.append(row)
         plan_trend += lv_plan.trend(s)
+    # the plan's small ones: clear weaknesses worth under trainplan.MIN_GAIN a match over every match (a rare ball, or one
+    # that costs little once landed), named under the plan with how often they come
+    plan_small = []
+    for i, s in enumerate(plan_small_stand):
+        row = {'key': s.key, 'rank': i + 1, 'gain': round(s.whole, 2), 'short': drills.short(s.kind)}
+        put(row, 'title', kind_label(s.kind))
+        plan_small.append(row)
+    # where the points lost a match go, over the recent window: each lost point once, at the ball it ended on (the
+    # player's last failed ball in it: a miss, a ball not reached or a fault on their serve). The plan's items are the part
+    # of these lost beyond the player's usual rate; the rest go at their usual rate on every kind of ball.
+    lost_at = Counter()
+    for r in recent_ms:
+        by_point = defaultdict(list)
+        for rec in shot_items.get(r['key'], []):
+            by_point[rec.get('at')].append(rec)
+        for recs in by_point.values():
+            failed = [x for x in recs if not x['ok']]
+            if recs[0].get('pw') or not failed:
+                continue
+            x = max(failed, key=lambda x: x['n'])
+            k = ball_kinds.kind(x)
+            lost_at['serve' if x['role'] == 'S' else 'other' if k is None else 'returns' if k[0] == 'R'
+                    else 'chops' if k[1] == ball_kinds.BACKSPIN_STROKES else 'fast' if k[5] == 'f' else 'slow'] += 1
+    lost_n = c_recent['pts'] - c_recent['won']
+    lost_at['other'] += max(0, lost_n - sum(lost_at.values()))       # a point whose balls the log cannot sort
+    # a match of the recent window, the base the items' extra and worth count on
+    recent_pm = c_recent['pts'] / len(recent_ms)
+    per_m = lambda x: r1(x / len(recent_ms))                         # noqa: E731
+    # the top line adds up the items still to work on: one already working shows no worth of its own
+    working = [s for s in plan_stand if trainplan.status(s) == 'working']
+    more = trainplan.more_wins([x['pointsWonN'] / x['points'] for x in lv_ms if x['points']],
+                               [x['result'] == 'Won' for x in lv_ms if x['points']], sum(s.gain for s in working) / recent_pm)
     window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
               'recentSessions': len(recent_sessions), 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
               'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
               'recentMatches': len(recent_ms), 'pointsPerMatch': r1(per_match), 'wonPerMatch': r1(per_match * recent_rate),
-              'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(sum(r['gain'] for r in plan)),
-              'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan), 'trendTries': trainplan.TREND_TRIES}
+              'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(sum(s.gain for s in working)),
+              'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan), 'trendTries': trainplan.TREND_TRIES,
+              'recentPerMatch': r1(recent_pm), 'lostPerMatch': per_m(lost_n), 'lostServe': per_m(lost_at['serve']), 'lostReturns': per_m(lost_at['returns']),
+              'lostSlow': per_m(lost_at['slow']), 'lostFast': per_m(lost_at['fast']), 'lostChops': per_m(lost_at['chops']),
+              'lostOther': per_m(lost_at['other']), 'beyond': r1(sum(max(s.row.extra, 0) for s in working)),
+              'moreWins': None if more is None or round(more) < 1 else round(more), 'small': len(plan_small),
+              'minGain': trainplan.MIN_GAIN}
     write('plan_window', [window])
     write('plan', plan)
+    write('plan_small', plan_small)
     write('plan_trend', plan_trend)
     write('plan_machine', list(plan_machine.values()) + combo_machine)
     write('plan_combos', plan_combos)
