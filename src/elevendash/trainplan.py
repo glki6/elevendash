@@ -5,10 +5,15 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
 
   now      the share of balls of the kind landed over the recent window: the latest sessions that hold RECENT_POINTS
            points. A try is every ball of the kind, hit or not reached.
-  gain     what reaching the target is worth a match, in points: the balls a match that fail beyond the target (the
-           finder's extra, less the GAP_MIN the target leaves) over the recent window when the kind is rated there, else
-           over every match, times what landing a ball of that kind is worth (the share of points won after one lands,
-           over every match). Items rank by it, so an item at its target yields to one still short of it.
+  gain     what playing the kind as well as other balls that came just as fast is worth a match, in points: the balls
+           a match that fail beyond those other balls (the finder's extra: the whole gap) over the recent window when the
+           kind is rated there, else over every match, each landed instead of missed and winning its point as often as one
+           of the kind does once landed (over every match). A ball the opponent plays again once you land it (a chop after a
+           chop) counts the next one too: the next is the same kind, missed as often, so landing it pays only when the run
+           of them ends (see gain). Items rank by it, so an item closing its gap yields to one that has not. A clear
+           weakness worth under MIN_GAIN both lately and over every match (a rare ball, or one that costs little once
+           landed) takes no place on the plan: the page names it apart. The every-match worth keeps an item on as the
+           player closes its gap; the recent one puts a kind that has only lately become common on at once.
   target   the share to land for a miss rate at most kinds.GAP_MIN above other balls that came just as fast, the
            finder's own line between a weakness and none, from the row the gain comes from. With that row over the recent
            window it is now plus the gap still to close, so that now and target count the same balls (the finder compares
@@ -20,8 +25,8 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
            item, so an item never ranks as a weakness and counts as reached in the same window (a target from the
            player's own better sessions sat at their average whenever sessions differed only by chance, which made
            reaching it a coin flip).
-  on       whether the kind was on the plan as it stood then: a clear weakness over every match so far, and among the
-           MAX_ITEMS that were worth most. The plan's history marks the sessions it was not.
+  on       whether the kind was on the plan as it stood then: a clear weakness over every match so far, worth MIN_GAIN or
+           more (see gain), and among the MAX_ITEMS that were worth most. The plan's history marks the sessions it was not.
 """
 import math
 from collections import Counter, namedtuple
@@ -29,6 +34,8 @@ from collections import Counter, namedtuple
 from . import kinds
 
 MAX_ITEMS = 6
+MIN_GAIN = 0.05                         # points a match: a clear weakness worth less lately and over every match takes no place
+V_PRIOR = 10                            # landed balls' weight of the player's other balls in a kind's share of points won (gain)
 RECENT_POINTS = 1000                    # points the recent window holds, at least (whole sessions)
 TREND_TRIES = 10                        # tries a session needs to be a point on the item's trend
 MOVE_MIN, MOVE_Z = 20, 1.64             # tries each side of a change, and the gap that turns up by chance one time in ten
@@ -39,8 +46,12 @@ Session = namedtuple('Session', 'n key date matches points tally')
 # One kind of ball as the plan stands after a session. now_*, was_* and all_* are tries and landed balls over the recent
 # window, the sessions before it and every session so far; worth is the share of points won after a ball of the kind
 # landed; row is the finder's Weakness the gain, target and status come from (scope 'recent' when the recent window rates
-# the kind, else 'all'; None when the kind is rated nowhere yet); gain is in points a match; on as above.
-Standing = namedtuple('Standing', 'key kind now_n now_ok was_n was_ok all_n all_ok matches worth row scope gain on')
+# the kind, else 'all'; None when the kind is rated nowhere yet); gain is in points a match; on as above. again is the
+# share of landed balls of the kind followed by another of it in the point (over every match); scope_matches the matches
+# the row counts (the recent window's or every match's); whole is the gain over every match (the floor reads it), None
+# when the kind is rated nowhere.
+Standing = namedtuple('Standing', 'key kind now_n now_ok was_n was_ok all_n all_ok matches worth row scope gain on again '
+                                  'scope_matches whole')
 
 
 def pc(a, b):
@@ -70,10 +81,57 @@ def state(s):
     return '-' if not s.on else '0' if status(s) == 'reached' else '1'
 
 
-def gain(row, worth):
-    """What reaching the target is worth a match, in points, from a finder row."""
-    gap = row.rate - row.yardstick
-    return 0.0 if gap <= kinds.GAP_MIN else row.extra * (1 - kinds.GAP_MIN / gap) * worth
+def gain(row, seen, won_after):
+    """What playing a kind as well as other balls that came just as fast is worth a match, in points, from a finder row,
+    the kind's counts over every match (kinds.Tally.seen) and the share of points won after any landed ball that the
+    next ball of the point did not repeat (won_after). Each extra miss a match is landed instead. Once a ball of the
+    kind lands, the next ball in the point is another of it with q (seen again), missed at the usual rate y; once a
+    run of them ends landed, the point is won with v (seen won_on, pulled toward won_after by V_PRIOR balls, so a kind
+    rarely landed is not worth nothing). Landing one then wins with v(1-q)/(1-(1-y)q): v when the kind is never played
+    again, less when it is, since the next one may still be missed. So the worth is at most the extra misses a match."""
+    if row.rate <= row.yardstick:
+        return 0.0
+    landed = seen['n'] - seen['failed']
+    q = min(seen['again'] / landed, 1.0) if landed > 0 else 0.0
+    v = (seen['won_on'] + V_PRIOR * won_after) / (max(landed - seen['again'], 0) + V_PRIOR)
+    d = 1 - (1 - row.yardstick) * q
+    return row.extra * v * (1 - q) / d if d > 0 else 0.0
+
+
+WIN_MIN_MATCHES = 20                    # fewest matches, with 3 won and 3 lost, behind the more-wins estimate
+WIN_SLOPE_HOLD = 1e-3                   # how hard the fit's slope is held back (see more_wins)
+
+
+def more_wins(shares, won, extra):
+    """About how many more of every 100 matches would be won with `extra` more of each match's points won (a share of the
+    points, 0 to 1), from how winning went with the share of points won in these matches (shares, won: one each): a
+    logistic fit of won on share, its slope held back a little (WIN_SLOPE_HOLD) so that matches whose wins and losses
+    split cleanly by points still give an answer, then every match moved up by `extra`. Matches are not all alike, so
+    this is far less than a model of points played alike would say. None with fewer than WIN_MIN_MATCHES matches, fewer
+    than 3 won or 3 lost, or nothing to add."""
+    n, w = len(shares), sum(1 for x in won if x)
+    if n < WIN_MIN_MATCHES or w < 3 or n - w < 3 or extra <= 0:
+        return None
+    f = lambda a, b, x: 1 / (1 + math.exp(-max(-60.0, min(60.0, a + b * (x - 0.5)))))     # noqa: E731
+    a = b = 0.0
+    for _ in range(200):                        # Newton's method on the two numbers
+        ga = gb = haa = hab = hbb = 0.0
+        for x, y in zip(shares, won):
+            p, z = f(a, b, x), x - 0.5
+            ga += (1 if y else 0) - p
+            gb += ((1 if y else 0) - p) * z
+            h = p * (1 - p)
+            haa += h; hab += h * z; hbb += h * z * z
+        gb -= WIN_SLOPE_HOLD * b
+        hbb += WIN_SLOPE_HOLD
+        det = haa * hbb - hab * hab
+        if det <= 0:
+            break
+        da, db = (hbb * ga - hab * gb) / det, (haa * gb - hab * ga) / det
+        a, b = a + da, b + db
+        if abs(da) + abs(db) < 1e-9:
+            break
+    return 100 * sum(f(a, b, x + extra) - f(a, b, x) for x in shares) / n
 
 
 def recent_start(points, k, floor=RECENT_POINTS):
@@ -98,6 +156,11 @@ def moved(ok_a, n_a, ok_b, n_b):
 _NONE = Counter()
 
 
+def small(s):
+    """Whether a clear weakness is worth too little for a place on the plan: under MIN_GAIN lately and over every match."""
+    return max(s.gain, s.whole) < MIN_GAIN
+
+
 class Level:
     """The player's sessions at the plan's level, oldest first (Session), and the plan as it stood after any of them."""
 
@@ -112,15 +175,19 @@ class Level:
     def at(self, k, asked=None):
         """(standings, rated, clear) as the plan stood after session k (an index). standings: {key: Standing} for each clear
         weakness, or, with asked ({key: kind tuple}), for those kinds, clear or not; on marks the MAX_ITEMS clear ones worth
-        most. rated: how many kinds had balls enough to be rated; clear: how many were clear weaknesses."""
+        most that are not small (worth under MIN_GAIN lately and over every match). rated: how many kinds had balls enough
+        to be rated; clear: how many were clear weaknesses."""
         start = self.start(k)
         every, recent, before = kinds.Tally(), kinds.Tally(), kinds.Tally()
         for i, s in enumerate(self.sessions[:k + 1]):
             every.update(s.tally)
             (recent if i >= start else before).update(s.tally)
         matches = sum(s.matches for s in self.sessions[:k + 1])
+        recent_matches = sum(s.matches for s in self.sessions[start:k + 1])
         rows = {w.key: w for w in kinds.finder(every, matches)}
-        in_window = {w.key: w for w in kinds.finder(recent, sum(s.matches for s in self.sessions[start:k + 1]))}
+        in_window = {w.key: w for w in kinds.finder(recent, recent_matches)}
+        ends = sum(c['n'] - c['failed'] - c['again'] for c in every.seen.values())
+        won_after = sum(c['won_on'] for c in every.seen.values()) / ends if ends > 0 else 0.5
 
         def standing(key, kind):
             got = lambda t: t.seen.get(kind, _NONE)       # noqa: E731
@@ -128,19 +195,24 @@ class Level:
             landed = ever['n'] - ever['failed']
             worth = ever['won'] / landed if landed else 0.0
             row, scope = (in_window[key], 'recent') if key in in_window else (rows.get(key), 'all')
+            worth_of = lambda w: None if w is None else gain(w, ever, won_after)      # noqa: E731
             return Standing(key, kind, now_['n'], now_['n'] - now_['failed'], was['n'], was['n'] - was['failed'], ever['n'],
-                            landed, matches, worth, row, scope if row else None, None if row is None else gain(row, worth), False)
+                            landed, matches, worth, row, scope if row else None, worth_of(row), False,
+                            ever['again'] / landed if landed else 0.0, recent_matches if scope == 'recent' else matches,
+                            worth_of(rows.get(key)))
 
         clear = sorted((standing(key, w.kind) for key, w in rows.items() if w.clear), key=lambda s: (-s.gain, s.key))
-        top = {s.key for s in clear[:MAX_ITEMS]}
+        top = {s.key for s in [s for s in clear if not small(s)][:MAX_ITEMS]}
         found = {s.key: s for s in clear} if asked is None else {key: standing(key, kind) for key, kind in asked.items()}
         out = {key: s._replace(on=key in top) for key, s in found.items()}
         return out, len(rows), len(clear)
 
     def plan(self):
-        """(the plan's items, worth most first and at most MAX_ITEMS, how many kinds were rated, how many were clear)."""
+        """(the plan's items, worth most first and at most MAX_ITEMS, how many kinds were rated, how many were clear, and the
+        small clear ones, worth most over every match first)."""
         found, rated, clear = self.at(len(self.sessions) - 1)
-        return [s for s in sorted(found.values(), key=lambda s: (-s.gain, s.key)) if s.on], rated, clear
+        ranked = sorted(found.values(), key=lambda s: (-s.gain, s.key))
+        return [s for s in ranked if s.on], rated, clear, sorted((s for s in ranked if small(s)), key=lambda s: (-s.whole, s.key))
 
     def history(self, items):
         """{key: [Standing after each session]} for the items, each as the plan's rules would have counted it then."""

@@ -108,8 +108,10 @@ def speed_band(r):
 class Tally:
     """What the finder counts in some records, kept apart from the records so that tallies add up: the training plan
     tallies each session once, and any run of sessions is then one sum (update). by_kind and by_role hold n, failed and
-    miss_<how> for each speed band; seen counts every ball of a kind, with or without a speed: n, failed, and won (the
-    balls that landed in a point the player won, from the record's pw)."""
+    miss_<how> for each speed band; seen counts every ball of a kind, with or without a speed: n, failed, won (the balls
+    that landed in a point the player won, from the record's pw), again (the landed balls whose next ball in the point
+    was of the same kind, from the record's again: a chop after a chop) and won_on (of the landed balls not followed by
+    one of the same kind, those in a point the player won)."""
     __slots__ = ('by_kind', 'by_role', 'seen')
 
     def __init__(self, records=()):
@@ -126,6 +128,8 @@ class Tally:
         s['n'] += 1
         s['failed'] += not r['ok']
         s['won'] += bool(r['ok'] and r.get('pw'))
+        s['again'] += bool(r['ok'] and r.get('again'))
+        s['won_on'] += bool(r['ok'] and not r.get('again') and r.get('pw'))
         b = speed_band(r)
         if b is None:
             return

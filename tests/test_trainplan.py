@@ -45,7 +45,7 @@ class Plan(unittest.TestCase):
         # 40 % landed in every session, against 80 % for the player's other balls at the same speed: the old plan, which
         # scored each session against the player's own best, saw no gap here
         level = player(wobble)
-        items, rated, clear = level.plan()
+        items, rated, clear, small = level.plan()
         self.assertEqual([s.key for s in items], ['A-t-B-f-n'])
         s = items[0]
         self.assertGreater(s.gain, 0)
@@ -53,23 +53,111 @@ class Plan(unittest.TestCase):
         self.assertEqual((s.now_n, s.now_ok), (20 * len(recent), sum(wobble(i) for i in range(12) if level.sessions[i] in recent)))
         self.assertEqual(s.scope, 'recent')
         self.assertEqual((rated, clear), (2, 1))
-        # the gain is the balls a match that fail beyond the target (GAP_MIN above the other balls), times what landing a
-        # ball of the kind is worth (here every landed ball wins its point)
-        beyond = (s.row.rate - s.row.yardstick - kinds.GAP_MIN) * s.row.n / sum(x.matches for x in recent)
+        # the gain is the balls a match that fail beyond the other balls that came just as fast (the whole gap), times
+        # what landing a ball of the kind is worth (here every landed ball wins its point, and none is followed by another)
+        beyond = (s.row.rate - s.row.yardstick) * s.row.n / sum(x.matches for x in recent)
         self.assertAlmostEqual(s.gain, beyond * s.worth)
         self.assertAlmostEqual(s.worth, 1.0)
+        self.assertEqual((s.again, small), (0.0, []))
 
     def test_worth_is_the_share_of_points_won_after_landing_the_kind(self):
         level = trainplan.Level([session(i + 1, balls(SLOW, 100, 80) + [rec(TB_CLS, j < 8, won=j % 2) for j in range(20)]) for i in range(12)])
         s = level.plan()[0][0]
         self.assertAlmostEqual(s.worth, 0.5)
-        self.assertAlmostEqual(s.gain, s.row.extra * (1 - kinds.GAP_MIN / (s.row.rate - s.row.yardstick)) * 0.5)
+        # 96 landed over the 12 sessions, 48 in points won; ten of the player's other landed balls mixed in (V_PRIOR), of
+        # which 1008 in 1056 were in points won (the slower balls all won)
+        self.assertEqual(trainplan.V_PRIOR, 10)
+        self.assertAlmostEqual(s.gain, s.row.extra * (48 + 10 * 1008 / 1056) / (96 + 10))
+
+    def test_a_ball_played_again_once_landed_counts_the_next_one_too(self):
+        # chops after chops: a landed one is followed by another 3 times in 4, and the point is won once the run of them
+        # ends. Landing one is then worth little on its own (the next is missed as often), and playing them as well as the
+        # other balls is worth more than the extra balls a match times that
+        def chops(i):
+            # points as runs of chops: L landed, M missed; a point is lost on a miss and won once a run ends landed
+            out = balls(SLOW, 100, 80)
+            for pattern, times in (('M', 10), ('LM', 6), ('LLM', 4), ('L', 4), ('LL', 3), ('LLL', 2)):
+                for _ in range(times):
+                    won = int(pattern[-1] == 'L')
+                    for j, c in enumerate(pattern):
+                        ok = c == 'L'
+                        out.append(dict(rec(TB_CLS, ok, won=won), again=int(ok and j + 1 < len(pattern))))
+            return out
+        level = trainplan.Level([session(i + 1, chops(i)) for i in range(12)])
+        s = level.plan()[0][0]
+        # 30 of every 50 land and 21 of those are followed by another (q 0.7); a run that ends landed wins its point (v 1);
+        # the other balls fail 20 in 100. Each extra miss landed then wins (1 - q) / (1 - 0.8 q) = 0.3 / 0.44 of a point:
+        # it may be followed by another chop, missed at the usual rate
+        self.assertAlmostEqual(s.again, 0.7)
+        self.assertAlmostEqual(s.row.yardstick, 0.2)
+        self.assertAlmostEqual(s.gain, s.row.extra * 0.3 / 0.44)
+        self.assertGreater(s.gain, s.row.extra * s.worth)          # more than the share of points won after landing one
+
+    def test_the_worth_never_exceeds_the_extra_balls_and_never_divides_by_zero(self):
+        Row = kinds.Weakness
+        for rate, yard in ((0.64, 0.28), (0.9, 0.1), (0.3, 0.29), (0.5, 0.0)):
+            row = Row('k', ('A',), 100, int(100 * rate), rate, yard, (rate - yard) * 100 / 10, 9, True, {}, 100, int(100 * rate))
+            for landed, again, won_on in ((36, 0, 20), (36, 22, 5), (36, 36, 0), (0, 0, 0), (36, 10, 26)):
+                seen = {'n': 36 + 64, 'failed': 100 - landed if landed else 100, 'again': again, 'won_on': won_on}
+                g = trainplan.gain(row, seen, 0.5)
+                self.assertGreaterEqual(g, 0)
+                self.assertLessEqual(g, row.extra + 1e-9, (rate, yard, landed, again, won_on))
+        # no gap, no worth
+        row = Row('k', ('A',), 100, 30, 0.3, 0.3, 0.0, 0, False, {}, 100, 30)
+        self.assertEqual(trainplan.gain(row, {'n': 100, 'failed': 30, 'again': 5, 'won_on': 40}, 0.5), 0.0)
+
+    def test_a_clear_weakness_worth_little_takes_no_place_but_is_named(self):
+        # a rare ball: one every other session of 4 matches, missed 50 in 100 against 20, every landed one in a point won:
+        # clearly worse, but 0.3 extra misses in 40 balls over 320 matches is worth under MIN_GAIN a match
+        rare = lambda i: balls(SLOW, 100, 80) + balls(TB_CLS, 20, 8) + ([rec('TFhsn', i % 4 == 0)] if i % 2 == 0 else [])
+        level = trainplan.Level([session(i + 1, rare(i), matches=4) for i in range(80)])
+        items, rated, clear, small = level.plan()
+        self.assertEqual([s.key for s in items], ['A-t-B-f-n'])
+        self.assertEqual(clear, 2)
+        self.assertEqual([s.key for s in small], ['A-T-F-s-n'])
+        self.assertAlmostEqual(small[0].worth, 1.0)
+        self.assertLess(small[0].whole, trainplan.MIN_GAIN)
+
+    def test_a_kind_common_only_lately_is_an_item_at_once(self):
+        # 60 sessions of 20 matches; the kind comes only in the last 10, ten a session, landed 40 in 100 against 80: worth a
+        # fifth of a point a match lately, under MIN_GAIN over every match
+        late = lambda i: balls(SLOW, 100, 80) + (balls('TFhsn', 10, 4) if i >= 50 else [])
+        level = trainplan.Level([session(i + 1, late(i), matches=20) for i in range(60)])
+        items, rated, clear, small = level.plan()
+        self.assertEqual([s.key for s in items], ['A-T-F-s-n'])
+        self.assertEqual(small, [])
+        self.assertLess(items[0].whole, trainplan.MIN_GAIN)
+        self.assertGreater(items[0].gain, trainplan.MIN_GAIN)
+
+    def test_a_kind_hardly_ever_landed_is_still_worth_its_misses(self):
+        # never landed, or landed once in a point lost: the share of points won after landing one comes from the player's
+        # other balls, so a ball missed 95 or 100 times in 100 stays on the plan
+        for landed in (0, 1):
+            rs = lambda i: balls(SLOW, 100, 80) + balls(TB_CLS, 20, landed if i == 0 else 0, won=0)
+            level = trainplan.Level([session(i + 1, rs(i)) for i in range(12)])
+            items, rated, clear, small = level.plan()
+            self.assertEqual(([s.key for s in items], small), (['A-t-B-f-n'], []), landed)
+            self.assertGreater(items[0].gain, 0.8 * items[0].row.extra, landed)
+
+    def test_more_wins_from_the_matches_own_link_of_points_to_wins(self):
+        # matches won from about 50 % of points up: more points a match bring more wins, and the answer stays finite when
+        # every win is above every loss (the slope held back), and none with too few matches, wins or losses, or nothing added
+        shares = [0.40 + 0.005 * i for i in range(40)]
+        won = [x > 0.49 + (0.02 if i % 3 == 0 else 0) for i, x in enumerate(shares)]
+        one, two = trainplan.more_wins(shares, won, 0.01), trainplan.more_wins(shares, won, 0.02)
+        self.assertTrue(0 < one < two < 100)
+        clean = trainplan.more_wins(shares, [x > 0.5 for x in shares], 0.01)
+        self.assertTrue(clean is not None and 0 < clean < 100)
+        self.assertIsNone(trainplan.more_wins(shares[:19], won[:19], 0.01))
+        self.assertIsNone(trainplan.more_wins(shares, [x > 0.585 for x in shares], 0.01))     # 2 wins
+        self.assertIsNone(trainplan.more_wins(shares, [x > 0.405 for x in shares], 0.01))     # 2 losses
+        self.assertIsNone(trainplan.more_wins(shares, won, 0))
 
     def test_a_kind_that_fails_only_because_it_is_fast_is_not_an_item(self):
         # fast balls land 40 % for every kind of ball the player meets at 9 m/s; this kind is no worse than the others there
         rs = lambda i: (balls(SLOW, 100, 80) + balls('tMhfn', 100, 40, speed=90) + balls(TB_CLS, 20, 8, speed=90))
         level = trainplan.Level([session(i + 1, rs(i)) for i in range(12)])
-        items, rated, clear = level.plan()
+        items, rated, clear, small = level.plan()
         self.assertEqual(items, [])
         self.assertGreaterEqual(rated, 1)
         self.assertEqual(clear, 0)
@@ -83,7 +171,7 @@ class Plan(unittest.TestCase):
                 out += balls(cls, 10 + 4 * j, int((10 + 4 * j) * 0.4))
             return out
         level = trainplan.Level([session(i + 1, one(i)) for i in range(12)])
-        items, rated, clear = level.plan()
+        items, rated, clear, small = level.plan()
         self.assertEqual(len(items), trainplan.MAX_ITEMS)
         self.assertGreater(clear, trainplan.MAX_ITEMS)
         gains = [s.gain for s in items]
@@ -93,12 +181,12 @@ class Plan(unittest.TestCase):
     def test_zero_items_is_a_state_not_an_error(self):
         # no kind stands out: every ball lands 80 %
         level = trainplan.Level([session(i + 1, balls(SLOW, 100, 80) + balls('tFhfn', 100, 80)) for i in range(6)])
-        self.assertEqual(level.plan(), ([], 2, 0))
+        self.assertEqual(level.plan(), ([], 2, 0, []))
         self.assertEqual(level.history([]), {})
         # a player with no ball in the records at all, and one with a single session
         empty = trainplan.Level([session(1, []), session(2, [])])
-        self.assertEqual(empty.plan(), ([], 0, 0))
-        self.assertEqual(trainplan.Level([session(1, balls(SLOW, 50, 40))]).plan(), ([], 0, 0))
+        self.assertEqual(empty.plan(), ([], 0, 0, []))
+        self.assertEqual(trainplan.Level([session(1, balls(SLOW, 50, 40))]).plan(), ([], 0, 0, []))
 
     def test_the_target_is_to_land_them_about_as_well_as_balls_just_as_fast(self):
         # the other balls at the same speed land 80 %: the target is to miss these at most GAP_MIN more often than those
@@ -147,7 +235,9 @@ class Plan(unittest.TestCase):
         self.assertEqual((s.now_n, s.now_ok, s.row.n, trainplan.status(s)), (60, 35, 40, 'reached'))
         self.assertGreaterEqual(trainplan.now(s), trainplan.target(s))
         self.assertLess(trainplan.now(s), 1 - s.row.yardstick - kinds.GAP_MIN)     # the other balls' share alone: not the same balls
-        self.assertEqual(s.gain, 0)          # nothing left to gain from reaching it
+        # reached: the gap left is under GAP_MIN, worth what landing those few balls would win
+        self.assertAlmostEqual(s.gain, s.row.extra * s.worth)
+        self.assertLess(s.row.rate - s.row.yardstick, kinds.GAP_MIN)
 
     def test_history_marks_the_sessions_before_the_kind_was_on_the_plan(self):
         # 35 % failed against 20 %: rated from the second session, but too few balls to be clear until the third

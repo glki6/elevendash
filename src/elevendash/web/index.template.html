@@ -193,6 +193,8 @@
 /* training plan */
 .er-plead>div{gap:8px;padding:16px 18px 16px}
 .er-multi.er-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.er-pspan{margin:0 0 6px}
+.er-pfacts{margin:2px 0 0}
 .er-pnum{display:flex;align-items:baseline;gap:.25em;font-family:var(--er-display);font-weight:600;font-stretch:88%;font-size:clamp(30px,4.4cqi,40px);line-height:1;font-variant-numeric:tabular-nums}
 .er-pnum small{font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-caption);font-weight:400;font-stretch:100%;color:var(--color-fg-muted)}
 .er-plan{list-style:none;margin:0;padding:0;display:grid}
@@ -1564,12 +1566,14 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="plan">
   <div class="er-sechead">
-    <div><h2>Training plan</h2><p class="er-muted">What to practise next, in order of how many points a match each item is worth.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">An item is a kind of ball that you miss or do not reach clearly more often than other balls that came just as fast: at most six, the one worth the most points a match first. Its target is to land them about as well as those other balls (within 5 points); once your recent sessions show that, it moves to Already working, and it leaves the plan when your matches no longer show it. When no kind stands out, the plan holds no item. The plan is rebuilt from the logs at every update, so an item drops down the list as you close its gap. Each item also shows its number since the session that first put it on the plan.</p></details></div>
+    <div><h2>Training plan</h2><p class="er-muted">What to practise next, in order of how many points a match each item is worth.</p><details class="er-how"><summary>How to read this</summary><p class="er-muted">An item is a kind of ball that you miss or do not reach clearly more often than other balls that came just as fast: at most six, the one worth the most points a match first. Its worth is the points a match you would win back by landing them as well as those balls: less than the extra points lost, since a landed ball still has to win the point. The top line adds it up, from the points you lose a match to what the plan wins back. Its target is to land them about as well as those other balls (within 5 points); once your recent sessions show that, it moves to Already working, and it leaves the plan when your matches no longer show it. When no kind stands out, the plan holds no item. The plan is rebuilt from the logs at every update, so an item drops down the list as you close its gap. Each item also shows its number since the session that first put it on the plan.</p></details></div>
     <div class="er-legend"><span><i class="er-sw dot"></i>Recent sessions, counted as now</span><span><i class="er-sw hollow"></i>Earlier sessions</span><span><i class="er-sw dash"></i>Target: about as well as balls that came just as fast</span><span><i class="er-sw vdot"></i>Joined the plan</span></div>
   </div>
+  <p class="er-muted er-pspan" id="plan-span"></p>
   <div class="er-multi er-plead" data-draw="plan-lead" data-source="plan_window plan"></div>
   <div class="er-paline" id="plan-ai" data-draw="plan-ai" data-source="ai_plan" hidden></div>
   <ol class="er-plan" id="plan-items" data-draw="plan-items" data-source="plan plan_window plan_machine"></ol>
+  <p class="er-muted er-psmall" data-draw="plan-small" data-source="plan_small plan_window" hidden></p>
   <div class="er-keephead" id="plan-keephead"><h3>Already working</h3><p class="er-muted">Your recent sessions show these about as well landed as balls that came just as fast. Nothing to drill here; keep it up.</p></div>
   <ul class="er-plan keep" id="plan-keep" data-draw="plan-keep" data-source="plan plan_window plan_machine"></ul>
 </section>
@@ -1750,7 +1754,7 @@ html.pdf .er-finder{display:none}
   // matches. Online matches all stand at one level, ER.H_LEVEL, where the AI side has the AI's levels. A dashboard
   // with matches on one side only shows that side, and no switch.
   ER.H_LEVEL = 999;
-  ER.H_SETS = new Set(['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'form', 'session_shape',
+  ER.H_SETS = new Set(['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_small', 'plan_trend', 'plan_progress', 'plan_history', 'form', 'session_shape',
     'form_notes', 'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'levels', 'insights', 'zones', 'won_vs_lost',
     'shot_groups', 'findings', 'rating', 'rating_bands', 'rating_notes']);
   const raw = (id) => {
@@ -4000,8 +4004,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const rows = ER.rows('plan_window');
     return rows && rows.length ? rows[0] : null;
   };
-  // Why the plan holds no item, when it has a window: the finder rates a kind from 30 balls
-  const noItems = (w) => (w.kindsRated === 0
+  // Why the plan holds no item, when it has a window: the finder rates a kind from 30 balls; a clear weakness worth too
+  // little for a place (plan_small) is named under the items
+  const noItems = (w) => (w.small > 0 ? ER.tr('No kind of ball is worth a place on the plan yet: the ones clearly worse than balls just as fast are worth under {0} points a match.', String(w.minGain))
+    : w.kindsRated === 0
     ? ER.tr('No kind of ball stands out yet. A kind needs 30 balls to be compared with your other balls that came just as fast, and none has that many yet.')
     : w.kindsRated === 1 ? ER.tr('No kind of ball stands out yet. 1 kind of ball was compared with your other balls that came just as fast, and it is not clearly worse.')
       : ER.tr('No kind of ball stands out yet. {0} kinds of ball were compared with your other balls that came just as fast, and none is clearly worse.', w.kindsRated));
@@ -4164,7 +4170,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
   });
 
   dash.draw('plan-lead', (el) => {
-    const rows = ranked(), r = planWindow();
+    const rows = ranked(), r = planWindow(), cap = document.getElementById('plan-span');
+    if (cap) cap.textContent = '';
     if (!rows || !r) return ER.wait(el, ['plan_window', 'plan']);
     const cell = (label, num, note) => {
       const d = ER.el('div');
@@ -4178,20 +4185,53 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     };
     const span = r.recentFrom === r.recentTo ? ER.F.date(r.recentTo) : ER.tr('{0} to {1}', ER.F.date(r.recentFrom), ER.F.date(r.recentTo));
     const sessions = r.recentSessions === 1 ? ER.tr('your last session') : ER.tr('your last {0} sessions', r.recentSessions);
+    // A ladder, one rung a cell, on a match of the recent window: the points lost and the ball each ended on; of those,
+    // the ones lost on the plan's balls beyond the usual rate (the items' extra); and what the plan wins back of them
+    if (cap) cap.textContent = ER.tr('At level {0} over {1}, {2}.', r.level, sessions, span);
+    const ends = LOST.filter(([f]) => r[f] > 0).sort((a, b) => r[b[0]] - r[a[0]]).map(([f, w]) => ER.tr(w) + ' ' + ER.fmt1(r[f]));
+    const lost = cell(ER.tr('Points lost a match'),
+      num(ER.span(ER.F.n1(r.lostPerMatch), 'plan_window', 'lostPerMatch', r.key), ER.el('small', null, ER.tr('of {0}', ER.F.n1(r.recentPerMatch)))),
+      ends.join(' · '));
     // no item, no worth to add up: two cells (er-two), and the items' own list says why
     el.classList.toggle('er-two', !rows.length);
-    el.replaceChildren(
-      cell(ER.tr('Points you win a match'),
-        num(ER.span(ER.fmt1(r.wonPerMatch), 'plan_window', 'wonPerMatch', r.key), ER.el('small', null, ER.tr('of {0}', ER.fmt1(r.pointsPerMatch)))),
-        ER.tr('At level {0} over {1} ({2}, {3} points): {4} of points.', r.level, sessions, span, ER.F.int(r.recentPoints), ER.F.pct(r.recentRate))),
-      cell(ER.tr('Short of even'),
+    if (!rows.length) {
+      return el.replaceChildren(lost, cell(ER.tr('Short of even'),
         num(ER.span(ER.fmt1(r.shortBy), 'plan_window', 'shortBy', r.key), ER.el('small', null, ER.tr('points a match'))),
-        r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.pointsPerMatch / 2)) : ER.tr('You are winning half the points or more.')),
-      ...(rows.length ? [cell(ER.tr('The plan is worth'),
+        r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.pointsPerMatch / 2)) : ER.tr('You are winning half the points or more.')));
+    }
+    el.replaceChildren(lost,
+      cell(ER.tr('Beyond your usual'),
+        num(ER.span(ER.F.n1(r.beyond), 'plan_window', 'beyond', r.key), ER.el('small', null, ER.tr('points a match'))),
+        ER.tr("On the plan's balls, against balls just as fast")),
+      cell(ER.tr('The plan wins back'),
         num(ER.span('+' + ER.fmt1(r.totalGain), 'plan_window', 'totalGain', r.key), ER.el('small', null, ER.tr('points a match'))),
-        aiRows().length ? ER.tr("If you reach the dashboard's own targets. An estimate from your own points, not a promise.")
-          : ER.tr('If you reach every target below. An estimate from your own points, not a promise.'))] : []));
+        r.moreWins != null ? ER.tr('About {0} more wins in 100 matches (an estimate)', r.moreWins) : ER.tr('An estimate')));
   });
+  // the ball a lost point ended on, by plan_window field: the header's first rung
+  const LOST = [['lostReturns', ER.k('Returns')], ['lostSlow', ER.k('Slow rally')], ['lostFast', ER.k('Fast rally')],
+    ['lostChops', ER.k('Chops')], ['lostServe', ER.k('Serve')], ['lostOther', ER.k('Other')]];
+
+  // Clear weaknesses worth too little to take a place on the plan (plan_small): their names, in one line
+  dash.draw('plan-small', (el) => {
+    const rows = ER.rows('plan_small'), w = planWindow();
+    if (!rows || !w) return ER.wait(el, ['plan_small', 'plan_window']);
+    el.hidden = !rows.length;
+    if (!rows.length) return el.replaceChildren();
+    const names = ER.el('span');
+    rows.forEach((r, i) => names.append(...(i ? [', '] : []), ER.span(r.short, 'plan_small', 'short', r.key)));
+    el.replaceChildren(...ER.trn(w.items ? 'Also worse, but worth under {0} points a match: {1}.' : 'Worse, but worth under {0} points a match: {1}.',
+      String(w.minGain), names));
+  });
+
+  // An item's balls in one line: how often they come, the points lost on them beyond the usual rate, and how often the
+  // next ball is another of them (when that is common: landing one then pays only once the run ends)
+  const facts = (r) => {
+    const often = r.balls >= 0.5 ? ER.tr('{0} balls a match', ER.fmt1(r.balls))
+      : r.balls > 0 ? ER.tr('1 ball every {0} matches', Math.max(2, Math.round(1 / r.balls))) : null;
+    const parts = [often, ER.tr('{0} more points lost than usual', ER.fmt1(Math.max(r.extra, 0)))];
+    if (r.again >= 30) parts.push(ER.tr('comes straight back {0} in 10', Math.round(r.again / 10)));
+    return ER.el('p', 'er-muted er-pfacts', parts.filter(Boolean).join(' · '));
+  };
 
   const trend = (box, r, pts, g, level) => {
     // too few sessions to draw: say why in its place (a rare kind of ball may never come 10 times in one session)
@@ -4622,8 +4662,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       li.classList.add('er-pai');
       const seen = aiSeen(ai), own = ER.el('div', 'er-pfull');
       own.append(drill, why);
-      a.append(head, ...aiTag(r, ai, rows), ...(seen ? [seen] : []), ...(bm ? [bm] : []), ER.more(ER.tr("The dashboard's own drill and why"), own));
-    } else a.append(head, tag, drill, ...(bm ? [bm] : []), ER.more(ER.tr('Why'), why));
+      a.append(head, ...aiTag(r, ai, rows), facts(r), ...(seen ? [seen] : []), ...(bm ? [bm] : []), ER.more(ER.tr("The dashboard's own drill and why"), own));
+    } else a.append(head, tag, facts(r), drill, ...(bm ? [bm] : []), ER.more(ER.tr('Why'), why));
     b.append(metric, now, box);
     if (prog) b.appendChild(prog);
     li.append(a, b);

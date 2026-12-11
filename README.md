@@ -216,9 +216,15 @@ against your average before it.
 What to practise next. An item is a kind of ball you miss or do not reach clearly more often than other balls that came
 just as fast (a fast ball is hard for anyone, so a kind is held against balls at its own speed, not against all your
 balls): rally shots against slow topspin to the middle, fast topspin to your backhand side, returns of a long topspin
-serve to the backhand. Items are ranked by what they cost you, in points a match (the extra misses a match times
-what landing a ball of that kind is worth), six at most, each with a drill for its kind, a target and the trend. The
-target is to land them about as well as balls that came just as fast (within 5 points): the same comparison that found
+serve to the backhand. Items are ranked by what they are worth, in points a match: what you would win back by playing
+their balls as well as those other balls (the extra misses a match, each landed and winning its point as often as a
+landed ball of that kind does; a ball the opponent plays again once you land it, as a chop often follows a chop, counts
+the next one too). Six at most, each with a drill for its kind, a target and the trend; a kind clearly worse but worth
+under 0.05 points a match (lately and over all your matches) is named under the items instead. The top line adds it
+up: the points you lose a match (and the ball each ended on), the part lost beyond your usual on the balls of the items
+still to work on, and what those items win back, with the extra wins in 100 matches once there are enough matches to
+say. Each item has one line under its name: how often its balls come, the points lost on them beyond your usual, and
+how often the next ball is another of them. The target is to land them about as well as balls that came just as fast (within 5 points): the same comparison that found
 the item, so an item your recent sessions do not show clearly fixed is never counted as done. An item at its target is
 one line, its number against the target, with the rest under In full; it stays on the plan while your matches at the
 level still show it. When no kind stands out, the plan says so

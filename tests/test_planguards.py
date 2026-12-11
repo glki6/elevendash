@@ -52,15 +52,16 @@ class OnItemsThatAreKindsOfBall(Guards):
     def test_the_brief_is_made_from_items_with_new_keys(self):
         made = coach.make(self.build, 'standard')
         keys = [e['key'] for e in made['pack']['plan']]
-        self.assertEqual(len(keys), 6)
+        self.assertEqual(keys, [r['key'] for r in sorted(self.rows('plan'), key=lambda r: r['rank'])])
+        self.assertGreaterEqual(len(keys), 3)
         self.assertFalse(set(keys) & set(facts.METRICS))
-        self.assertEqual([e['id'] for e in made['pack']['plan']], [f'P{i}' for i in range(1, 7)])
+        self.assertEqual([e['id'] for e in made['pack']['plan']], [f'P{i}' for i in range(1, len(keys) + 1)])
         self.assertIn('[P1]', made['facts'])
         for r in self.rows('plan'):
             self.assertIn(f"[P{r['rank']}] {r['title']}. Now {r['now']}% landed of {r['nowTries']} balls, ", made['facts'])
             m = made['pack']['metrics'][r['key']]
             self.assertEqual((m['now_pct'], m['tries']), (r['now'], r['nowTries']))
-        self.assertIn('(their ids, P1 to P6;', made['text'])
+        self.assertIn(f'(their ids, P1 to P{len(keys)};', made['text'])
         self.assertNotIn('P7', made['text'])
         (w,) = self.rows('plan_window')
         self.assertEqual((made['pack']['player']['level'], made['pack']['player']['recent_window']['from']), (100, w['recentFrom']))

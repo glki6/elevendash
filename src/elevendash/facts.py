@@ -412,7 +412,7 @@ def investigate(rows, key, first=None, level=None, extra=False, breakdowns=True)
 # the eight kinds of ball missed most. Short is for a small model: breakdowns and ball machine presets only on the
 # items worth practising (PLAN_ON, or the two worth most), five sessions. Detailed adds more breakdowns, sessions
 # and kinds of ball.
-PLAN_ON = 0.15      # builddata: an item is on the plan when closing its gap is worth this many points a match or more
+PLAN_ON = 0.15      # points a match: an item worth this much or more is worth practising (books, short brief)
 LENGTHS = {
     'short': {'sessions': 5, 'missed': 5, 'breakdowns': 'worth', 'extra': False},
     'standard': {'sessions': 8, 'missed': 8, 'breakdowns': 'all', 'extra': False},
@@ -553,7 +553,8 @@ def _plan_line(e):
     now = (f"now {e['now_pct']}% landed of {e['tries']} balls" if e['tries'] else
            'no ball of this kind came in the recent window, so there is no now')
     return (f"[{e['id']}] {e['title']}. {now.capitalize()}, target {_pct(e['target_pct'])}, before "
-            f"{_pct(e['before_pct'], 'unknown: too few balls then')}, closing the gap is worth {e['worth_points_per_match']} "
+            f"{_pct(e['before_pct'], 'unknown: too few balls then')}, landing them as well as balls that came just as fast "
+            f"is worth {e['worth_points_per_match']} "
             f"points/match. Status: {e['status']}"
             + ('.' if e.get('judged_on_recent', True) or e['status'] != 'working' else
                ': too few of these balls in the recent window to tell whether it is fixed.'))
@@ -573,8 +574,8 @@ def text(p):
         out.append('MEASURES (recent window): one for each kind of ball the player misses or does not reach clearly more '
                    'often than other balls that came just as fast. Its measure is the share of those balls landed, every '
                    'ball of the kind counting (hit or not reached). Each has what it is now, the dashboard\'s target (landing '
-                   'these about as well as balls that came just as fast), before, and what closing the gap would be worth in '
-                   'points a match:')
+                   'these about as well as balls that came just as fast), before, and what landing them as well as those '
+                   'balls would be worth in points a match:')
     else:
         out.append('MEASURES: none. No kind of ball is missed or not reached clearly more often than other balls that came '
                    'just as fast, so the plan has no item (no P ids): coach from the facts below.')

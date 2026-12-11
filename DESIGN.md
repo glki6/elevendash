@@ -229,6 +229,25 @@ The owner kept this board over four new directions; it was refined inside its lo
   and dropped: six fixed items scored against the player's own best matches (a weakness the same in every match scored
   nothing), and a target from the player's own better sessions (when sessions differ only by chance it sits at the
   player's average, so reaching it was a coin flip).
+- **What an item is worth** (2026-12-11). A plan item's worth is what playing its balls as well as the player's other
+  balls that came just as fast would win: the extra misses a match (the whole gap, not the gap left after the 5-point
+  target), each landed instead and winning its point as often as a landed ball of the kind does (with ten of the
+  player's other landed balls mixed in, so a kind hardly ever landed is not worth nothing). A ball the opponent plays
+  again once it is landed (a chop after a chop is common) counts the next one too, since the next is missed as often;
+  landing one then pays only when the run ends (`trainplan.gain`). A clear weakness worth under 0.05 points a match both
+  lately and over every match takes no place on the plan and is named under it: the every-match worth keeps an item on
+  as the player closes its gap, and the recent one puts on at once a kind that has only lately become common. The
+  plan's top line is a ladder over a match of the recent window that adds up only what the page lists: the points lost
+  a match and the ball each ended on, the part lost on the balls of the items still to work on beyond the player's
+  usual, and what those items win back, with about how many more matches in every 100 that would win (a logistic fit
+  of match wins on the share of points won, its slope held back a little; left out under 20 matches, 3 wins or 3
+  losses, and when it comes to under one). The words stay off the surface: a label, a number and one short line a
+  header cell, one line of facts under each item's name, and the reasoning under How to read this. Tried and dropped:
+  worth to the target (the 5 points it leaves cut every item's worth, a small gap's most), and worth without repeats (a
+  landed chop is often followed by another, missed as often, so the share of points won after landing one undercounts
+  what playing chops better wins): together they made a large weakness read as a small fraction of a point. Also
+  dropped: the extra misses alone as the worth (a ball landed does not win the point every time), and a sentence a fact
+  in the header and the items (it read as a wall of words).
 - **Ball machine manager** (2026-12-11). Since the game's drill update, Eleven's ball machine is used by picking a
   drill, and the presets are one long list to scroll. So adding from the plan (once Train in game, then Add to game)
   makes each plan item a drill of its own, holding its one preset, named as the preset is. The dashboard's drills are

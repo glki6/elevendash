@@ -641,7 +641,7 @@
           ER.go({area: 'coaching', part: ''});
           dash.setData('plan', []);
           for (const n of [0, 1, 3]) {
-            dash.setData('plan_window', [Object.assign({}, win, {kindsRated: n})]);
+            dash.setData('plan_window', [Object.assign({}, win, {kindsRated: n, small: 0})]);
             await wait(350);
             const o = readOut(), at = 'kinds rated ' + n + ': ';
             if (o.items !== SAYS[n]) bad.push(at + 'the plan says "' + o.items.slice(0, 80) + '"');
@@ -653,6 +653,14 @@
             if (!/The plan has no item yet/.test(o.machine) || o.ticks) bad.push(at + 'the ball machine says "' + o.machine.slice(0, 60) + '"');
             if (/\bAI\b|[Ll]evel/.test(o.items + o.overview + o.history + o.machine.replace(/At level \d+/g, ''))) bad.push(at + 'a note names the AI or a level');
             if (o.fails) bad.push(at + 'something failed to load');
+          }
+          // a plan whose clear kinds are all worth too little says so, and names them without "Also"
+          dash.setData('plan_window', [Object.assign({}, win, {kindsRated: 3, small: 1, items: 0})]);
+          await wait(350);
+          {
+            const o = readOut(), at = 'only small kinds: ', note = q('[data-draw="plan-small"]');
+            if (!o.items.startsWith('No kind of ball is worth a place on the plan yet') || o.overview !== o.items) bad.push(at + 'the plan says "' + o.items.slice(0, 80) + '"');
+            if (note && !note.hidden && /^Also/.test(note.textContent)) bad.push(at + 'the note starts with Also');
           }
           // no window row either (no matches at one level yet): the page keeps what it showed before, and nothing fails
           dash.setData('plan_window', []);
@@ -679,6 +687,62 @@
         if (back.keepHead !== (items === 0)) bad.push('the keep-it-up head is ' + (back.keepHead ? 'hidden' : 'shown') + ' with ' + items + ' items');
         if (errors() !== e0) bad.push('errors: ' + errs.concat(window.__errors || []).slice(e0).join(' | ').slice(0, 200));
         check(name, !bad.length, bad.join('; ') || 'empty plan with kinds rated 0, 1 and 3, and with no window row');
+      }
+      ER.go({area: area0, part: part0});
+      await wait(150);
+    }
+
+    // 3d. the plan's top line is a ladder of what the page lists: the points lost a match and the ball each ended on, the
+    // part lost beyond the usual (the items' extra added up), what the plan wins back (their worth added up) and, when the
+    // window has it, the wins that would bring; the kinds worth too little for the plan are named under the items. Read on
+    // the page's own plan, then with the wins left out and with a made-up small list (the page's own are put back after).
+    {
+      const name = "plan's top line: a ladder of what the page lists, and the kinds worth little named under the items";
+      const area0 = ER.area(), part0 = ER.part(), win = planWin(), items = planItems();
+      const SMALL = ER.ds('plan_small'), WIN = ER.ds('plan_window');
+      const hadSmall = dash.data(SMALL), hadWin = dash.data(WIN);
+      const lead = () => qa('[data-draw="plan-lead"] > div').map((d) => d.textContent);
+      const note = () => q('[data-draw="plan-small"]');
+      if (!win || !items.length || hadSmall.status !== 'ok' || hadWin.status !== 'ok') skip(name, win ? 'the plan has no item in this file' : 'the page has no window row');
+      else {
+        const bad = [];
+        try {
+          ER.go({area: 'coaching', part: ''});
+          await wait(250);
+          const c = lead(), add = (f) => items.filter((r) => r.status === 'working').reduce((a, r) => a + Math.max(r[f], 0), 0);
+          if (c.length !== 3) bad.push(c.length + ' cells');
+          else {
+            if (!c[0].startsWith('Points lost a match' + ER.fmt1(win.lostPerMatch) + 'of ' + ER.fmt1(win.recentPerMatch))) bad.push('first cell: ' + c[0].slice(0, 60));
+            if (!c[1].startsWith('Beyond your usual' + ER.fmt1(win.beyond)) || Math.abs(win.beyond - add('extra')) > 0.06) bad.push('beyond: ' + win.beyond + ' against ' + add('extra').toFixed(2));
+            if (!c[2].startsWith('The plan wins back+' + ER.fmt1(win.totalGain)) || Math.abs(win.totalGain - add('gain')) > 0.06) bad.push('worth: ' + c[2].slice(0, 60));
+            if ((win.moreWins != null) !== c[2].includes('more wins in 100 matches')) bad.push('wins: ' + win.moreWins + ' / ' + c[2].slice(0, 120));
+            // short: a label, a number and one line a cell, and every item's balls in one line
+            if (c.some((t) => t.length > 140)) bad.push('a cell runs to ' + Math.max(...c.map((t) => t.length)) + ' characters');
+            const fl = qa('#plan-items .er-pfacts');
+            if (fl.length !== qa('#plan-items > li.er-pitem').length || fl.some((p) => !/more points lost than usual/.test(p.textContent))) bad.push(fl.length + ' fact lines');
+            if (!(win.totalGain <= win.beyond + 0.05 && win.beyond <= win.lostPerMatch)) bad.push('the rungs do not step down');
+          }
+          const ends = ['lostServe', 'lostReturns', 'lostSlow', 'lostFast', 'lostChops', 'lostOther'].reduce((a, f) => a + win[f], 0);
+          if (Math.abs(ends - win.lostPerMatch) > 0.35) bad.push('the endings add up to ' + ends.toFixed(1) + ', not ' + win.lostPerMatch);
+          dash.setData(WIN, [Object.assign({}, win, {moreWins: null})]);
+          dash.setData(SMALL, [{key: 'R-B-M-l-n', rank: 1, gain: 0.02, title: 'Returns of serves: middle, heavy backspin, long', short: 'Serve heavy backspin middle long'},
+            {key: 'R-B-B-l-n', rank: 2, gain: 0.02, title: 'Returns of serves: backhand side, heavy backspin, long', short: 'Serve heavy backspin BH long'}]);
+          await wait(350);
+          if (lead()[2] && /more wins/.test(lead()[2])) bad.push('wins shown with none in the window');
+          const one = note() && !note().hidden ? note().textContent : '';
+          if (one !== 'Also worse, but worth under ' + win.minGain + ' points a match: Serve heavy backspin middle long, Serve heavy backspin BH long.') bad.push('the note says "' + one.slice(0, 200) + '"');
+          dash.setData(SMALL, []);
+          await wait(350);
+          if (!note() || !note().hidden) bad.push('the note shows with no kind in it');
+        } catch (e) {
+          bad.push('threw ' + e);
+        } finally {
+          dash.setData(WIN, hadWin.data);
+          dash.setData(SMALL, hadSmall.data);
+          await wait(350);
+        }
+        if (note() && note().hidden !== !(hadSmall.data || []).length) bad.push('the note did not come back');
+        check(name, !bad.length, bad.join('; ') || 'three short rungs that step down, the endings adding up, a fact line an item, and the note for two kinds and none');
       }
       ER.go({area: area0, part: part0});
       await wait(150);
