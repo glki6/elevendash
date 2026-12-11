@@ -5,7 +5,8 @@ preset launched and how many of them the player's bat touched. The follow-up of 
 What the log holds while the ball machine is open (from the GAME STATE line into ballMachine to the one out of it, or
 the end of the log):
   * every ball the machine launches: "Sending ball toss to opponent: p v" (where and how fast), or in older game
-    versions "Sending ball hit to opponent: p v r" (with its spin);
+    versions "Sending ball hit to opponent: p v r" (with its spin); as the ball machine opens, the same line also puts
+    the game's ball away under the floor (p:(0,-100,0), no speed), which is no ball;
   * every touch of the player's bat: a "Dynamic Collision..." block, whose post-collision state older versions also
     echo as a "hit" line with the same numbers (that echo is not a launch);
   * the machine's presets, as the JSON the game writes on every save and loads at start-up.
@@ -144,8 +145,8 @@ def events(lines):
         elif 'Sending ball ' in line and 'to opponent: p:' in line:
             m = LAUNCH.search(line)
             pos, vel = (_v3(m[2]), _v3(m[3])) if m else (None, None)
-            if not pos or not vel:
-                continue
+            if not pos or not vel or pos[1] < 0:
+                continue            # pos[1] < 0: the ball put away under the floor, not launched
             if m[1] == 'hit' and last and all(abs(a - b) < 1e-3 for a, b in zip(pos + vel, last)):
                 last = None         # the echo of the player's own touch, not a launch
                 continue
