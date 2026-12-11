@@ -252,8 +252,9 @@ drills in the game.
 
 You change it there too. Tick presets to **Remove** them, **Rename** one, **Make a drill** of them (named as you type),
 or **Put in** a drill of yours; in a drill, a tick switches a preset on, **Take out** takes it out of the drill, and
-**Rename this drill** and **Remove this drill** (which keeps its presets) do what they say. A preset keeps its number
-when renamed. Each change shows at once as the file would be after it, listed under **Not written to the Quest yet**,
+**Rename this drill** and **Remove this drill** (which keeps its presets) do what they say. Renaming opens the name
+where it is, selected, so what you type replaces it; a preset's number is part of its name (the game lists presets by
+number). Each change shows at once as the file would be after it, listed under **Not written to the Quest yet**,
 with **Undo the last change** and **Discard the changes**. Nothing reaches the headset until **Write to the Quest**
 (Eleven and its File Sharing on; then restart Eleven), which keeps a copy of the file first, so **Put back** undoes
 the lot. It writes only the very file it showed you: if Eleven saved the file meanwhile, or what your changes make

@@ -336,7 +336,7 @@ def inventory(v):
 #   {do: 'add', id, key}           the preset joins the drill, switched on
 #   {do: 'out', id, key}           the preset leaves the drill (it stays in the list)
 #   {do: 'switch', id, key, on}    the preset's switch in that drill
-#   {do: 'rename', key, name}      the preset's name; its number stays (name is what follows it)
+#   {do: 'rename', key, name}      the preset's whole name, its number too (the game lists presets by number)
 #   {do: 'rename', id, name}       the drill's name
 #   {do: 'plan', items}            the training plan's presets for these items, as merge puts them (needs edit's plan)
 # A preset of the dashboard's put in a drill of the player's own becomes theirs (_keep), as does every preset of a drill
@@ -346,7 +346,6 @@ def inventory(v):
 # is refused: no presets at all, and an empty drill (taking out the last preset of a drill, or removing it, takes the
 # drill out too).
 NAME_MAX = 40           # characters in a name the page may give, number and all (the game kept 28; more is untried)
-PREFIX = re.compile(r'\d+\.\d+(?=\s|$)')    # a preset name's number ('12.3' in '12.3 Long push')
 
 
 def _label(v, most):
@@ -464,9 +463,7 @@ def edit(current, steps, rng=None, plan=None, today=None):
             changes.append(f'Rename the drill {title} to "{label}"' + (YOURS if plans else ''))
         elif do == 'rename':
             old = name(key)
-            m = PREFIX.match(str(data[key].get('DataName', '')))
-            label = _label(st.get('name'), NAME_MAX - (len(m[0]) + 1 if m else 0))
-            full = f'{m[0]} {label}' if m else label
+            full = _label(st.get('name'), NAME_MAX)          # the whole name: its number (the game's group) too
             if full == data[key].get('DataName'):
                 raise ValueError(f'{old} has that name already.')
             plans = ours(data[key])
@@ -492,17 +489,18 @@ def edit(current, steps, rng=None, plan=None, today=None):
             got = [a['number'] for a in info['added']]
             words = (f'Add {len(got)} preset{"s" if len(got) != 1 else ""} from your training plan as '
                      + (got[0] if len(got) == 1 else f'{got[0]} to {got[-1]}')
-                     + ((', each a drill of its own' if len(got) > 1 else ', a drill of its own') if info['added'][0]['drill'] else ''))
-            if old:
-                words += (f"; the plan's earlier preset{'s' if len(old) != 1 else ''}"
-                          + (f" and {'its' if len(old) == 1 else 'their'} drill{'s' if gone != 1 else ''}" if gone else '')
-                          + (' go' if gone or len(old) != 1 else ' goes'))
+                     + ((', each a drill of its own,' if len(got) > 1 else ', a drill of its own,') if info['added'][0]['drill'] else ','))
+            if old:                    # what they replace, said in full: a short "they go" read as cut off
+                words += (" in place of the plan's earlier preset" if len(old) == 1 else f" in place of the plan's {len(old)} earlier presets")
+                if gone:
+                    words += f" and {'its' if len(old) == 1 else 'their'} drill{'s' if gone != 1 else ''}"
             for d, n in mine:          # a drill of theirs (made in the game) that held n of them and keeps others
                 if any(d is x for x in _drills(new)):
-                    who = 'it' if len(old) == 1 else 'they' if n == len(old) else 'one of them' if n == 1 else f'{n} of them'
-                    words += f'; {who} {"leaves" if who in ("it", "one of them") else "leave"} your drill "{d.get("name") or "a drill with no name"}"'
+                    who = 'it is' if len(old) == 1 else 'they are' if n == len(old) else 'one of them is' if n == 1 else f'{n} of them are'
+                    words += f'; {who} taken out of your drill "{d.get("name") or "a drill with no name"}"'
             for title in info['emptied']:
-                words += f'; your drill "{title}" held only them, so it goes too'
+                words += f'; your drill "{title}" held only those, so it is removed too'
+            words = words.rstrip(',')
             if on:
                 words += '; your own presets are switched off'
             changes.append(words)

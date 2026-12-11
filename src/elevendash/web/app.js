@@ -523,14 +523,15 @@
     b.addEventListener('click', fn);
     return b;
   };
-  // A new name being typed (mach.naming: {key} for a preset, {id} for a drill, and text: what is typed so far, kept
-  // through a redraw): the box, Save and Cancel. Enter saves, Escape cancels. A preset's number stays, so only what
-  // follows it is typed.
+  // A new name being typed where the name is (mach.naming: {key} for a preset, {id} for a drill, and text: what is
+  // typed so far, kept through a redraw): the box with the whole name selected, so typing replaces it, then Save and
+  // Cancel. Enter saves, Escape cancels, and the name unchanged just closes the box. A preset's number is part of it.
   const MACH_NAME = 40;
-  const machNamer = (what, value, most) => {
+  const machNamer = (what, value) => {
     const box = el('span', 'ed-bm-namer'), inp = el('input', 'ed-bm-name'), first = mach.naming.text === undefined;
     inp.type = 'text';
-    inp.maxLength = most;
+    inp.maxLength = MACH_NAME;
+    inp.size = Math.min(MACH_NAME, Math.max(12, value.length + 2));
     inp.value = first ? value : mach.naming.text;
     inp.setAttribute('aria-label', 'New name');
     inp.addEventListener('input', () => { mach.naming.text = inp.value; });
@@ -546,22 +547,22 @@
       machRender();
       to([...mach.now.querySelectorAll('[data-rename]')].find((b) => b.dataset.rename === (what.key || what.id)));
     };
-    const save = () => machSteps([Object.assign({do: 'rename', name: inp.value}, what)], () => {
+    const save = () => (inp.value.trim() === value ? stop() : machSteps([Object.assign({do: 'rename', name: inp.value}, what)], () => {
       mach.naming = null;
       setTimeout(() => to(document.getElementById('ed-machine-write')), 0);
-    });
+    }));
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         save();
       } else if (e.key === 'Escape') {
+        e.preventDefault();
         stop();
       }
     });
     box.append(inp, ' ', machLink('Save', save), ' ', machLink('Cancel', stop));
     return box;
   };
-  const machNumber = (name) => (String(name).match(/^\d+\.\d+(?=\s|$)/) || [''])[0];
   // What the Quest's ball machine file holds (app.py _machine_seen, machine.inventory): the plan's drills, the player's
   // own drills, their presets as the game lists them (a run of one number together) and the shots saved from play. Each
   // preset has a tick box and each drill its buttons. Changes are made on the page first (mach.steps, machine.edit's
@@ -585,15 +586,21 @@
       return b;
     };
     const tick = (p) => {
-      const lab = el('label', 'ed-bm-tick'), box = el('input');
+      const naming = mach.naming && mach.naming.key === p.key;
+      const lab = el(naming ? 'span' : 'label', 'ed-bm-tick'), box = el('input');
       box.type = 'checkbox';
       box.checked = mach.sel.has(p.key);
       box.addEventListener('change', () => {
         if (box.checked) mach.sel.add(p.key);
         else mach.sel.delete(p.key);
+        if (naming) {
+          mach.naming = null;
+          return machRender();
+        }
         machTools();
       });
-      lab.append(box, ' ' + p.name);
+      box.setAttribute('aria-label', p.name);
+      lab.append(box, ' ', naming ? machNamer({key: p.key}, p.name) : p.name);
       return lab;
     };
     const row = (p, note) => {
@@ -608,8 +615,12 @@
       : el('p', '', 'None: add them from your picks above.'));
     if (g.drillsKnown) {
       part('Your drills', drills.length ? list(drills.map((d) => {
-        const li = el('li'), more = el('details'), sum = el('summary', '', d.name || 'A drill with no name');
+        // while it is renamed, an open drill drawn without details: a box in a summary would open and close it
+        const naming = mach.naming && mach.naming.id === d.id;
+        const li = el('li'), more = el(naming ? 'div' : 'details'), sum = el(naming ? 'div' : 'summary', naming ? 'ed-bm-open' : '',
+          naming ? '' : d.name || 'A drill with no name');
         const ps = arr(d.presets);
+        if (naming) sum.append(machNamer({id: d.id}, d.name || ''));
         sum.append(' ', el('small', '', `${plural(ps.length, 'preset', 'presets')}, ${ps.filter((x) => x.on).length} on`));
         more.open = mach.open.has(d.id);
         more.addEventListener('toggle', () => (more.open ? mach.open.add(d.id) : mach.open.delete(d.id)));
@@ -625,18 +636,14 @@
             return one;
           })));
         }
-        const foot = el('p');
-        if (mach.naming && mach.naming.id === d.id) {
-          foot.append(el('b', '', 'Rename this drill'), ' ', machNamer({id: d.id}, d.name || '', MACH_NAME));
-        } else {
-          const rn = button('Rename this drill', () => {
-            mach.naming = {id: d.id};
-            machRender();
-          });
-          rn.dataset.rename = d.id;
-          foot.append(rn, ' · ', button('Remove this drill', () => machSteps([{do: 'ungroup', id: d.id}])), ' ',
+        const foot = el('p'), rn = button('Rename this drill', () => {
+          mach.naming = {id: d.id};
+          machRender();
+        });
+        rn.dataset.rename = d.id;
+        rn.hidden = naming;
+        foot.append(rn, naming ? '' : ' · ', button('Remove this drill', () => machSteps([{do: 'ungroup', id: d.id}])), ' ',
           el('small', '', 'its presets stay in your list'));
-        }
         more.append(foot);
         li.append(more);
         return li;
@@ -672,11 +679,8 @@
     const g = mach && (mach.view || mach.base);
     if (!g) return;
     if (mach.naming && mach.naming.key) {
-      const p = [...arr(g.plan), ...arr(g.groups).flatMap((x) => arr(x.presets))].find((x) => x.key === mach.naming.key);
-      if (p) {
-        const num = machNumber(p.name), rest = num ? p.name.slice(num.length).trim() : p.name;
-        return mach.tools.replaceChildren(el('b', '', 'Rename'), ' ', ...(num ? [num, ' '] : []),
-          machNamer({key: p.key}, rest, MACH_NAME - (num ? num.length + 1 : 0)));
+      if ([...arr(g.plan), ...arr(g.groups).flatMap((x) => arr(x.presets))].some((x) => x.key === mach.naming.key)) {
+        return mach.tools.replaceChildren(el('small', '', 'Type the new name in its place, number and all: Enter saves it, Escape keeps the old one.'));
       }
       mach.naming = null;
     }

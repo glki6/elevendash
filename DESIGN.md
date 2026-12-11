@@ -248,7 +248,8 @@ The owner kept this board over four new directions; it was refined inside its lo
   also after a read of a file Eleven saved since. A plan preset put in a player's drill, left alone in one, or renamed
   is relabelled "Kept from Eleven Dashboard": adding from the plan leaves it, and the plan follow-up still credits its
   item (credit goes by the item a preset's Description names); grouping one so removes the plan's own drill for it
-  (the group replaces it). A renamed preset keeps its number, which groups it in the game's list. What the game was
+  (the group replaces it). A rename takes the whole name, number too (the user's call: the number is theirs to
+  change, and it is what groups a preset in the game's list), typed in place of the name. What the game was
   never seen to hold is refused: no presets at all, an empty drill. Seen 2026-12-11: Eleven took two drills written
   from outside on its next start, and kept their 28-character names; longer names (up to 40) are untried.
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
