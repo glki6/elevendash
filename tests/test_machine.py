@@ -77,6 +77,13 @@ ROWS = [mrow('A-CP-b', 'backspin', tb=-40.0), mrow('A-t-B-f-n', 'topspin', speed
         mrow('A-t-M-s-n', 'topspin')]
 
 
+# a combo (builddata's plan_combos) and its two balls, made up
+COMBO = {'key': 'C-R-TBl-tB', 'rank': 1, 'title': 'Their heavy topspin serve, long, to your backhand, then topspin to your backhand',
+         'short': 'Combo serve BH then BH', 'short1': 'Serve heavy topspin BH long', 'short2': 'then topspin to BH'}
+COMBO_ROWS = [mrow('C-R-TBl-tB.1', 'heavy topspin', item='C-R-TBl-tB', order=1, every=1.8, tb=56.0),
+              mrow('C-R-TBl-tB.2', 'topspin', item='C-R-TBl-tB', order=2, every=1.0, speed=10.5)]
+
+
 def strings(v):
     return all(strings(x) for x in v.values()) if isinstance(v, dict) else isinstance(v, str)
 
@@ -99,7 +106,7 @@ class File(unittest.TestCase):
     def test_plan_items(self):
         # the items still to work on that have a preset, in the plan's order; one without balls enough has none
         items = machine.plan_items(PLAN, ROWS)
-        self.assertEqual([(r['key'], m['item']) for r, m in items], [('A-CP-b', 'A-CP-b'), ('A-t-B-f-n', 'A-t-B-f-n'), ('R-b-B-l-n', 'R-b-B-l-n')])
+        self.assertEqual([(r['key'], ms[0]['item']) for r, ms in items], [('A-CP-b', 'A-CP-b'), ('A-t-B-f-n', 'A-t-B-f-n'), ('R-b-B-l-n', 'R-b-B-l-n')])
         self.assertEqual(machine.plan_items(PLAN[3:], ROWS), [])
         self.assertEqual(machine.plan_items([], ROWS), [])
         self.assertEqual(machine.plan_items(PLAN, []), [])
@@ -112,7 +119,7 @@ class File(unittest.TestCase):
 
     def test_picks(self):
         # every item with a preset can be picked, in the plan's order; those still to work on are the default
-        self.assertEqual([(r['key'], m['kind'], need) for r, m, need in machine.choices(PLAN, ROWS)],
+        self.assertEqual([(r['key'], ms[0]['kind'], need) for r, ms, need in machine.choices(PLAN, ROWS)],
                          [('A-CP-b', 'backspin', True), ('A-t-B-f-n', 'topspin', True), ('R-b-B-l-n', 'backspin', True), ('A-t-M-s-n', 'topspin', False)])
         pick = lambda keys: [r['key'] for r, m in machine.plan_items(PLAN, ROWS, keys)]
         self.assertEqual(pick(['A-t-M-s-n', 'A-t-B-f-n']), ['A-t-B-f-n', 'A-t-M-s-n'])      # the plan's order, not the pick's
@@ -284,7 +291,8 @@ class File(unittest.TestCase):
         g = machine.inventory(v)
         self.assertEqual((g['presets'], g['drillsKnown'], g['saved']), (4, True, 1))
         # in the game's own order and with the game's switches; the dashboard's preset named with its item (none: old)
-        self.assertEqual(g['plan'], [{'key': 'MNOPQR', 'name': '40.1 Slower ball topspin', 'item': None, 'on': True, 'drill': True}])
+        self.assertEqual(g['plan'], [{'key': 'MNOPQR', 'name': '40.1 Slower ball topspin', 'item': None, 'on': True, 'drill': True,
+                                      'balls': 1}])
         self.assertEqual(g['groups'], [{'number': '12', 'presets': [{'key': 'GHIJKL', 'name': '12.2 Long push', 'on': False, 'saved': False},
                                                                     {'key': 'ABCDEF', 'name': '12.1 My serve', 'on': True, 'saved': True}]},
                                        {'number': '', 'presets': [{'key': 'STUVWX', 'name': 'Shot 1', 'on': True, 'saved': False}]}])
@@ -311,7 +319,8 @@ class File(unittest.TestCase):
 
     def test_remove(self):
         old, new, changes = self.changed([{'do': 'remove', 'key': 'GHIJKL'}])
-        self.assertEqual(changes, ['Remove 12.2 Long push'])
+        self.assertEqual(changes, ['Remove 12.2 Long push; 40.1 Slower ball topspin is yours now, in a drill of yours '
+                                   '(adding from the plan leaves it)'])
         del old['shots']['data']['GHIJKL']
         for d in [old['noDrillDrill']] + old['userDrills']:
             d['shots'] = [x for x in d['shots'] if x['shotKey'] != 'GHIJKL']
@@ -534,6 +543,89 @@ class File(unittest.TestCase):
         # its number can go too
         _, new, _ = self.changed([{'do': 'rename', 'key': 'GHIJKL', 'name': 'x' * 40}])
         self.assertEqual(new['shots']['data']['GHIJKL']['DataName'], 'x' * 40)
+
+    def test_a_combo_is_two_presets_and_a_drill_that_plays_them_in_order(self):
+        import random
+        plan, rows = PLAN + [COMBO], ROWS + COMBO_ROWS
+        self.assertEqual([(r['key'], [m['order'] for m in ms], need) for r, ms, need in machine.choices(plan, rows)][-1],
+                         ('C-R-TBl-tB', [1, 2], False))      # after the plan's items, and put only when picked
+        self.assertNotIn('C-R-TBl-tB', [r['key'] for r, _ in machine.plan_items(plan, rows)])
+        text, info = machine.merge(self.drilled_file(), plan, rows, ['C-R-TBl-tB', 'A-CP-b'], today='2026-12-01',
+                                   rng=random.Random(1))
+        new = machine.read(text)
+        data = new['shots']['data']
+        self.assertEqual([(a['name'], a['item'], a['on']) for a in info['added']],
+                         [('13.1 Light backspin chop/push', 'A-CP-b', True),
+                          ('14.1 Serve heavy topspin BH long', 'C-R-TBl-tB', False), ('14.2 then topspin to BH', 'C-R-TBl-tB', False)])
+        key = {p['DataName']: k for k, p in data.items()}
+        combo = new['userDrills'][-1]
+        self.assertEqual(combo['name'], '14 Combo serve BH then BH')
+        self.assertEqual(combo['shots'], [{'shotKey': key['14.1 Serve heavy topspin BH long'], 'isActive': 'True'},
+                                          {'shotKey': key['14.2 then topspin to BH'], 'isActive': 'True'}])
+        first, second = (data[s['shotKey']] for s in combo['shots'])
+        self.assertEqual([machine.item_in(p['Description']) for p in (first, second)], ['C-R-TBl-tB'] * 2)
+        self.assertIn('(ball 2 of 2)', second['Description'])
+        self.assertEqual(second['speedAndRate']['raw']['secondsPerLaunch'], '1')     # the wait before it: the AI's pace
+        # the page's view: both presets the plan's, in a drill of two
+        g = machine.inventory(new)
+        self.assertEqual([(p['name'], p['drill'], p['balls']) for p in g['plan'] if p['item'] == 'C-R-TBl-tB'],
+                         [('14.1 Serve heavy topspin BH long', True, 2), ('14.2 then topspin to BH', True, 2)])
+        self.assertNotIn(combo['id'], [d['id'] for d in g['drills']])
+        # adding from the plan again takes the combo and its drill out like any item's
+        again = machine.read(machine.merge(text, plan, rows, ['A-CP-b'], today='2026-12-02')[0])
+        self.assertFalse(any(machine.item_in(p['Description']) == 'C-R-TBl-tB' for p in again['shots']['data'].values()))
+        self.assertNotIn(combo['id'], [d['id'] for d in again['userDrills']])
+        # the plan step says how many drills
+        _, words = machine.edit(self.drilled_file(), [{'do': 'plan', 'items': ['C-R-TBl-tB']}], plan=(plan, rows), today='2026-12-01')
+        self.assertTrue(words[0].startswith("Add 2 presets from your training plan as 13.1 to 13.2, in 1 drill (a combo's balls in order)"),
+                        words[0])
+
+    def test_a_drill_of_yours_with_a_combos_balls_stays_yours(self):
+        import random
+        plan, rows = PLAN + [COMBO], ROWS + COMBO_ROWS
+        v = machine.read(machine.merge(self.drilled_file(), plan, rows, ['C-R-TBl-tB'], today='2026-12-01', rng=random.Random(1))[0])
+        one, two = (s['shotKey'] for s in v['userDrills'][-1]['shots'])
+        v['userDrills'].append(dict(v['userDrills'][0], id='usr_77777777', name='Backwards',
+                                    shots=[{'shotKey': two, 'isActive': 'True'}, {'shotKey': one, 'isActive': 'True'}]))
+        self.assertIn('usr_77777777', [d['id'] for d in machine.inventory(v)['drills']])
+        _, words = machine.edit(machine.dump(v), [{'do': 'plan', 'items': ['A-CP-b']}], plan=(plan, rows), today='2026-12-02')
+        self.assertIn('your drill "Backwards" held only those, so it is removed too', words[0])
+        # one ball taken out of it: the other, left alone in a drill of yours, is yours, and so the combo's drill is too
+        after = machine.read(machine.edit(machine.dump(v), [{'do': 'out', 'id': 'usr_77777777', 'key': one}])[0])
+        for d in after['userDrills']:
+            mine = {machine.ours(after['shots']['data'][s['shotKey']]) for s in d['shots']}
+            self.assertNotEqual(mine, {True, False}, d['name'])
+
+    def test_a_file_without_drills_is_told_no_drill(self):
+        _, words = machine.edit(made_up_file(), [{'do': 'plan', 'items': ['A-CP-b', 'A-t-B-f-n']}], plan=(PLAN, ROWS), today='2026-12-01')
+        self.assertNotIn('drill', words[0])
+
+    def test_a_combo_drill_changed_by_you_is_yours(self):
+        import random
+        plan, rows = PLAN + [COMBO], ROWS + COMBO_ROWS
+        text, _ = machine.merge(self.drilled_file(), plan, rows, ['C-R-TBl-tB'], today='2026-12-01', rng=random.Random(1))
+        v = machine.read(text)
+        combo = v['userDrills'][-1]
+        one, two = (s['shotKey'] for s in combo['shots'])
+        # one ball of it put in a drill of yours: the combo's drill stays, and is yours, both its presets with it
+        after = machine.read(machine.edit(text, [{'do': 'drill', 'name': 'Mine', 'keys': [one]}])[0])
+        self.assertIn(combo['id'], [d['id'] for d in after['userDrills']])
+        self.assertFalse(any(machine.ours(after['shots']['data'][k]) for k in (one, two)))
+        self.assertIn(combo['id'], [d['id'] for d in machine.inventory(after)['drills']])
+        # renamed: yours, both presets kept when adding from the plan again
+        renamed, words = machine.edit(text, [{'do': 'rename', 'id': combo['id'], 'name': 'Serve then block'}])
+        self.assertTrue(words[0].endswith(machine.YOURS))
+        kept = machine.read(machine.merge(renamed, plan, rows, ['A-CP-b'], today='2026-12-02')[0])
+        self.assertEqual([d['shots'] for d in kept['userDrills'] if d['id'] == combo['id']], [combo['shots']])
+        # one of its presets renamed: the drill and its other preset are yours too, and the change says so
+        text2, words = machine.edit(text, [{'do': 'rename', 'key': two, 'name': '13.2 Then block BH'}])
+        renamed = machine.read(text2)
+        self.assertFalse(any(machine.ours(renamed['shots']['data'][k]) for k in (one, two)))
+        self.assertTrue(words[0].endswith('; 13.1 Serve heavy topspin BH long is yours now, in a drill of yours (adding from the plan leaves it)'),
+                        words[0])
+        # the plan's own combo drill takes no preset out
+        with self.assertRaisesRegex(ValueError, 'one the training plan made'):
+            machine.edit(text, [{'do': 'out', 'id': combo['id'], 'key': one}])
 
     def test_not_a_file(self):
         for bad in ('', 'nope', '[]', '{"shots": {}}', '{"shots": {"data": {"A": 1}}}'):

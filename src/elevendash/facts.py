@@ -462,16 +462,13 @@ def pack(build, history=None, length='standard'):
                     'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
-         'plan': [], 'findings': [], 'missed': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
+         'plan': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
         e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
              'now_pct': r['now'], 'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'],
              'all_matches_pct': r['all'], 'worth_points_per_match': r['gain'], 'status': r['status'],
              'judged_on_recent': r['scope'] == 'recent',
-             'machine_presets': [{'id': f"P{r['rank']}-{m['kind'].replace(' ', '')}", 'kind': m['kind'], 'share_pct': m['share'],
-                                  'speed_ms': m['speed'], 'topspin_rps': m['tb'], 'every_s': m['every'],
-                                  'position_m': [m['x'], m['y'], m['z']], 'angles_deg': [m['h'], m['v']]}
-                                 for m in sorted(machine, key=lambda m: m['order']) if m['item'] == r['key']],
+             'machine_presets': _presets(machine, r['key'], lambda m: f"P{r['rank']}-{m['kind'].replace(' ', '')}"),
              'presets_shown': r['key'] in deep, 'investigation': f"I-P{r['rank']}"}
         p['plan'].append(e)
         p['investigations'][e['investigation']] = investigate(rows, r['key'], first=first, level=level, extra=d['extra'],
@@ -482,6 +479,10 @@ def pack(build, history=None, length='standard'):
         p['missed'].append({'id': f'G{i}', 'ball': g['label'], 'missed': g['failed'], 'of': g['n'], 'rate_pct': g['rate'],
                             'same_speed_others_pct': g['usual'], 'kind_key': g['id'], 'clear': g['clear'], 'extra_misses_per_match': g['extra'],
                             'how': _how(g)})
+    for c in _rows(build, 'plan_combos'):      # two balls of the AI's in a row, for a drill that plays them in order
+        p['combos'].append({'id': f"K{c['rank']}", 'key': c['key'], 'ball': c['title'], 'points': c['points'], 'won_pct': c['rate'],
+                            'others_won_pct': c['restRate'], 'lost_points_per_match': c['costs'],
+                            'machine_presets': _presets(machine, c['key'], lambda m: f"K{c['rank']}-{m['order']}")})
     for s in sessions:
         p['sessions'].append({'id': f"S{s['n']}", 'date': s['date'], 'level': s['level'], 'matches_won': f"{s['wins']}/{s['matches']}",
                               'point_pct': s['pointRate'], 'returns_landed_pct': s.get('returnsLanded'),
@@ -521,6 +522,14 @@ def _fmt_summary(s):
         bits.append(lab + '; '.join(
             f'{k} {a} vs {b}' + (f' ({eff[k]})' if k in eff else '') for k, (a, b) in s['landed_vs_missed'].items()))
     return ', '.join(bits)
+
+
+def _presets(machine, key, name):
+    """The ball machine presets of a plan item or a combo (plan_machine's rows of its key, in their order), as the brief
+    gives them; name: a row's id in the brief."""
+    return [{'id': name(m), 'kind': m['kind'], 'share_pct': m['share'], 'speed_ms': m['speed'], 'topspin_rps': m['tb'],
+             'every_s': m['every'], 'position_m': [m['x'], m['y'], m['z']], 'angles_deg': [m['h'], m['v']]}
+            for m in sorted(machine, key=lambda m: m['order']) if m['item'] == key]
 
 
 def _preset_line(m):
@@ -580,6 +589,16 @@ def text(p):
         out += ['', 'BALLS MISSED MORE THAN OTHER BALLS THAT CAME AS FAST (recent window):']
         out += [f"[{g['id']}] {g['ball']}: missed {g['missed']} of {g['of']} ({g['rate_pct']}%, other balls as fast {g['same_speed_others_pct']}%), "
                 f"{g['extra_misses_per_match']} extra misses/match{'' if g['clear'] else ' (not clearly beyond chance)'}; how: {g['how']}" for g in p['missed']]
+    if p.get('combos'):
+        out += ['', 'TWO AI BALLS IN A ROW WHOSE POINTS ARE WON CLEARLY LESS OFTEN THAN OTHERS THAT GOT AS FAR (all matches at the '
+                'plan level; the player can put each on the ball machine as a drill of its two balls, played in order; facts '
+                'only: they are not plan items, so a focus is never about one and its practice counts for no item):']
+        for c in p['combos']:
+            out.append(f"[{c['id']}] {c['ball']}: won {c['won_pct']}% of {c['points']} points (others that got as far "
+                       f"{c['others_won_pct']}%), about {c['lost_points_per_match']} points lost/match")
+            # its balls without an id: a focus's ball machine drill names a plan item's preset, whose practice the
+            # follow-up counts for that item
+            out += [_preset_line(m).replace(f"ball machine preset [{m['id']}]", f'ball {i}') for i, m in enumerate(c['machine_presets'], 1)]
     if p['investigations']:
         out += ['', 'INVESTIGATIONS OF EACH MEASURE (recent window, plan level; ball measurements only; n counts the balls '
                 'the player touched, the balls never reached are added beside it):']

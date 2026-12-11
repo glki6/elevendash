@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 from elevendash import cli, drills, facts, kinds, machine, names, practice, sample, trainplan  # noqa: E402
 
-PLAN_SETS = ('plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine')
+PLAN_SETS = ('plan_window', 'plan', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine', 'plan_combos')
 
 
 class Built(unittest.TestCase):
@@ -80,7 +80,7 @@ class Planted(Built):
 
 class NoItems(Built):
     """With the finder given a bar no kind of ball clears the plan has no item, and says why."""
-    patches = {'Z_MIN': 1e9}
+    patches = {'Z_MIN': 1e9, 'COMBO_Z': 1e9}
 
     def test_the_plan_is_empty_and_well_formed(self):
         for name in PLAN_SETS[1:]:
@@ -149,7 +149,7 @@ class WithItems(Built):
 
     def test_a_preset_is_made_from_the_balls_the_item_faced(self):
         plan = {r['key']: r for r in self.rows('plan')}
-        mach = self.rows('plan_machine')
+        mach = [m for m in self.rows('plan_machine') if not m['item'].startswith(machine.COMBO)]
         self.assertTrue(mach)
         for m in mach:
             r = plan[m['item']]
@@ -169,6 +169,32 @@ class WithItems(Built):
         added = [p for p in machine.read(text)['shots']['data'].values() if machine.ours(p)]
         self.assertEqual([practice.items_of(practice._flat(p))[0] for p in added], info['items'])
         self.assertEqual({p['DataName'].split(' ', 1)[1] for p in added}, {plan[k]['short'] for k in info['items']})
+
+    def test_a_combo_is_two_balls_of_the_ais_that_lose_you_points(self):
+        combos, mach = self.rows('plan_combos'), self.rows('plan_machine')
+        self.assertTrue(combos)
+        self.assertEqual([c['rank'] for c in combos], list(range(1, len(combos) + 1)))
+        self.assertEqual([c['costs'] for c in combos], sorted((c['costs'] for c in combos), reverse=True))
+        for c in combos:
+            self.assertRegex(c['key'], r'^C-(R-[BbtT][BMF][shl]|S-[BbtT][BMF])-[BbtT][BMF]$')
+            self.assertEqual(machine.item_in(f"{machine.MARK}, training plan [{c['key']}]: x"), c['key'])
+            self.assertGreaterEqual(c['points'], kinds.COMBO_MIN)
+            self.assertLessEqual(c['z'], -kinds.COMBO_Z)
+            self.assertLess(c['rate'], c['restRate'])
+            self.assertGreater(c['costs'], 0)
+            self.assertTrue(c['title'] and c['short1'] and c['short2'])
+            self.assertLessEqual(len('99 ' + c['short']), 28)      # the drill's name: Eleven was seen to keep 28 characters
+            one, two = sorted((m for m in mach if m['item'] == c['key']), key=lambda m: m['order'])
+            self.assertEqual((one['order'], two['order'], one['key'], two['key']), (1, 2, c['key'] + '.1', c['key'] + '.2'))
+            self.assertEqual(one['itemBalls'], c['points'])
+            self.assertLess(two['every'], one['every'])         # the second ball comes at the AI's pace, then a rest
+            self.assertEqual(two['kind'], names.KIND_NAME[c['key'].split('-')[3][0]])
+        # on the ball machine: two presets named by the combo's short1 and short2, both naming it, and its drill plays them in order
+        c = combos[0]
+        text, info = machine.merge(_empty_file(), [c], mach, [c['key']], today='2026-12-01')
+        self.assertEqual([a['name'].split(' ', 1)[1] for a in info['added']], [c['short1'], c['short2']])
+        added = [p for p in machine.read(text)['shots']['data'].values() if machine.ours(p)]
+        self.assertEqual([practice.items_of(practice._flat(p)) for p in added], [(c['key'],)] * 2)
 
     def test_history_is_per_item_and_ends_at_the_plan(self):
         plan = {r['key']: r for r in self.rows('plan')}

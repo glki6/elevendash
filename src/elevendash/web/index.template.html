@@ -1576,10 +1576,10 @@ html.pdf .er-finder{display:none}
 
 <section data-part="plan" class="er-section" id="ballmachine">
   <div class="er-sechead">
-    <div><h2>Ball machine manager</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine. Pick items here or with Train this on the plan and add them to the list below, where you can change anything else the game holds too, then write it all to the Quest.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the logs. Add to the list below reads the ball machine file on your Quest when the app has no copy yet, and adds the picked items as one change: the presets and drills the plan put there before go, your own presets are switched off (they and your own drills stay), and each item comes in as a new numbered group holding one preset, named by the item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own with the same name. In the game lists what the file holds, as the app last read or wrote it, with the changes waiting to be written: there you can also remove presets and drills, rename them, group presets into drills of your own and switch them on in a drill. A plan preset you rename or put in a drill of yours becomes yours, so adding from the plan again leaves it. Nothing is sent until Write to the Quest, which keeps a copy of the file first, so Put back puts it back. Eleven reads the file when it starts, so quit it and start it again.</p></details></div>
+    <div><h2>Ball machine manager</h2><p class="er-muted">Practise the plan's balls on Eleven's own ball machine. Pick items here or with Train this on the plan and add them to the list below, where you can change anything else the game holds too, then write it all to the Quest.</p><details class="er-how"><summary>How it works</summary><p class="er-muted">Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine settings in the logs. Add to the list below reads the ball machine file on your Quest when the app has no copy yet, and adds the picked items as one change: the presets and drills the plan put there before go, your own presets are switched off (they and your own drills stay), and each item comes in as a new numbered group holding one preset, named by the item's short label, with the first item's preset switched on, and, in a game with drills, as a drill of its own with the same name. Combos that lose you points are two balls of the AI's in a row whose points you win clearly less often than the others that got as far (on its serve, the serve and its third ball; on yours, its return and its fourth ball), over all your matches at the plan's level; a combo comes in as two presets and one drill that plays them in order. In the game lists what the file holds, as the app last read or wrote it, with the changes waiting to be written: there you can also remove presets and drills, rename them, group presets into drills of your own and switch them on in a drill. A plan preset you rename or put in a drill of yours becomes yours, so adding from the plan again leaves it. Nothing is sent until Write to the Quest, which keeps a copy of the file first, so Put back puts it back. Eleven reads the file when it starts, so quit it and start it again.</p></details></div>
   </div>
   <div class="er-card er-bmcard">
-    <div class="er-bmpick" data-draw="machine-pick" data-source="plan plan_window plan_machine"></div>
+    <div class="er-bmpick" data-draw="machine-pick" data-source="plan plan_window plan_machine plan_combos"></div>
     <div class="er-bmfoot">
       <p class="er-bmsum" id="bm-sum"></p>
       <div class="er-bmact" id="bm-act"></div>
@@ -4019,6 +4019,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return all && !ER.people() ? all.find((m) => m.item === key) || null : null;
   };
   const trainable = () => (ranked() || []).filter((r) => machOf(r.key));
+  // Combos (plan_combos): two balls of the AI's in a row that lose you points, each put on the ball machine as two presets
+  // and a drill that plays them in order (plan_machine's rows of its key, by order). Picked only when ticked.
+  const machAll = (key) => (ER.people() ? [] : (ER.rows('plan_machine') || []).filter((m) => m.item === key).sort((a, b) => a.order - b.order));
+  const combos = () => (ER.people() ? [] : (ER.rows('plan_combos') || []).filter((c) => machAll(c.key).length === 2));
   // The player's own AI keeps a coaching plan (page dataset ai_plan, one row for each item it works on, in its order).
   // It is about matches against the AI: never on the online side. Its lists arrive as JSON text from the app.
   const listOf = (v) => {
@@ -4043,9 +4047,10 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     return aiRows().map((a) => a.key).filter((k) => can.has(k));
   };
   const picks = () => {
-    const items = trainable();
+    const items = trainable(), cs = combos();
     const ai = aiKeys();
     const w = planWindow();
+    // the combos are not in it: a new one starts unticked anyway, and one gone drops out of the picks below
     const sig = items.map((r) => r.key + (isKeep(r) ? ':0' : ':1')).join(',') + '@' + (w ? w.level : '') + '|' + (aiPlanId() || '') + ':' + ai.join(',');
     if (bm.picks && bm.sig === sig) return bm.picks;
     let saved = null;
@@ -4055,15 +4060,17 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     } catch (e) {
       // picked as the plan says, then
     }
-    const keys = items.map((r) => r.key);
+    const keys = items.map((r) => r.key).concat(cs.map((c) => c.key));
     bm.sig = sig;
     bm.picks = new Set(saved ? saved.filter((k) => keys.includes(k)) : ai.length ? ai : items.filter((r) => !isKeep(r)).map((r) => r.key));
     return bm.picks;
   };
-  // The picked items in the plan's order, each with its one preset. The app's Add to the list below sends these keys.
+  // The picked items in the plan's order, then the picked combos, with how many presets they make (an item one, a combo
+  // two). The app's Add to the list below sends these keys.
   ER.train = () => {
-    const p = picks(), items = trainable().filter((r) => p.has(r.key));
-    return {keys: items.map((r) => r.key), items, presets: items.length, any: items.length > 0, can: trainable().length > 0};
+    const p = picks(), items = trainable().filter((r) => p.has(r.key)).concat(combos().filter((c) => p.has(c.key)));
+    return {keys: items.map((r) => r.key), items, presets: items.reduce((n, r) => n + machAll(r.key).length, 0), any: items.length > 0,
+      can: trainable().length + combos().length > 0};
   };
   const showPicks = () => {
     const p = picks();
@@ -4351,13 +4358,34 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (sec) sec.hidden = ER.people();
     const rows = ranked(), w = ER.rows('plan_window');
     if (!rows || !w) return ER.wait(el, ['plan', 'plan_window', 'plan_machine']);
-    if (ER.same(el, [ER.lang(), ER.rows('plan'), w, ER.rows('plan_machine'), ER.rows('ai_plan'), ER.people()])) return showPicks();
-    const items = trainable();
+    if (ER.same(el, [ER.lang(), ER.rows('plan'), w, ER.rows('plan_machine'), ER.rows('plan_combos'), ER.rows('ai_plan'), ER.people()])) return showPicks();
+    const items = trainable(), cs = combos();
+    // no item because no kind stands out says so; no item because there are no matches at one level yet is the plain no-preset note
+    const none = items.length ? [] : [ER.el('p', 'er-muted', rows.length || !w.length
+      ? ER.tr('No item of the plan has a ball machine preset yet. An item gets one when at least 20 of its balls in your recent sessions have ball machine settings in the logs.')
+      : cs.length ? ER.tr('The plan has no item yet.') : ER.tr('The plan has no item yet, so there is nothing to put on the ball machine.'))];
+    // the combos, after the plan's items: each with how its points go against the others that got as far
+    const comboGroup = () => {
+      const g = ER.el('div', 'er-bmgroup'), ul = ER.el('ul', 'er-bmlist');
+      cs.forEach((c) => {
+        const li = ER.el('li', 'er-bmrow'), b = ER.el('button', 'er-bmtick');
+        b.type = 'button';
+        b.dataset.train = c.key;
+        b.setAttribute('aria-pressed', String(picks().has(c.key)));
+        const name = ER.el('span', 'er-bmname');
+        name.appendChild(ER.span(ER.tx(c, 'title'), 'plan_combos', 'title', c.key));
+        const what = ER.el('span', 'er-bmwhat', ER.tr('2 presets in a drill that plays them in order. You win {0} of these points, {1} of the others that got as far: about {2} points a match.',
+          ER.F.pct(c.rate), ER.F.pct(c.restRate), Number(c.costs).toFixed(2)));
+        b.append(name, what);
+        b.addEventListener('click', () => setPick(c.key, !picks().has(c.key)));
+        li.append(b);
+        ul.appendChild(li);
+      });
+      g.append(ER.el('span', 'er-label', ER.tr('Combos that lose you points')), ul);
+      return g;
+    };
     if (!items.length) {
-      // no item because no kind stands out says so; no item because there are no matches at one level yet is the plain no-preset note
-      el.replaceChildren(ER.el('p', 'er-muted', rows.length || !w.length
-        ? ER.tr('No item of the plan has a ball machine preset yet. An item gets one when at least 20 of its balls in your recent sessions have ball machine settings in the logs.')
-        : ER.tr('The plan has no item yet, so there is nothing to put on the ball machine.')));
+      el.replaceChildren(...none, ...(cs.length ? [comboGroup()] : []));
       return showPicks();
     }
     const group = (label, list) => {
@@ -4390,7 +4418,8 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     const mine = aik.map((k) => items.find((r) => r.key === k));
     const need = items.filter((r) => !isKeep(r) && !aik.includes(r.key)), keep = items.filter((r) => isKeep(r) && !aik.includes(r.key));
     el.replaceChildren(...(mine.length ? [group(ER.tr("In your AI's plan {0}", aiPlanId()), mine)] : []),
-      ...(need.length ? [group(ER.tr('On the plan'), need)] : []), ...(keep.length ? [group(ER.tr('Already working'), keep)] : []));
+      ...(need.length ? [group(ER.tr('On the plan'), need)] : []), ...(keep.length ? [group(ER.tr('Already working'), keep)] : []),
+      ...(cs.length ? [comboGroup()] : []));
     showPicks();
   });
 

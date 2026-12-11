@@ -190,6 +190,40 @@ def attribute(fits, window=WINDOW):
     return out
 
 
+COMBO_GAP = 4.0     # seconds: the longest time between a combo's balls in a drill (builddata's gaps are under 4 s)
+
+
+def _ball(p):
+    """(combo key, which ball, of how many) for a preset of one of the dashboard's combos (machine.BALL), kept by the
+    player or not, else None."""
+    m = machine.BALL.search(p['description']) if p else None
+    key = m and machine.item_in(p['description'])
+    return (key, int(m[1]), int(m[2])) if key else None
+
+
+def in_order(picked, fits, tables, at=None):
+    """attribute's picks, with a combo's balls given to it in order: a drill plays them so, while the plain list's switches
+    (which attribute goes by first) do not say which drill is played. A ball a combo's preset fits, launched within
+    COMBO_GAP just before or after a ball given to the combo's ball before or after it, is that ball of the combo, though
+    another preset fits it as well (one of the plan's for the same ball, say). tables: the presets for each ball, by id;
+    at: each ball's time in ms (None: not known)."""
+    out = list(picked)
+    ball = lambda i, pid: _ball(tables[i].get(pid)) if pid is not None else None      # noqa: E731
+    close = lambda i: not at or at[i] is None or at[i + 1] is None or at[i + 1] - at[i] <= 1000 * COMBO_GAP    # noqa: E731
+
+    def move(i, j, step):
+        c = ball(j, out[j])
+        if c and 1 <= c[1] + step <= c[2]:
+            out[i] = next((pid for pid, _, _ in fits[i] if ball(i, pid) == (c[0], c[1] + step, c[2])), out[i])
+    for i in range(len(out) - 2, -1, -1):       # the ball before one of a combo's: its ball before
+        if close(i):
+            move(i, i + 1, -1)
+    for i in range(1, len(out)):                # the ball after one of a combo's: its ball after
+        if close(i - 1):
+            move(i, i - 1, 1)
+    return out
+
+
 def _around(saves, ms):
     """The presets as last saved before ms, and as next saved after it."""
     before = after = None
@@ -208,7 +242,7 @@ def _run(evs, saves):
     if not balls:
         return None
     fits = [fitting(b, *_around(saves, b['ms'])) for b in balls]
-    picked = attribute(fits)
+    picked = in_order(attribute(fits), fits, [_around(saves, b['ms'])[0] or {} for b in balls], [b['ms'] for b in balls])
     touched = [False] * len(balls)
     at = [b['ms'] for b in balls]
     if None not in at:

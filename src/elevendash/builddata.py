@@ -306,7 +306,7 @@ def shot_records(p, you, sx):
         prev = hits[j]
         b = next((e for e in tr[at[j] + 1:at[j + 1] if j + 1 < len(at) else len(tr)] if e['k'] == 'table' and e['side'] == you), None)
         r.update(inShot=SHOT_CODE[prev['stroke']], inSpeed=round(prev['speed'] * 10), inTop=round(prev['top']),
-                 ball=ball_settings(tr[at[j]], sx))
+                 ball=ball_settings(tr[at[j]], sx), inGt=tr[at[j]].get('gt'))     # inGt: its time, not on the page (not in SHOT_FIELDS)
         if prev.get('sd') is not None:
             r['inSd'] = round(prev['sd'])
         if b:
@@ -539,7 +539,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
         r['session'] = f"{ms[0]['date']} {ms[0]['start']}"; r['sessionMatch'] = i + 1
 # every dataset of sums, in the order written. A pass with no matches of its own (you only play online, or only the
 # AI) writes them empty, so nothing of an earlier build is left standing.
-SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_machine', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
+SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
            'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
 if not scope_ms:
@@ -1322,6 +1322,75 @@ if scope_ms:
             row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), role), nd) + 0.0
         plan_machine[s.key] = row
 
+    # Combos: two balls of the AI's in a row that lose you points, for the ball machine as a drill that plays them in order.
+    # On the AI's serve a combo is its serve (spin, side, length) and its third ball (spin, side); on your serve, its return
+    # and its fourth ball (spin, side). Your strokes are left out: they are what the drill is for. A point counts for a
+    # combo when it got as far as the second ball (one that got past you counts), over every match at the plan's level.
+    # A combo is listed when it has COMBO_MIN points and their share won is clearly below that of the other points that
+    # got as far on the same serve (COMBO_Z; both in kinds.py, with why), the costliest first, at most MAX_COMBOS:
+    # the points a match it costs is its points a match times how much less of them you win. Each ball's preset is made as
+    # an item's (median settings, half the middle half as spread). The machine waits a preset's seconds per launch, plus
+    # MACHINE_ADDS, before its ball (measured on one player's logs, 2026-12-11), so the second ball's is the median time
+    # between the AI's two shots less MACHINE_ADDS, and the first ball's the rest before the next go, as for a serve.
+    combo_n, combo_side = defaultdict(lambda: [0, 0, [], [], []]), {'R': [0, 0], 'S': [0, 0]}
+    for r in [] if PEOPLE else lv_ms:
+        by_at = defaultdict(dict)
+        for rec in shot_items.get(r['key'], []):
+            by_at[rec['at']][rec['n']] = rec
+        for recs in by_at.values():
+            side = 'R' if 2 in recs else 'S' if 1 in recs else None
+            a, b = (recs.get(2), recs.get(4)) if side == 'R' else (recs.get(3), recs.get(5))
+            ca, cb, wa = a and a.get('cls') or '', b and b.get('cls') or '', 3 if side == 'R' else 2
+            if not side or len(ca) < wa or len(cb) < 2 or '-' in ca[:wa] + cb[:2]:
+                continue
+            c = combo_n[f'C-{side}-{ca[:wa]}-{cb[:2]}']
+            c[0] += 1; c[1] += b['pw']
+            combo_side[side][0] += 1; combo_side[side][1] += b['pw']
+            c[2].append(a.get('ball')); c[3].append(b.get('ball'))
+            if a.get('inGt') is not None and b.get('inGt') is not None and 0.4 < b['inGt'] - a['inGt'] < 4:
+                c[4].append(b['inGt'] - a['inGt'])
+    combos, combo_machine, plan_combos = [], [], []
+    for ck, (n, won, b1, b2, gaps) in combo_n.items():
+        side = ck[2]
+        rn, rw = combo_side[side][0] - n, combo_side[side][1] - won
+        if n < ball_kinds.COMBO_MIN or rn < ball_kinds.COMBO_MIN or sum(1 for b in b1 if b) < MACHINE_MIN or sum(1 for b in b2 if b) < MACHINE_MIN:
+            continue
+        both = (won + rw) / (n + rn)
+        se = math.sqrt(both * (1 - both) * (1 / n + 1 / rn))
+        z = (won / n - rw / rn) / se if se else 0
+        if z <= -ball_kinds.COMBO_Z:
+            combos.append({'key': ck, 'side': side, 'points': n, 'won': won, 'rest': rn, 'restWon': rw, 'z': z,
+                           'costs': n * (rw / rn - won / n) / len(lv_ms), 'balls': (b1, b2), 'gaps': sorted(gaps)})
+    spin_of, side_of = (lambda x: names.KIND_NAME[x[0]]), (lambda x: drills.SIDE[x[1]])
+    COMBO_SIDE = {'B': 'BH', 'M': 'mid', 'F': 'FH'}
+    for i, c in enumerate(sorted(combos, key=lambda c: -c['costs'])[:ball_kinds.MAX_COMBOS]):
+        side, (ca, cb) = c['side'], c['key'].split('-')[2:]
+        gap = quantile(c['gaps'], 0.5) if len(c['gaps']) >= MACHINE_MIN else rally_every
+        for j, (bs, role, every) in enumerate(((c['balls'][0], 'R' if side == 'R' else 'A', MACHINE_SERVE_EVERY),
+                                               (c['balls'][1], 'A', gap)), 1):
+            got = [b for b in bs if b]
+            row = {'key': f"{c['key']}.{j}", 'item': c['key'], 'kind': names.KIND_NAME[(ca, cb)[j - 1][0]], 'order': j,
+                   'balls': len(got), 'itemBalls': len(bs), 'share': pc(len(got), len(bs)),
+                   'every': round(max(0.3, every - MACHINE_ADDS), 2)}
+            for f, nd in MACHINE_FIELDS:
+                xs = sorted(b[f] for b in got)
+                row[f] = round(quantile(xs, 0.5), nd) + 0.0
+                row[f + 'Spread'] = round(machine_spread(quantile(xs, 0.25), quantile(xs, 0.75), role), nd) + 0.0
+            combo_machine.append(row)
+        row = {'key': c['key'], 'rank': i + 1, 'side': side, 'points': c['points'], 'perMatch': r1(c['points'] / len(lv_ms)),
+               'rate': pc(c['won'], c['points']), 'restRate': pc(c['restWon'], c['rest']), 'restPoints': c['rest'],
+               'z': r1(c['z']), 'costs': round(c['costs'], 2),
+               # the presets' names (the game lists them by number, so each gets one in front), made as the plan's are, and
+               # the drill's, which stays within 28 characters with its number (the longest drill name Eleven was seen to keep)
+               'short1': f'Serve {spin_of(ca)} {drills.SIDE_SERVE[ca[1]]} {drills.DEPTH[ca[2]]}' if side == 'R'
+                         else f'Return {spin_of(ca)} to {drills.SIDE_SERVE[ca[1]]}', 'short2': f'then {spin_of(cb)} to {drills.SIDE_SERVE[cb[1]]}',
+               'short': f"Combo {'serve' if side == 'R' else 'return'} {COMBO_SIDE[ca[1]]} then {COMBO_SIDE[cb[1]]}"}
+        put(row, 'title', T('Their {spin} serve, {depth}, to your {side}, then {spin2} to your {side2}', spin=spin_of(ca),
+                            depth=drills.DEPTH[ca[2]], side=side_of(ca), spin2=spin_of(cb), side2=side_of(cb)) if side == 'R' else
+            T('On your serve: their {spin} return to your {side}, then {spin2} to your {side2}', spin=spin_of(ca),
+              side=side_of(ca), spin2=spin_of(cb), side2=side_of(cb)))
+        plan_combos.append(row)
+
     pf = lambda x: f'{100 * x:.1f}%'
     drill_of = drills.words(W)
     plan, plan_trend = [], []
@@ -1359,7 +1428,8 @@ if scope_ms:
     write('plan_window', [window])
     write('plan', plan)
     write('plan_trend', plan_trend)
-    write('plan_machine', list(plan_machine.values()))
+    write('plan_machine', list(plan_machine.values()) + combo_machine)
+    write('plan_combos', plan_combos)
     write('plan_progress', [lv_plan.progress(plan_hist[s.key]) for s in plan_stand])
     write('plan_history', [row for s in plan_stand for row in lv_plan.history_rows(plan_hist[s.key])])
 

@@ -136,6 +136,47 @@ class Reading(unittest.TestCase):
         self.assertEqual(one['start'], '2030-01-02 10:00:03')
         self.assertLess(one['end'], two['start'])
 
+    def test_a_combos_balls_are_its_own_though_a_plan_preset_fits_the_first(self):
+        # a drill plays a combo's balls in order: the first, though the plan's preset of the same ball (switched on)
+        # fits it as well, is the combo's when the combo's second ball comes right after it
+        def ball(j, **kw):
+            p = preset(f'51.{j} Combo ball {j}', False, ours=True, item='C-R-tBl-tM', **kw)
+            p['Description'] = machine.MARK + f', training plan [C-R-tBl-tM]: made up (ball {j} of 2), from your recent sessions.'
+            return p
+        item, one, two = preset('49.1 Serve topspin BH long', True, ours=True, item='R-t-B-l-fF'), ball(1), ball(2, h=-5.0, v=22.0, speed=5.0)
+        log = Log()
+        log.presets(1000, {'AAA': item, 'BBB': one, 'CCC': two}, how='load')
+        log.state(2000, 'Home', 'ballMachine')
+        ms = 3000
+        for _ in range(10):
+            log.launch(ms, one)
+            log.launch(ms + 1200, two)
+            ms += 3200
+        for _ in range(6):
+            log.launch(ms, item)
+            ms += 2000
+        (run,) = practice.runs(log.lines)
+        self.assertEqual(sorted((p['name'], p['items'], p['balls']) for p in run['presets']),
+                         [('49.1 Serve topspin BH long', ['R-t-B-l-fF'], 6), ('51.1 Combo ball 1', ['C-R-tBl-tM'], 10),
+                          ('51.2 Combo ball 2', ['C-R-tBl-tM'], 10)])
+        # the same with the plan's preset fitting the combo's second ball instead, and the combo kept by the player
+        kept = lambda p: dict(p, Description=p['Description'].replace(machine.MARK, machine.KEPT))      # noqa: E731
+        item = preset('49.1 Topspin to BH', True, ours=True, item='A-t-B-f-n', h=-5.0, v=22.0, speed=5.0)
+        log = Log()
+        log.presets(1000, {'AAA': item, 'BBB': kept(one), 'CCC': kept(two)}, how='load')
+        log.state(2000, 'Home', 'ballMachine')
+        ms = 3000
+        for _ in range(10):
+            log.launch(ms, one)
+            log.launch(ms + 1200, two)
+            ms += 3200
+        (run,) = practice.runs(log.lines)
+        self.assertEqual(sorted((p['name'], p['balls']) for p in run['presets']), [('51.1 Combo ball 1', 10), ('51.2 Combo ball 2', 10)])
+        # balls far apart are not a combo's
+        self.assertEqual(practice.in_order(['P', 'B2'], [[('P', 0, True), ('B1', 0, False)], [('B2', 0, False)]],
+                                           [{'P': {}, 'B1': practice._flat(kept(one))}, {'B2': practice._flat(two)}], [0, 9000]),
+                         ['P', 'B2'])
+
     def test_a_log_with_no_ball_machine_or_no_presets(self):
         self.assertEqual(practice.runs([stamp(1) + '[Info]app started']), [])
         log = Log()

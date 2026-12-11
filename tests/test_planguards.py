@@ -89,13 +89,14 @@ class OnItemsThatAreKindsOfBall(Guards):
         self.assertTrue(any('A-' in line or 'R-' in line for line in lines), lines)
         self.assertEqual(out['history'][0], 0)
         with_preset = {m['item'] for m in self.rows('plan_machine')}
-        self.assertEqual([i['key'] for i in out['view']['items']], [r['key'] for r in self.rows('plan') if r['key'] in with_preset])
+        self.assertEqual([i['key'] for i in out['view']['items']],
+                         [r['key'] for r in self.rows('plan') + self.rows('plan_combos') if r['key'] in with_preset])
         self.assertEqual(len(out['track']), 1)
         self.assertTrue(out['facts'])
 
 
 class OnAPlanWithNoItem(Guards):
-    patches = {'Z_MIN': 1e9}         # the demo's own plan has items: this finder clears no kind of ball
+    patches = {'Z_MIN': 1e9, 'COMBO_Z': 1e9}     # the demo's own plan has items: this finder clears no kind of ball, nor combo
 
     def test_the_brief_is_made_from_the_findings_and_says_there_is_no_item(self):
         self.assertEqual(self.rows('plan'), [])

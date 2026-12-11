@@ -245,6 +245,14 @@ its ball machine file yet):
   preset's name. Each preset's description names its item, so the follow-up of a plan counts the balls it launched for
   that item.
 
+After the plan's items, **Combos that lose you points** lists up to five pairs of the AI's balls in a row whose points
+you win clearly less often than the other points that got as far: on the AI's serve, its serve and its third ball; on
+yours, its return and its fourth ball. Your own strokes are left out, since they are what the drill trains. A combo is
+counted over all your matches at the plan's level, needs 30 points, and is ranked by the points a match it costs you.
+None is ticked until you tick it. Added, a combo is two presets (N.1 and N.2) and one drill that plays them in order;
+the second ball comes as soon after the first as the AI's did (the machine waits a preset's own seconds per launch,
+plus about 0.2 s, before its ball).
+
 **In the game** lists what the game's ball machine holds, as the app last read or wrote it: the plan's drills, your own
 drills with their presets, your presets as the game lists them (a run of one number together), and how many shots you
 saved from play. **Read the Quest** reads it again (two read-only calls), for example after you change presets or
@@ -542,7 +550,7 @@ launches, so fetch after each session; elevendash keeps a copy of every log it h
 | `elevendash ask [--length short\|standard\|detailed] [--url URL] [--model NAME]` | Sends a brief to your own AI (the one connected in the app, or `--url`, with a key in `ELEVENDASH_AI_KEY` if it needs one), checks its answer and keeps the plan if it passes; if not, sends the fix message once, and leaves an answer that still does not pass in `export/coaching` for `elevendash plan` |
 | `elevendash plan --history` | Every plan you kept, stopped ones too: what it asked, the ball machine practice of it your logs show, and how each target went in the plan's own time |
 | `elevendash books [add FILE\|remove ID\|edit ID\|mode passages\|own\|search QUERY]` | Your own coaching books for the brief: list them, add one (EPUB, PDF, Markdown or text; `--title`, `--author`, `--lang`), correct or remove one, search them, or `mode own` when your AI has them already. Kept in `books/` on your computer, never in backups, exports or shared dashboards |
-| `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
+| `elevendash machine [--put\|--undo\|--out FILE] [--item KEY ...]` | The training plan's ball machine presets: list them; `--put` adds them to the game's ball machine file on the Quest (a copy of it is kept in `backups/ball-machine` first); `--undo` puts the newest copy back; `--out` writes the file here instead (reads the Quest only). `--item` picks the plan items or combos (keys as the list shows them); without it, the items of the plan from your own AI in use, or else every item still to work on |
 | `elevendash share --last N \| --from DATE [--to DATE] \| --match KEY [--out FILE]` | A dashboard of some matches only (`share/`), to send to a coach |
 | `elevendash demo [DIR]` | A workspace of made-up matches and its dashboard |
 | `elevendash redact [--game \| --full] LOG OUT` | A copy of a log with only the lines elevendash reads (`--game`: and every line about play; `--full`: every line): no account, people or location data |

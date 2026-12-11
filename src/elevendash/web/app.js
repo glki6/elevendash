@@ -611,7 +611,8 @@
     };
     const plan = arr(g.plan), drills = arr(g.drills), groups = arr(g.groups);
     part('From your training plan', plan.length
-      ? list(plan.map((p) => row(p, p.drill ? 'a drill of its own' : p.on ? 'switched on' : 'off: switch it on in the game')))
+      ? list(plan.map((p) => row(p, p.drill ? (p.balls > 1 ? `in a drill of ${p.balls} that plays them in order` : 'a drill of its own')
+        : p.on ? 'switched on' : 'off: switch it on in the game')))
       : el('p', '', 'None: add them from your picks above.'));
     if (g.drillsKnown) {
       part('Your drills', drills.length ? list(drills.map((d) => {

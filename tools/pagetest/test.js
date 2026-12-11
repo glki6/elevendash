@@ -428,8 +428,25 @@
       plan.filter((r) => !withSet.includes(r)).forEach((r) => {
         if (ticks(r.key).length) bad += ' ' + r.key + ': a tick and no preset';
       });
-      const listed = qa('#ballmachine .er-bmtick').length;
+      const isCombo = (b) => b.dataset.train.startsWith('C-');
+      const listed = qa('#ballmachine .er-bmtick').filter((b) => !isCombo(b)).length;
       if (listed !== withSet.length) bad += ' ' + listed + ' rows for ' + withSet.length + ' items with a preset';
+      // the combos (plan_combos with their two presets): a row each after the plan's, none picked at first; a tick adds the
+      // combo's key and its two presets to the picks, and a second takes them off again
+      const combos = (ER.people() ? [] : ER.rows('plan_combos') || []).filter((c) => (ER.rows('plan_machine') || []).filter((m) => m.item === c.key).length === 2);
+      const comboRows = qa('#ballmachine .er-bmtick').filter(isCombo);
+      let comboOk = comboRows.length === combos.length && (!fresh || comboRows.every((b) => b.getAttribute('aria-pressed') === 'false'));
+      if (combos.length) {
+        const c = combos[0], n0 = ER.train().presets;
+        q('#ballmachine .er-bmtick[data-train="' + c.key + '"]').click();
+        await wait(60);
+        comboOk = comboOk && ER.train().keys.includes(c.key) && ER.train().presets === n0 + 2;
+        q('#ballmachine .er-bmtick[data-train="' + c.key + '"]').click();
+        await wait(60);
+        comboOk = comboOk && !ER.train().keys.includes(c.key) && ER.train().presets === n0;
+      }
+      check('ball machine training: each combo has a row after the plan\'s, picked only when ticked, as its two presets', comboOk,
+        comboRows.length + ' rows for ' + combos.length + ' combos');
       const keepOf = (r) => r.status === 'reached';
       const aiK = new Set((ER.people() ? [] : ER.rows('ai_plan') || []).map((a) => a.key).filter((k) => withSet.some((r) => r.key === k)));
       const startOk = !fresh || withSet.every((r) => on(r.key).every((v) => v === String(aiK.size ? aiK.has(r.key) : !keepOf(r))));
@@ -459,7 +476,7 @@
         skip(trainName, plan.length ? 'no item has a ball machine preset' : 'the plan has no item');
         // with nothing to put on the machine the section says so plainly, and nothing in it can be ticked
         const note = plan.length ? /No item of the plan has a ball machine preset yet/ : /The plan has no item yet/;
-        check('ball machine training: with nothing to put on the machine the section says so in a plain note', note.test(q('#ballmachine').innerText) && !bad && !qa('[data-train]').length,
+        check('ball machine training: with nothing to put on the machine the section says so in a plain note', note.test(q('#ballmachine').innerText) && !bad && !qa('[data-train]').filter((b) => !isCombo(b)).length,
           q('#ballmachine').innerText.slice(0, 200) + bad);
       } else check(trainName, !bad && startOk && synced && summed && back && opened,
         withSet.length + ' items' + bad + (startOk ? '' : '; start picks off') + (synced ? '' : '; not in step') + (summed ? '' : '; summary did not change')
@@ -608,7 +625,7 @@
           keepHead: q('#plan-keephead') ? q('#plan-keephead').hidden : null, cells: qa('[data-draw="plan-lead"] > div').length,
           two: !!q('[data-draw="plan-lead"]') && q('[data-draw="plan-lead"]').classList.contains('er-two'),
           overview: text('[data-draw="ov-plan"]'), history: text('[data-draw="plan-history"]'), machine: text('[data-draw="machine-pick"]'),
-          ticks: qa('[data-train]').length, fails: qa('.er-fail').length, elements: qa('#plan-items > li.er-pitem').length,
+          ticks: qa('[data-train]').filter((b) => !b.dataset.train.startsWith('C-')).length, /* a combo needs no item */ fails: qa('.er-fail').length, elements: qa('#plan-items > li.er-pitem').length,
         };
       };
       if (!win || hadPlan.status !== 'ok' || hadWin.status !== 'ok') skip(name, win ? 'the plan is not plain data in this file' : 'the page has no window row (no matches at one level yet)');

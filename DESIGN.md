@@ -232,7 +232,7 @@ The owner kept this board over four new directions; it was refined inside its lo
 - **Ball machine manager** (2026-12-11). Since the game's drill update, Eleven's ball machine is used by picking a
   drill, and the presets are one long list to scroll. So adding from the plan (once Train in game, then Add to game)
   makes each plan item a drill of its own, holding its one preset, named as the preset is. The dashboard's drills are
-  told apart only by what they hold (exactly one preset, the dashboard's), never by a name or id, since the game
+  told apart only by what they hold (presets that are all the dashboard's, of one item), never by a name or id, since the game
   rewrites those on its own saves; a drill of the player's own keeps its other presets (one made in the game of the
   plan's old presets alone goes, since none is left empty), and the game's picked drill moves to the new one of its
   item. In the game lists the file as the app last read or wrote it, in the game's own order and with each drill's own
@@ -252,6 +252,24 @@ The owner kept this board over four new directions; it was refined inside its lo
   change, and it is what groups a preset in the game's list), typed in place of the name. What the game was
   never seen to hold is refused: no presets at all, an empty drill. Seen 2026-12-11: Eleven took two drills written
   from outside on its next start, and kept their 28-character names; longer names (up to 40) are untried.
+- **Combos** (2026-12-11). At the user's word, the ball machine also trains two balls of the AI's in a row that lose
+  points, on top of the single-ball items. They are grouped by the AI's balls only (spin and side, and a serve's
+  length), never by the player's stroke: that is what the drill trains, and it would split one sequence into rows by
+  its outcome. They are counted over every match at the plan's level (the recent window holds too few points for each
+  pair), listed from 30 points at z 2.58 against the other points that got as far on the same serve, and ranked by
+  the points a match each costs. A combo is an item of two presets and one drill that lists both, in order: the game plays a drill's
+  presets in order (the user's word). A combo drill the player changes (renamed, or one of its balls put in a drill of
+  theirs) becomes theirs whole. Its drill is told apart by its presets being every ball of one combo in order (their
+  descriptions say which ball each is); a drill the player makes in the game of exactly those, in that order, cannot be
+  told from it and is replaced with it. The machine waits a preset's own seconds per launch plus about 0.2 s before its ball
+  (23 launch pairs in one player's logs, 2026-12-11), so the second ball's setting is the AI's median time between the
+  two shots less 0.2 s. A combo drill's name is kept to 28 characters with its number. A change that makes presets the
+  player's beyond the one it names (the other ball of a combo, or a plan preset left alone in a drill of theirs) says
+  which. The plan's combo drill takes no ball out: the player makes a drill of their own. Practice is credited to a
+  combo by launch order: a ball its preset fits, within 4 s before or after a ball given to the combo's ball before
+  or after it, is that ball, though a plan preset switched on fits it as well (the plain list's switches do not say
+  which drill the game plays). The coach sees combos as facts only: they are not plan items, so a focus is never about
+  one and their practice counts for no item.
 - **Show me exactly these** (2026-12-10). A plan item (See these tries) and a finding (See these shots, Replay these
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
   item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why
