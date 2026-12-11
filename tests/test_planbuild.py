@@ -119,6 +119,7 @@ class WithItems(Built):
         (w,) = self.rows('plan_window')
         self.assertEqual((w['items'], w['totalGain']), (len(plan), round(sum(r['gain'] for r in plan), 1)))
         self.assertGreaterEqual(w['kindsClear'], len(plan))
+        self.assertEqual(w['trendTries'], trainplan.TREND_TRIES)     # the page's note on an item with no chart names it
         for r in plan:
             k = (r['role'], r['came'], r['spin'], r['side'], r['depth'], r['pace'], r['curve'])
             self.assertEqual(kinds.key(k), r['key'])

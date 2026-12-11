@@ -1355,7 +1355,7 @@ if scope_ms:
               'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
               'recentMatches': len(recent_ms), 'pointsPerMatch': r1(per_match), 'wonPerMatch': r1(per_match * recent_rate),
               'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(sum(r['gain'] for r in plan)),
-              'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan)}
+              'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan), 'trendTries': trainplan.TREND_TRIES}
     write('plan_window', [window])
     write('plan', plan)
     write('plan_trend', plan_trend)
