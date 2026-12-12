@@ -200,7 +200,12 @@ BROKEN = ('Your answer could not be read as JSON. Send the whole plan again as o
 
 def check(text, brief):
     """Read and check a pasted answer against a kept brief ({'pack', 'facts'}, coach.kept). Returns {'ok', 'errors',
-    'warnings', 'notes', 'fix', 'plan'}; plan is None when no JSON could be read (fix says so)."""
+    'warnings', 'notes', 'fix', 'plan'}; plan is None when no JSON could be read (fix says so). ValueError for a brief
+    made before 2.1 (its pack has no combos): its plan was six fixed items and its numbers were taken under the old ball
+    names, so an answer to it can be neither checked by these rules nor kept."""
+    if 'combos' not in brief['pack']:
+        raise ValueError('this answer is to a brief made before version 2.1, which measured the plan another way: '
+                         'copy a new brief for your AI and ask it again')
     try:
         rx = read(text)
     except ValueError as e:

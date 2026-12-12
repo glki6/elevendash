@@ -424,6 +424,16 @@ def _worth(r):
     return r.get('gain') or 0
 
 
+OLD_BUILD = ('the data was built by an earlier version of the dashboard: rebuild it first (import your logs again, or run '
+             'elevendash build)')
+
+
+def built_before(build):
+    """Whether the build was made by a version before 2.1, which wrote no plan_window (nor combos): its plan was six
+    fixed items, so the brief and the ball machine wait for a rebuild."""
+    return not os.path.exists(os.path.join(build, 'plan_window.json'))
+
+
 def pack(build, history=None, length='standard'):
     """The facts for a brief, as JSON with an id on every fact: P the plan's items (one for each kind of ball the player
     fails clearly more than other balls that came just as fast: none for a player with no such kind, and then the brief
@@ -437,9 +447,8 @@ def pack(build, history=None, length='standard'):
     d = LENGTHS[length]
     plan = sorted(_rows(build, 'plan'), key=lambda r: r['rank'])
     window = next(iter(_rows(build, 'plan_window')), None)
-    if window is None and not os.path.exists(os.path.join(build, 'plan_window.json')):
-        raise ValueError('the data was built by an earlier version of the dashboard: rebuild it first (import your logs '
-                         'again, or run elevendash build)')
+    if window is None and built_before(build):
+        raise ValueError(OLD_BUILD)
     if window is None:
         raise ValueError('there is no training plan yet: it needs matches against the AI at one level')
     level = window['level']

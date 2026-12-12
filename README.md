@@ -140,7 +140,7 @@ never touches them. To be safe, make a backup first: **Settings â€º Your data â€
   open **Eleven Dashboard.exe**. If you unzipped it somewhere new, press **Add to Start menu and desktop** again so the
   shortcuts open the new copy.
 - **pipx:** `pipx upgrade elevendash` takes the newest code. To install one release instead,
-  `pipx install --force git+https://github.com/glki6/elevendash@v2.0.0` (any tag from the releases page).
+  `pipx install --force git+https://github.com/glki6/elevendash@v2.1.0` (any tag from the releases page).
 - **From source:** `git pull`, then `pip install -e .` in your environment.
 
 Fixes to how logs are read or numbers are worked out show up the next time the data is built: after your next
@@ -180,13 +180,13 @@ of them.
 
 ### Session report
 
-![A session of eight matches: five won and three lost, written notes, a chip for every match, and each number set against the average before it.](pages/img/session.png)
+![A session of thirteen matches: eight won and five lost, written notes, a chip for every match, and each number set against the average before it.](pages/img/session.png)
 
 Written from the logs after every session: what you won, what changed, and each number against your average at the same AI level before it.
 
 ### Point by point
 
-![A table seen from above with the paths of an 18-shot rally, bars for every point of two games, the longest points as chips, and a shot list with type, speed and spin.](pages/img/replay.png)
+![A table seen from above with the paths of a 12-shot rally, bars for every point of two games, the longest points as chips, and a shot list with type, speed and spin.](pages/img/replay.png)
 
 Every point of a match as a bar. Click one to play it back from the ball contacts, with the type, speed and spin of each shot.
 
@@ -204,7 +204,7 @@ A picture of any match to send or post. It has no names or links in it.
 
 ### Session card
 
-![A card for one session: matches won 5 to 3, games and points won, a tile for every match, and eight bars setting the session against your average before it.](pages/img/session-card.png)
+![A card for one session: matches won 8 to 5, games and points won, a tile for every match, and bars setting the session against your average before it.](pages/img/session-card.png)
 
 The same for a whole session, under the session report: matches, games and points won, every match, and the session
 against your average before it.
@@ -418,7 +418,7 @@ Rolling win rates with the range chance allows, so a lucky week does not look li
 
 ### Serves and returns
 
-![Points won by the side the serve comes to, the serves you miss and the hardest serve to face, then a bar for each kind of serve showing how its points ended.](pages/img/serves.png)
+![The serves you miss and the hardest and easiest serve to face, then a bar for each side, spin and depth of serve showing how its points ended.](pages/img/serves.png)
 
 Where points on each serve end: by the side, spin, depth and sidespin of the serve, for the AI's serves and your own. Below that, the first shots of a point as one pattern (your serve, the ball that came back and your third ball; or the AI's serve, your return, its next ball and your fourth), with the points you win from each pattern against your average, and its points one click from the replay.
 
@@ -639,7 +639,7 @@ off, only placeholders that do not match count as errors).
 
 ## Status
 
-Version 2.0, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus
+Version 2.1, and so far tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches), plus
 generated logs. The dashboard opens on your main level (the AI level with the most points in your last five sessions),
 and its findings are written from your numbers by fixed rules in `builddata.py`. Logs from other headsets, game
 versions and online matches are welcome (redacted): see `CONTRIBUTING.md`. What was planned, and what is not, is in

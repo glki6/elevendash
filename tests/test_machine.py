@@ -462,6 +462,14 @@ class File(unittest.TestCase):
         self.assertEqual(machine.read(machine.edit(made_up_file(), [{'do': 'remove', 'key': 'GHIJKL'}])[0])['shots']['data'].keys(),
                          {'ABCDEF', 'MNOPQR'})                                  # removing works in an older file
 
+    def test_a_name_that_starts_with_a_number_sign_but_no_number_takes_no_number(self):
+        # "①" and "²" count as digits to str.isdigit but not to int: a preset named so is a name, not a group number
+        for name in ('①.1 Long push', '1².1 Long push'):
+            steps = [{'do': 'rename', 'key': 'GHIJKL', 'name': name}, {'do': 'plan', 'items': ['A-CP-b']}]
+            text, changes = machine.edit(self.drilled_file(), steps, plan=(PLAN, ROWS), today='2026-12-01')
+            self.assertIn('as 13.1', changes[-1])                   # after 12.1, the player's other preset
+            self.assertEqual(machine.read(text)['shots']['data']['GHIJKL']['DataName'], name)
+
     def test_the_plan_as_a_change(self):
         import json
         import random
@@ -647,11 +655,30 @@ class OnTheQuest(unittest.TestCase):
                                 machine.QUEST_DIR + '/other-eleven.json': b'{}'})
         self.ws = workspace.init(os.path.join(self.tmp.name, 'ws'), self.quest.host)
         os.makedirs(self.ws.build, exist_ok=True)
-        for name, rows in (('plan', PLAN), ('plan_machine', ROWS)):
+        for name, rows in (('plan', PLAN), ('plan_machine', ROWS), ('plan_window', [{'level': 100}])):
             with open(os.path.join(self.ws.build, name + '.json'), 'w', encoding='utf-8') as f:
                 json.dump({'rows': rows}, f)
         self.app = app.App(self.ws, open_browser=False)
         self.kept = os.path.join(self.ws.root, app.MACHINE_BACKUPS)
+
+    def test_the_record_of_the_file_is_kept_while_another_request_reads_it(self):
+        # on Windows a file open for reading cannot be replaced: a page reading the record (GET /api/machine) just as a
+        # write kept the new one left it a write behind, and the next change was refused as if Eleven had saved meanwhile
+        import threading
+        self.app.machine_read()
+        f = open(os.path.join(self.kept, app.MACHINE_SEEN), encoding='utf-8')
+        threading.Timer(0.3, f.close).start()
+        self.app._seen_keep(dict(self.app._machine_seen(whole=True), at='later'))
+        self.assertEqual(self.app._machine_seen(whole=True)['at'], 'later')
+
+    def test_a_build_made_before_2_1_is_rebuilt_before_its_plan_goes_on_the_ball_machine(self):
+        # a 2.0 build has no plan_window, and its plan_machine held one row per spin kind of six fixed items, which adding
+        # from the plan would take for a combo's balls
+        os.remove(os.path.join(self.ws.build, 'plan_window.json'))
+        self.app.machine_read()
+        with self.assertRaisesRegex(ValueError, 'rebuild it first'):
+            self.app.machine_edit([{'do': 'plan', 'items': ['A-CP-b']}])
+        self.assertNotIn('PUT', self.quest.methods())
 
     def tearDown(self):
         self.quest.close()

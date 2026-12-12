@@ -1266,9 +1266,7 @@ if scope_ms:
     # start, so the page can pick the same ones by comparing keys)
     recent_since = recent_sessions[0][0]['key']
     recent_ms = [r for r in lv_ms if r['key'] >= recent_since]
-    c_all = tally(level_items[plan_level])
     c_recent = tally([(scope_items[r['key']][0], p) for r in recent_ms for p in scope_items[r['key']][1]])
-    per_match = c_all['pts'] / len(lv_ms)
     recent_rate = c_recent['won'] / c_recent['pts']
     plan_stand, n_rated, n_clear, plan_small_stand = lv_plan.plan()
     plan_hist = lv_plan.history(plan_stand)
@@ -1461,8 +1459,8 @@ if scope_ms:
     window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
               'recentSessions': len(recent_sessions), 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
               'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
-              'recentMatches': len(recent_ms), 'pointsPerMatch': r1(per_match), 'wonPerMatch': r1(per_match * recent_rate),
-              'shortBy': r1(max(0.0, per_match * (0.5 - recent_rate))), 'totalGain': r1(sum(s.gain for s in working)),
+              'recentMatches': len(recent_ms), 'shortBy': r1(max(0.0, recent_pm * (0.5 - recent_rate))),
+              'totalGain': r1(sum(s.gain for s in working)),
               'kindsRated': n_rated, 'kindsClear': n_clear, 'items': len(plan), 'trendTries': trainplan.TREND_TRIES,
               'recentPerMatch': r1(recent_pm), 'lostPerMatch': per_m(lost_n), 'lostServe': per_m(lost_at['serve']), 'lostReturns': per_m(lost_at['returns']),
               'lostSlow': per_m(lost_at['slow']), 'lostFast': per_m(lost_at['fast']), 'lostChops': per_m(lost_at['chops']),

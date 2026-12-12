@@ -249,7 +249,7 @@ def _put_plan(new, items, today, rng):
     for p in data.values():
         if 'isActive' in p:
             p['isActive'] = 'False'
-    nums = [int(str(p.get('DataName', '')).split('.')[0]) for p in data.values() if str(p.get('DataName', '')).split('.')[0].isdigit()]
+    nums = [int(str(p.get('DataName', '')).split('.')[0]) for p in data.values() if str(p.get('DataName', '')).split('.')[0].isdecimal()]
     top = max(nums, default=0)
     added, made = [], {}
     ids = {d.get('id') for d in _drills(new)}
