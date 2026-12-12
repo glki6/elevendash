@@ -204,7 +204,7 @@ A picture of any match to send or post. It has no names or links in it.
 
 ### Session card
 
-![A card for one session: matches won 8 to 5, games and points won, a tile for every match, and eight bars setting the session against your average before it.](pages/img/session-card.png)
+![A card for one session: matches won 8 to 5, games and points won, a tile for every match, and bars setting the session against your average before it.](pages/img/session-card.png)
 
 The same for a whole session, under the session report: matches, games and points won, every match, and the session
 against your average before it.
