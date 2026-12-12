@@ -66,7 +66,7 @@ HOWS = {'net': 'n', 'own': 'h', 'short': 's', 'long': 'l', 'wide': 'w', 'unreach
 # One kind of ball and how the player does against it. kind is kind()'s tuple; key is its slug (letters, digits, hyphens);
 # n balls were compared, failed of them failed, rate = failed / n; yardstick is the player's failure rate on the other
 # kinds of the same role at the same speeds; extra is the balls a match that fail beyond it; z is the gap in standard
-# errors of the yardstick; clear marks a gap of GAP_MIN and z of Z_MIN; miss counts the failed balls by how (HOWS keys);
+# errors of the gap (see finder); clear marks a gap of GAP_MIN and z of Z_MIN; miss counts the failed balls by how (HOWS keys);
 # balls and balls_failed count every ball of the kind, including those with no usable speed or in a left-out band.
 Weakness = namedtuple('Weakness', 'key kind n failed rate yardstick extra z clear miss balls balls_failed')
 
@@ -151,23 +151,35 @@ class Tally:
 def finder(records, matches):
     """Weakness rows, one per kind with LEAST comparable balls (those with a speed, in a band where the other balls of the
     role number BAND_MIN or more), most costly first (extra, then key); `matches` is how many matches the records span.
-    records may be a Tally."""
+    records may be a Tally.
+
+    z is the gap over its spread when the kind is no worse than the others (the test of two shares, band by band): in each
+    band both shares are counted from balls, the kind's and the others', so both vary by chance, around the band's
+    shared rate p; the band's gap spreads by p(1-p)(1/kind's balls + 1/others), weighted by the kind's share of its balls
+    in the band. A yardstick taken as exact made a small comparison look certain (2 of 30 failed against 0 of 10 read as
+    a weakness). The spread is 0 only when, in each kept band, every ball failed or every one landed: then there is no
+    gap."""
     tally = records if isinstance(records, Tally) else Tally(records)
     by_kind, by_role, seen = tally.by_kind, tally.by_role, tally.seen
     rows = []
     for k, bands in by_kind.items():
-        kept = {}
+        kept = []           # (the kind's counts in the band, how many other balls, how many of them failed)
         for b, mine in bands.items():
             rest = by_role[k[0]][b]['n'] - mine['n']
             if rest >= BAND_MIN:
-                kept[b] = (mine, (by_role[k[0]][b]['failed'] - mine['failed']) / rest)
-        n = sum(m['n'] for m, _ in kept.values())
+                kept.append((mine, rest, by_role[k[0]][b]['failed'] - mine['failed']))
+        n = sum(m['n'] for m, _, _ in kept)
         if n < LEAST:
             continue
-        failed = sum(m['failed'] for m, _ in kept.values())
-        rate, yard = failed / n, sum(m['n'] * o for m, o in kept.values()) / n
-        z = (rate - yard) / math.sqrt(max(yard * (1 - yard), 1e-9) / n)
-        miss = {h: sum(m['miss_' + c] for m, _ in kept.values()) for h, c in HOWS.items()}
+        failed = sum(m['failed'] for m, _, _ in kept)
+        # the others' share first, as the yardstick has always been summed: a gap of exactly GAP_MIN rounds the same way
+        rate, yard = failed / n, sum(m['n'] * (f / rest) for m, rest, f in kept) / n
+        var = 0.0
+        for m, rest, f in kept:
+            p = (m['failed'] + f) / (m['n'] + rest)
+            var += (m['n'] / n) ** 2 * p * (1 - p) * (1 / m['n'] + 1 / rest)
+        z = (rate - yard) / math.sqrt(var) if var > 0 else 0.0
+        miss = {h: sum(m['miss_' + c] for m, _, _ in kept) for h, c in HOWS.items()}
         rows.append(Weakness(key(k), k, n, failed, rate, yard, (rate - yard) * n / max(matches, 1), z,
                              rate - yard >= GAP_MIN and z >= Z_MIN, miss, seen[k]['n'], seen[k]['failed']))
     return sorted(rows, key=lambda w: (-w.extra, w.key))

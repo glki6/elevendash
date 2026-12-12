@@ -99,5 +99,30 @@ class Scenarios(unittest.TestCase):
                           ('your error', 'AI winner', 'other'))
 
 
+class OnlineOnly(unittest.TestCase):
+    def test_a_player_who_only_plays_online_takes_the_hand_from_those_matches(self):
+        # a left-handed player with no match against the AI: the paddle settings in their online logs say left
+        with tempfile.TemporaryDirectory() as ws:
+            logs = os.path.join(ws, 'logs')
+            os.makedirs(logs)
+            with open(os.path.join(ws, 'elevendash.json'), 'w') as f:
+                f.write('{}')
+            for name in sample.write_online_logs(logs, 5, 0):
+                path = os.path.join(logs, name)
+                with open(path, encoding='utf-8') as f:
+                    text = f.read()
+                self.assertIn('"paddleHand":"Right"', text, 'the sample online log no longer says the hand this way')
+                text = text.replace('"paddleHand":"Right"', '"paddleHand":"Left"')
+                with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(text)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = cli.main(['--dir', ws, 'build'])
+            self.assertEqual(code, 0, out.getvalue())
+            with open(os.path.join(ws, 'build', 'findings_h.json'), encoding='utf-8') as f:
+                main = next(r for r in json.load(f)['rows'] if r['key'] == 'main')
+            self.assertEqual(main['hand'], 'left')
+
+
 if __name__ == '__main__':
     unittest.main()
