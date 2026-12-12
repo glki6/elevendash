@@ -10,7 +10,8 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
            kind is rated there, else over every match, each landed instead of missed and winning its point as often as one
            of the kind does once landed (over every match). A ball the opponent plays again once you land it (a chop after a
            chop) counts the next one too: the next is the same kind, missed as often, so landing it pays only when the run
-           of them ends (see gain). Items rank by it, so an item closing its gap yields to one that has not. A clear
+           of them ends (see gain). Items rank by it, so an item closing its gap yields to one that has not, and the ones
+           still to work on rank before the ones reached (see status), whatever is left of a reached gap. A clear
            weakness worth under MIN_GAIN both lately and over every match (a rare ball, or one that costs little once
            landed) takes no place on the plan: the page names it apart. The every-match worth keeps an item on as the
            player closes its gap; the recent one puts a kind that has only lately become common on at once.
@@ -208,11 +209,12 @@ class Level:
         return out, len(rows), len(clear)
 
     def plan(self):
-        """(the plan's items, worth most first and at most MAX_ITEMS, how many kinds were rated, how many were clear, and the
-        small clear ones, worth most over every match first)."""
+        """(the plan's items, at most MAX_ITEMS: the ones still to work on before the ones reached, each worth most first; how
+        many kinds were rated, how many were clear, and the small clear ones, worth most over every match first)."""
         found, rated, clear = self.at(len(self.sessions) - 1)
         ranked = sorted(found.values(), key=lambda s: (-s.gain, s.key))
-        return [s for s in ranked if s.on], rated, clear, sorted((s for s in ranked if small(s)), key=lambda s: (-s.whole, s.key))
+        items = sorted((s for s in ranked if s.on), key=lambda s: status(s) == 'reached')
+        return items, rated, clear, sorted((s for s in ranked if small(s)), key=lambda s: (-s.whole, s.key))
 
     def history(self, items):
         """{key: [Standing after each session]} for the items, each as the plan's rules would have counted it then."""

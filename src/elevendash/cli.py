@@ -738,7 +738,11 @@ def main(argv=None):
             if b is None:
                 print('No brief is kept yet: make one with elevendash coach, give it to your AI, then check its answer.')
                 return 1
-            got = plans.check(text, b)
+            try:
+                got = plans.check(text, b)
+            except ValueError as e:
+                print(f'elevendash plan: {e}')
+                return 1
             print(f'Checked against {b["brief"]}: ' + ('it passes.' if got['ok'] else f'{len(got["errors"])} problem(s).'))
             for w in got['warnings']:
                 print('  warning: ' + w)

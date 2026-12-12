@@ -178,6 +178,18 @@ class Plan(unittest.TestCase):
         self.assertEqual(gains, sorted(gains, reverse=True))
         self.assertEqual(items[0].key, kinds.key(kinds.kind(rec(kinds_[-1], 1))))        # the most balls costs most
 
+    def test_an_item_still_to_work_on_ranks_before_one_already_reached(self):
+        # a common kind has closed most of its gap in the last session (which alone holds the recent window): 24 in 100 missed
+        # against the other balls' 20, so reached, but on so many balls what is left of its gap is worth more a match than a
+        # rarer kind still missed 40 in 100 and too seldom lately to rate. The plan's order is the order to work in.
+        def one(i):
+            last = i == 11
+            return balls(SLOW, 400, 320) + (balls(TB_CLS, 200, 152) if last else balls(TB_CLS, 40, 20)) + balls('TFhsn', 20, 12)
+        level = trainplan.Level([session(i + 1, one(i), points=1000 if i == 11 else 100, matches=10) for i in range(12)])
+        items = level.plan()[0]
+        self.assertEqual([(s.key, trainplan.status(s)) for s in items], [('A-T-F-s-n', 'working'), ('A-t-B-f-n', 'reached')])
+        self.assertGreater(items[1].gain, items[0].gain)
+
     def test_zero_items_is_a_state_not_an_error(self):
         # no kind stands out: every ball lands 80 %
         level = trainplan.Level([session(i + 1, balls(SLOW, 100, 80) + balls('tFhfn', 100, 80)) for i in range(6)])

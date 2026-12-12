@@ -667,6 +667,14 @@ class Plans(Base):
             self.assertIn(e, got['fix'])
         self.assertIn('```json', got['fix'])
 
+    def test_an_answer_to_a_brief_made_before_2_1_is_refused(self):
+        # a brief kept by 2.0 has no combos: its plan was six fixed items and its numbers were taken under the old ball
+        # names, so an answer to it is neither checked by 2.1's rules nor kept
+        brief = self.brief_kept()
+        del brief['pack']['combos']
+        with self.assertRaisesRegex(ValueError, 'copy a new brief'):
+            plans.check(fenced(self.plan()), brief)
+
     def test_check_unreadable_text(self):
         brief = self.brief_kept()
         got = plans.check('I could not make a plan.', brief)

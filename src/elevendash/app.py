@@ -691,7 +691,10 @@ class App:
     # File Sharing, then reads it back. Undo writes back the newest copy kept. Both only on a button press, on the
     # computer only, never during an import.
     def _plan_rows(self):
-        """(the plan's items and the combos, their ball machine rows): what can be put on the ball machine."""
+        """(the plan's items and the combos, their ball machine rows): what can be put on the ball machine. ValueError for a
+        build made before 2.1, whose rows (one per spin kind of six fixed items) would read as combos."""
+        if os.path.exists(os.path.join(self.ws.build, 'plan.json')) and facts.built_before(self.ws.build):
+            raise ValueError(facts.OLD_BUILD)
         out = []
         for name in ('plan', 'plan_combos', 'plan_machine'):
             try:
@@ -735,7 +738,14 @@ class App:
             with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
                 json.dump(v, f, ensure_ascii=False, indent=1)
                 f.write('\n')
-            os.replace(path + '.tmp', path)
+            for wait in (0.05, 0.1, 0.2, 0.4, 0.8, None):
+                try:
+                    os.replace(path + '.tmp', path)
+                    break
+                except PermissionError:     # Windows: another request is reading the record just now
+                    if wait is None:
+                        raise
+                    time.sleep(wait)
         except OSError:
             pass
         return self._shown(v)
@@ -762,7 +772,10 @@ class App:
     def machine_view(self):
         """Every plan item with ball machine settings (needs: still to work on, picked unless the page says otherwise),
         when the newest copy kept was made (Put back), and what the game's ball machine holds (game: _machine_seen)."""
-        plan, rows = self._plan_rows()
+        try:
+            plan, rows = self._plan_rows()
+        except ValueError:          # a build from before 2.1: nothing of the plan to pick until it is rebuilt
+            plan, rows = [], []
         d, kept = self._machine_kept()
         at = ''
         if kept:
