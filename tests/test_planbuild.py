@@ -119,7 +119,8 @@ class WithItems(Built):
         self.assertEqual(([r['rank'] for r in small], w['small'], w['minGain']), (list(range(1, len(small) + 1)), len(small), trainplan.MIN_GAIN))
         self.assertFalse({r['key'] for r in plan} & {r['key'] for r in small})
         self.assertEqual([r['rank'] for r in plan], list(range(1, len(plan) + 1)))
-        self.assertEqual([r['gain'] for r in plan], sorted((r['gain'] for r in plan), reverse=True))
+        order = [(r['status'] == 'reached', -r['gain']) for r in plan]
+        self.assertEqual(order, sorted(order))                          # the ones still to work on first, each worth most first
         self.assertEqual(len({r['key'] for r in plan}), len(plan))
         # the top line adds up the items still to work on (one already working shows no worth of its own)
         working = [r for r in plan if r['status'] == 'working']
@@ -129,6 +130,9 @@ class WithItems(Built):
         parts = sum(w[f] for f in ('lostServe', 'lostReturns', 'lostSlow', 'lostFast', 'lostChops', 'lostOther'))
         self.assertAlmostEqual(parts, w['lostPerMatch'], delta=0.35)
         self.assertAlmostEqual(w['lostPerMatch'], w['recentPerMatch'] * (1 - w['recentRate'] / 100), delta=0.11)
+        # short of even on the same matches: half their points a match, less the ones won (the header's two cells agree)
+        self.assertAlmostEqual(w['shortBy'], max(0.0, w['recentPerMatch'] * (0.5 - w['recentRate'] / 100)), delta=0.11)
+        self.assertNotIn('pointsPerMatch', w)
         self.assertTrue(all(r['short'] for r in small))
         self.assertGreaterEqual(w['kindsClear'], len(plan))
         self.assertEqual(w['trendTries'], trainplan.TREND_TRIES)     # the page's note on an item with no chart names it

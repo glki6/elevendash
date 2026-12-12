@@ -4197,7 +4197,7 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     if (!rows.length) {
       return el.replaceChildren(lost, cell(ER.tr('Short of even'),
         num(ER.span(ER.fmt1(r.shortBy), 'plan_window', 'shortBy', r.key), ER.el('small', null, ER.tr('points a match'))),
-        r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.pointsPerMatch / 2)) : ER.tr('You are winning half the points or more.')));
+        r.shortBy > 0 ? ER.tr('Half the points would be {0} a match.', ER.fmt1(r.recentPerMatch / 2)) : ER.tr('You are winning half the points or more.')));
     }
     el.replaceChildren(lost,
       cell(ER.tr('Beyond your usual'),

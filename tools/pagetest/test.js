@@ -1457,7 +1457,9 @@
         box.blur();
         await wait(60);
       }
-      check('a chart is one Tab stop, and an arrow key shows a point', box && box.tabIndex === 0 && tipped, box ? (tipped ? 'tip shown' : 'no tip') : 'no chart stop');
+      // a chart is a Tab stop only while it has points to step through: one day of play draws none
+      if (!box && (ER.rows('days') || []).length < 2) skip('a chart is one Tab stop, and an arrow key shows a point', 'the progress chart has one day');
+      else check('a chart is one Tab stop, and an arrow key shows a point', box && box.tabIndex === 0 && tipped, box ? (tipped ? 'tip shown' : 'no tip') : 'no chart stop');
 
       ER.go({area: 'shots', part: 'explorer'});
       await wait(400);
