@@ -471,6 +471,7 @@ def pack(build, history=None, length='standard'):
                     'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
+         'coverage': _coverage(window),
          'plan': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
         e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
@@ -509,6 +510,25 @@ def pack(build, history=None, length='standard'):
                 p['metrics'][k].update(dashboard_target_pct=t, at_target=t is not None and v >= t)
     p['history'] = history or []
     return p, rows
+
+
+def _coverage(window):
+    """How many of the balls that came at the player (over every match at the plan's level) the measures compared, and how
+    many could not be placed at all; None for a build made before these were counted."""
+    if not all(k in window for k in ('facedBalls', 'comparedBalls', 'unknownBalls')):
+        return None
+    return {'faced': window['facedBalls'], 'compared': window['comparedBalls'], 'unknown': window['unknownBalls']}
+
+
+def _coverage_line(c):
+    """The brief's line on how much of the player's play the measures cover. It is about every match at the level, not the
+    recent window, and no rate is counted from it."""
+    if c['faced'] <= 0:
+        return None
+    return (f"COVERAGE: over every match at this level, the measures compared {c['compared']:,} of the {c['faced']:,} balls "
+            f"that came at the player ({100 * c['compared'] / c['faced']:.1f}%). {c['unknown']:,} could not be placed "
+            f"(missing their speed, spin, side or depth); the other {c['faced'] - c['compared'] - c['unknown']:,} were of a kind "
+            'too rare to rate or in a speed band with too few other balls. Serves are not compared.')
 
 
 def _fmt_summary(s):
@@ -578,7 +598,9 @@ def text(p):
     out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
            f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
-           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '']
+           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note']]
+    line = p.get('coverage') and _coverage_line(p['coverage'])
+    out += ([line] if line else []) + [MISS_LEGEND, SPIN_LEGEND, '']
     if p['plan']:
         out.append('MEASURES (recent window): one for each kind of ball the player misses or does not reach clearly more '
                    'often than other balls that came just as fast. Its measure is the share of those balls landed, every '

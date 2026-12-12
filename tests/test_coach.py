@@ -128,6 +128,31 @@ class Facts(Base):
             self.assertNotIn(old, self.pack['metrics'])           # the old six are judged, not offered
             self.assertNotIn(f'[M-{old}]', self.facts)
 
+    def test_the_brief_says_how_many_balls_the_measures_compared(self):
+        """The coverage line counts the balls that came at the player at the plan's level over every match (serves left out),
+        those the finder compared and those it could not place; a build made before the counts has no line, and no error."""
+        (w,) = self.built('plan_window')
+        faced = [r for r in self.rows() if r['level'] == w['level'] and r['role'] in ('R', 'A')]
+        self.assertEqual(w['facedBalls'], len(faced))
+        self.assertEqual(self.pack['coverage'], {'faced': w['facedBalls'], 'compared': w['comparedBalls'], 'unknown': w['unknownBalls']})
+        self.assertTrue(0 < w['comparedBalls'] <= w['facedBalls'] - w['unknownBalls'])
+        line = next(x for x in self.facts.splitlines() if x.startswith('COVERAGE: '))
+        self.assertIn(f"compared {w['comparedBalls']:,} of the {w['facedBalls']:,} balls", line)
+        self.assertIn(f"{100 * w['comparedBalls'] / w['facedBalls']:.1f}%", line)
+        self.assertIn(f"the other {w['facedBalls'] - w['comparedBalls'] - w['unknownBalls']:,}", line)
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        path = os.path.join(build, 'plan_window.json')
+        with open(path, encoding='utf-8') as f:
+            doc = json.load(f)
+        for k in ('facedBalls', 'comparedBalls', 'unknownBalls'):
+            del doc['rows'][0][k]
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(doc, f)
+        old, _ = facts.pack(build, [], 'standard')
+        self.assertIsNone(old['coverage'])
+        self.assertNotIn('COVERAGE', facts.text(old))
+
     def test_the_recent_window_is_the_plans_matches_from_its_first_on(self):
         """One rule for the plan, the misses list and the brief: the matches at the level whose key is not before
         recentSince. A day with two sessions makes a date and a match key differ, and the key is the rule."""

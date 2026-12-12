@@ -1459,6 +1459,11 @@ if scope_ms:
     working = [s for s in plan_stand if trainplan.status(s) == 'working']
     more = trainplan.more_wins([x['pointsWonN'] / x['points'] for x in lv_ms if x['points']],
                                [x['result'] == 'Won' for x in lv_ms if x['points']], sum(s.gain for s in working) / recent_pm)
+    # the balls that came at the player over every plan-level match (serves are never compared), how many of them the
+    # finder compared, and how many it could not place at all: no kind, or no speed band. The rest were of a kind too rare
+    # to rate or in a band with too few other balls
+    faced = [rec for m in lv_ms for rec in shot_items.get(m['key'], []) if rec['role'] in ('R', 'A')]
+    unknown = sum(ball_kinds.kind(rec) is None or ball_kinds.speed_band(rec) is None for rec in faced)
     window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
               'recentSessions': len(recent_sessions), 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
               'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
@@ -1469,7 +1474,8 @@ if scope_ms:
               'lostSlow': per_m(lost_at['slow']), 'lostFast': per_m(lost_at['fast']), 'lostChops': per_m(lost_at['chops']),
               'lostOther': per_m(lost_at['other']), 'beyond': r1(sum(max(s.row.extra, 0) for s in working)),
               'moreWins': None if more is None or round(more) < 1 else round(more), 'small': len(plan_small),
-              'minGain': trainplan.MIN_GAIN}
+              'minGain': trainplan.MIN_GAIN, 'facedBalls': len(faced), 'comparedBalls': lv_plan.compared(),
+              'unknownBalls': unknown}
     write('plan_window', [window])
     write('plan', plan)
     write('plan_small', plan_small)

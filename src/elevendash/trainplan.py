@@ -211,6 +211,14 @@ class Level:
         out = {key: s._replace(on=key in top) for key, s in found.items()}
         return out, len(rows), len(clear)
 
+    def compared(self):
+        """How many balls the every-match finder compared after the last session: the balls of the rows it rated (a kind
+        with balls enough, in the speed bands where the other balls of its role number enough), clear or not."""
+        every = kinds.Tally()
+        for s in self.sessions:
+            every.update(s.tally)
+        return sum(w.n for w in kinds.finder(every, sum(s.matches for s in self.sessions)))
+
     def plan(self):
         """(the plan's items, at most MAX_ITEMS: the ones still to work on before the ones reached, each worth most first; how
         many kinds were rated, how many were clear, and the small clear ones, worth most over every match first)."""
