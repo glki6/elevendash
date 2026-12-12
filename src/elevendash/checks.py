@@ -85,9 +85,11 @@ LATE_IS_WRONG = {'rally-fast': 'getting the fast ball back'}
 # it on an item whose balls are mostly topspin (topspin share minus backspin share at least TOPSPIN_LEAN; the shares
 # are of the item's kind, which has one spin kind of names.py as it reaches the bat: topspin and heavy topspin count
 # for topspin, heavy backspin, the one kind that keeps backspin through the bounce, for backspin; light backspin is
-# turned into light topspin by it, so it counts for neither, as "little spin" did before; a heavy backspin serve
-# arrives with topspin after two bounces, so on a return item the backspin share overstates what arrives and the check
-# errs toward not flagging), without limiting it to backspin or a ball with light spin. A mistake models make often,
+# turned into light topspin by it, so it counts for neither, as "little spin" did before; the balls that come back
+# off a heavy backspin serve (a return, role R) reach the bat as light topspin too, after two bounces (measured: about a
+# quarter of the spin a rally topspin ball brings), spin not strong enough for either side of the check, so by
+# the same size rule they count for neither, while a rally ball with heavy backspin, which has bounced once, keeps
+# its backspin), without limiting it to backspin or a ball with light spin. A mistake models make often,
 # even while citing book passages that say the opposite; "too open" and "less open" are about closing it.
 TOPSPIN_LEAN = 0.3
 _BAT = r'(?:bat|racket|racquet|blade|paddle)'
@@ -222,12 +224,15 @@ _TOP_TOO = r'\bat the (top|peak) of (the |its )?bounce|\bas it rises|\bon the ri
 
 def spin_shares(e):
     """(topspin share, backspin share) of a plan item's balls, from its kind's spin: (1, 0) for topspin and heavy topspin,
-    (0, 1) for heavy backspin. Light backspin (the bounce turns it to about no spin) is in neither. None for an entry
-    whose key is not a kind's."""
+    (0, 1) for heavy backspin in a rally. Light backspin (the bounce turns it to about no spin) is in neither, and so is
+    the return of a heavy backspin serve: after two bounces it reaches the bat as light topspin, spin not strong enough
+    for either side of the check (far less than a rally topspin ball). None for an entry whose key is not a kind's."""
     try:
-        spin = kinds.parse((e or {}).get('key'))[2]
+        role, _, spin = kinds.parse((e or {}).get('key'))[:3]
     except ValueError:
         return None
+    if role == 'R' and spin == 'B':
+        return (0.0, 0.0)
     return (1.0, 0.0) if spin in 'tT' else (0.0, 1.0) if spin == 'B' else (0.0, 0.0)
 
 

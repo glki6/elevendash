@@ -104,9 +104,11 @@ class Facts(unittest.TestCase):
 class Checks(unittest.TestCase):
     def test_spin_shares(self):
         """An item's balls are one kind, so one spin: topspin and heavy topspin count for topspin, heavy backspin for
-        backspin, and light backspin (the bounce turns it to about no spin) for neither."""
+        backspin in a rally, and light backspin (the bounce turns it to about no spin) for neither. The return of a heavy
+        backspin serve reaches the bat as light topspin, so it counts for neither too."""
         for key, shares in (('A-t-B-s-n', (1.0, 0.0)), ('R-T-F-l-n', (1.0, 0.0)), ('A-CP-B', (0.0, 1.0)),
-                            ('R-B-M-h-bB', (0.0, 1.0)), ('A-CP-b', (0.0, 0.0)), ('R-b-B-s-n', (0.0, 0.0))):
+                            ('A-B-B-s-n', (0.0, 1.0)), ('A-CP-b', (0.0, 0.0)), ('R-b-B-s-n', (0.0, 0.0)),
+                            ('R-B-M-l-n', (0.0, 0.0)), ('R-T-M-l-n', (1.0, 0.0)), ('R-B-M-h-bB', (0.0, 0.0))):
             self.assertEqual(checks.spin_shares({'key': key}), shares, key)
         self.assertEqual([checks.topspin_lean({'key': k}) for k in ('A-t-B-s-n', 'A-CP-B', 'A-CP-b')], [1.0, -1.0, 0.0])
         self.assertIsNone(checks.spin_shares({'key': 'steady'}))        # a plan entry from before the items were kinds of ball
