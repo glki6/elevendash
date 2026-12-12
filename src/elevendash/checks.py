@@ -321,6 +321,8 @@ def _ids(pack):
     ids |= {c['id'] for c in pack.get('combos', [])}       # a brief from before combos has none
     ids |= {s['id'] for s in pack['sessions']} | {m['id'] for m in pack['metrics'].values()} | {h['id'] for h in pack['history']}
     ids |= set(pack['investigations'])
+    if pack.get('serve'):
+        ids.add(SERVE_ITEM)       # the player's own serve, a fact a plan may cite (a brief from before it has none)
     presets = {m['id'] for e in pack['plan'] for m in e['machine_presets']}       # a combo's are facts, not for a focus's drill
     return ids, presets
 
@@ -356,6 +358,7 @@ def numbers_in(text):
 
 
 FACT = re.compile(r'^\[([^\]]+)\]')
+SERVE_ITEM = 'SV'       # the brief's fact on the player's own serve, which a focus may name as its plan_item (not 'serve': a legacy metric key)
 
 
 def blocks(evidence_text):
@@ -473,6 +476,7 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         focus = []
     cited = set()
     pids = [e['id'] for e in pack['plan']]      # the plan's items as the brief names them: P1, P2 ...
+    serve_fact = bool(bl.get(SERVE_ITEM, '').strip())      # the player's own serve is no item, but a focus may be about it
     for i, f in enumerate(focus, 1):
         where = f'focus {i}'
         if not isinstance(f, dict):
@@ -480,8 +484,14 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
             continue
         stats['focus'] += 1
         pi = f.get('plan_item')
-        if pids and (pi.strip().strip('[]').strip() if isinstance(pi, str) else None) not in pids:
-            errors.append(f"{where}: plan_item must be one of the plan's items ({', '.join(pids)})" + (f', not {pi}' if pi else ''))
+        pid = pi.strip().strip('[]').strip() if isinstance(pi, str) else None
+        if pid == SERVE_ITEM and not serve_fact:
+            errors.append(f"{where}: plan_item {pi} is not in the evidence (this brief has no {SERVE_ITEM} fact)")
+        elif pid == SERVE_ITEM:
+            pass
+        elif pids and pid not in pids:
+            errors.append(f"{where}: plan_item must be one of the plan's items ({', '.join(pids)})"
+                          + (f' or {SERVE_ITEM}' if serve_fact else '') + (f', not {pi}' if pi else ''))
         elif not pids and pi and not _evidence_ok(pi, ids, bl):
             errors.append(f"{where}: plan_item {pi} is not in the evidence")
         for o in f.get('observations') or []:

@@ -471,7 +471,7 @@ def pack(build, history=None, length='standard'):
                     'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
-         'coverage': _coverage(window),
+         'coverage': _coverage(window), 'serve': None,
          'plan': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
         e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
@@ -508,6 +508,7 @@ def pack(build, history=None, length='standard'):
             if k in items:      # an item's measure at or above the plan's own target may be held there (checks)
                 t = items[k]['target_pct']
                 p['metrics'][k].update(dashboard_target_pct=t, at_target=t is not None and v >= t)
+    p['serve'] = _serve(window, p['metrics'].get('serve_landed'))
     p['history'] = history or []
     return p, rows
 
@@ -529,6 +530,29 @@ def _coverage_line(c):
             f"that came at the player ({100 * c['compared'] / c['faced']:.1f}%). {c['unknown']:,} could not be placed "
             f"(missing their speed, spin, side or depth); the other {c['faced'] - c['compared'] - c['unknown']:,} were of a kind "
             'too rare to rate or in a speed band with too few other balls. Serves are not compared.')
+
+
+def _serve(window, landed):
+    """The player's own serve as the [SV] fact: the share of serves landed in the recent window and the points a match lost
+    to the player's own serve faults, counted from the points (not what a better serve would win). None where the build has
+    neither. No measure covers the serve: they all compare balls that came at the player."""
+    sv = {}
+    if landed:
+        sv.update(landed_pct=landed['now_pct'], serves=landed['tries'])
+    if 'lostServe' in window and 'lostPerMatch' in window:
+        sv.update(lost_to_serve_per_match=window['lostServe'], lost_per_match=window['lostPerMatch'])
+    return sv or None
+
+
+def _serve_line(sv):
+    bits = []
+    if 'landed_pct' in sv:
+        bits.append(f"in the recent window serves landed {sv['landed_pct']}% of {sv['serves']}")
+    if 'lost_per_match' in sv:
+        bits.append(f"the player lost {sv['lost_to_serve_per_match']} of the {sv['lost_per_match']} points lost a match to "
+                    'their own serve faults (counted from the points, not an estimate of what a better serve would win)')
+    return ('[SV] YOUR OWN SERVE, which no measure covers (the measures compare balls that came at the player): '
+            + '; '.join(bits) + '.')
 
 
 def _fmt_summary(s):
@@ -614,6 +638,8 @@ def text(p):
         out.append(_plan_line(e))
         if e.get('presets_shown', True):
             out += [_preset_line(m) for m in e['machine_presets']]
+    if p.get('serve'):
+        out += ['', _serve_line(p['serve'])]
     if p['findings']:
         out += ['', 'MATCH-LEVEL FACTS:']
         out += [f"[{f['id']}] {f['text']}" + ('' if f['clear'] else ' (no clear difference)') for f in p['findings']]

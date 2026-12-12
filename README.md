@@ -220,7 +220,9 @@ serve to the backhand. Items are ranked by what they are worth, in points a matc
 their balls as well as those other balls (the extra misses a match, each landed and winning its point as often as a
 landed ball of that kind does; a ball the opponent plays again once you land it, as a chop often follows a chop, counts
 the next one too). Six at most, each with a drill for its kind, a target and the trend; a kind clearly worse but worth
-under 0.05 points a match (lately and over all your matches) is named under the items instead. The top line adds it
+under 0.05 points a match (lately and over all your matches) is named under the items instead. Your own serve is never
+an item, as the plan compares balls that came at you: a line under the items says so, with the points a match your
+serve faults cost. The top line adds it
 up: the points you lose a match (and the ball each ended on), the part lost beyond your usual on the balls of the items
 still to work on, and what those items win back, with the extra wins in 100 matches once there are enough matches to
 say. Each item has one line under its name: how often its balls come, the points lost on them beyond your usual, and

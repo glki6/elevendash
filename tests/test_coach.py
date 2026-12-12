@@ -820,6 +820,120 @@ class Plans(Base):
             self.assertFalse(got['ok'], v)
             self.assertIn("plan_item must be one of the plan's items (P1, P2, P3)", '\n'.join(got['errors']), v)
 
+    def serve_plan(self, pack, brief_name, item='SV'):
+        """A plan that passes every check on a brief with an [SV] fact: one focus on the player's own serve, with a target on
+        the serve metric."""
+        m = pack['metrics']['serve_landed']
+
+        def edit(rx):
+            f = rx['focus'][0]
+            f['plan_item'] = item
+            f['observations'] = [{'text': f"You land {m['now_pct']}% of {m['tries']} serves.", 'evidence': ['SV', m['id']]}]
+            f['likely_causes'][0]['evidence'] = ['SV']
+            f['drills'] = [dict(f['drills'][0], mode='serve_practice')]
+            f['drills'][0].pop('ball_machine_preset', None)
+            f['targets'] = [{'metric': 'serve_landed', 'now_pct': m['now_pct'], 'target_pct': min(100.0, round(m['now_pct'] + 2, 1)),
+                             'min_tries': 150, 'by': 'after the next 4 sessions'}]
+        return changed(valid_plan(pack, brief_name, item=None if item is None else 'P1'), edit)
+
+    def test_the_serve_is_a_fact_of_the_brief_and_a_focus_may_be_about_it(self):
+        """The player's own serve is on no measure, so the brief gives it as an [SV] fact (serves landed, and the points a match
+        lost to serve faults, as counted), after the measures. With the fact a focus may name plan_item SV, with or without
+        P ids; without it, SV is refused as any other id the brief lacks. P9 is refused as before."""
+        (w,) = self.built('plan_window')
+        sv = self.pack['serve']
+        self.assertEqual((sv['lost_to_serve_per_match'], sv['lost_per_match']), (w['lostServe'], w['lostPerMatch']))
+        self.assertEqual((sv['landed_pct'], sv['serves']), (self.pack['metrics']['serve_landed']['now_pct'], self.pack['metrics']['serve_landed']['tries']))
+        lines = self.facts.splitlines()
+        at = next(i for i, x in enumerate(lines) if x.startswith('[SV] '))
+        self.assertTrue(all(x.startswith('[P') or x.startswith('   ') or not x or x[0] != '[' for x in lines[:at]))
+        self.assertLess(max(i for i, x in enumerate(lines) if x.startswith('[P')), at)
+        self.assertIn(f"serves landed {sv['landed_pct']}% of {sv['serves']}", lines[at])
+        self.assertIn(f"lost {w['lostServe']} of the {w['lostPerMatch']} points", lines[at])
+        self.assertEqual(checks.blocks(self.facts)['SV'].count('\n'), 1)
+        without = '\n'.join(x for x in lines if not x.startswith('[SV]'))
+        rx = self.serve_plan(self.pack, self.std['name'])
+        got = checks.check(rx, self.pack, self.facts, strict_technique=True)
+        self.assertTrue(got['ok'], got['errors'])
+        self.assertTrue(checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='[SV]')), self.pack, self.facts)['ok'])
+        got = checks.check(rx, self.pack, without)
+        self.assertFalse(got['ok'])
+        self.assertIn('plan_item SV is not in the evidence', '\n'.join(got['errors']))
+        got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='P9')), self.pack, self.facts)
+        self.assertIn("plan_item must be one of the plan's items (P1, P2, P3) or SV, not P9", '\n'.join(got['errors']))
+        got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='serve')), self.pack, self.facts)
+        self.assertFalse(got['ok'])
+        got = checks.check(changed(self.plan(), lambda x: x['focus'][0].update(plan_item='P9')), self.pack, without)
+        self.assertIn("plan_item must be one of the plan's items (P1, P2, P3), not P9", '\n'.join(got['errors']))
+        self.assertIn('"SV"', plans.rules(3))
+        self.assertIn('"SV"', plans.rules(0))
+
+    def test_the_serve_without_plan_items(self):
+        """With no item on the plan the [SV] fact is still in the brief, and a focus may name plan_item SV or leave it out;
+        another id is refused as before, and SV is refused when the brief has no such fact."""
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        for name in ('plan', 'plan_machine'):
+            path = os.path.join(build, name + '.json')
+            with open(path, encoding='utf-8') as f:
+                doc = json.load(f)
+            doc['rows'] = []
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(doc, f)
+        made = coach.make(build, 'standard')
+        self.assertIn('[SV] YOUR OWN SERVE', made['facts'])
+        rx = self.serve_plan(made['pack'], made['name'], item=None)
+        self.assertTrue(checks.check(rx, made['pack'], made['facts'], strict_technique=True)['ok'])
+        sv = changed(rx, lambda x: x['focus'][0].update(plan_item='SV'))
+        got = checks.check(sv, made['pack'], made['facts'], strict_technique=True)
+        self.assertTrue(got['ok'], got['errors'])
+        without = '\n'.join(x for x in made['facts'].splitlines() if not x.startswith('[SV]'))
+        got = checks.check(sv, made['pack'], without)
+        self.assertFalse(got['ok'])
+        self.assertIn('plan_item SV is not in the evidence', '\n'.join(got['errors']))
+
+    def test_a_build_without_the_serve_numbers_has_no_serve_fact(self):
+        """A build made before the points lost to serve faults were counted and with no serve landed has no [SV] block (no
+        KeyError); with only one of the two numbers the block holds that one."""
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        path = os.path.join(build, 'plan_window.json')
+        with open(path, encoding='utf-8') as f:
+            doc = json.load(f)
+        del doc['rows'][0]['lostServe']
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(doc, f)
+        pack, _ = facts.pack(build, [], 'standard')
+        self.assertEqual(set(pack['serve']), {'landed_pct', 'serves'})
+        self.assertIn('serves landed', facts.text(pack))
+        self.assertNotIn('points lost a match to their own serve', facts.text(pack))
+        pack['serve'] = None
+        self.assertNotIn('[SV]', facts.text(pack))
+
+    def test_a_kept_plan_with_a_serve_focus(self):
+        """A kept focus on SV is a free item: no plan item, no practice credited, its targets still judged; the page row, the
+        history and the Markdown read it. A later brief without an [SV] fact refuses a new SV answer, while the kept plan
+        still reads back."""
+        brief = self.brief_kept()
+        got = plans.check(fenced(self.serve_plan(self.pack, brief['brief'])), brief)
+        self.assertTrue(got['ok'], got['errors'])
+        rec = plans.keep(self.root, got['plan'], brief, got)
+        f = plans.focus(rec['plan'])[0]
+        ask = plans.asked(rec, f)
+        self.assertEqual((ask['item'], ask['keys'], ask['machine']), ('SV', [], []))
+        (row,) = plans.page_rows(rec, self.rows())
+        self.assertEqual((row['item'], row['key'], row['item_title']), ('SV', None, None))
+        self.assertEqual(row['title'], 'Keep the ball on the table')
+        (fu,) = plans.follow_up(rec, self.rows())
+        self.assertEqual((fu['focus'], fu['place']), ('SV', 0))
+        self.assertIn('serve_landed', str(fu))
+        text = plans.history([rec], self.rows())[0]['text']
+        self.assertIn('worked on SV ', text)
+        self.assertNotIn('()', text)
+        self.assertIn('(SV)', plans.markdown(rec))
+        none = dict(brief, facts='\n'.join(x for x in brief['facts'].splitlines() if not x.startswith('[SV]')))
+        self.assertFalse(plans.check(fenced(self.serve_plan(self.pack, brief['brief'])), none)['ok'])
+
     def test_an_item_at_its_target_may_be_held_at_its_now(self):
         """An item already at or above the dashboard's target (P3 in the demo, reached) may be chosen to keep it up: a
         target at its now passes, one below does not, and the brief says so on its measure. An item still short of its
