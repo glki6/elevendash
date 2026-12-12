@@ -353,7 +353,6 @@ def staged(*stages, won=1, matches=2):
 
 
 def recent_row(level):
-    """The finder's row for the kind over the recent window, as the plan reads it."""
     tally = kinds.Tally()
     for s in level.sessions[level.start():]:
         tally.update(s.tally)
@@ -361,8 +360,6 @@ def recent_row(level):
 
 
 class Lately(unittest.TestCase):
-    """Level.lately: clear in the recent window, rated a gap of GAP_MIN or more in the window just before it (no session in
-    common), not clear over every match, worth MIN_GAIN or more lately."""
     # 20 sessions of the kind landed always (a gap of -20 points), then ten at 70 % (a gap of 10), then ten at 40 % (40):
     # over all 40 sessions the gap is 2.5 points, so the plan holds nothing
     STAGES = ((20, 20, 20), (10, 20, 14), (10, 20, 8))
@@ -370,7 +367,7 @@ class Lately(unittest.TestCase):
     def test_clear_lately_and_rated_a_gap_before_but_not_over_every_match_is_named(self):
         level = staged(*self.STAGES)
         self.assertEqual(level.start(), 30)
-        self.assertEqual(level.start(29), 20)               # the window before shares no session with the recent one
+        self.assertEqual(level.start(29), 20)
         self.assertEqual(level.plan()[:3], ([], 2, 0))
         (s,) = level.lately()
         self.assertEqual((s.key, s.scope, s.on), ('A-t-B-f-n', 'recent', False))

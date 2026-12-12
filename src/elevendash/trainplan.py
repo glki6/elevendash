@@ -32,12 +32,12 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
            The plan's history marks the sessions it was not.
 
 Level.lately names the kinds that have shown clearly worse than balls just as fast lately but are not on the plan yet,
-because the plan reads every match (for stability) and a weakness that appears lately joins it late, the later the more
-sessions have been played. A kind is named when it is clear in the recent window and the window just before it, which
-shares no session with it, rates it a gap of GAP_MIN or more, and it is not clear over every match. The windows are kept
-apart on purpose: two windows that overlap both turn clear from one bad session in the part they share, which is no
-persistence. It claims only that the kind is worse than those balls lately, not that it got worse over time, and it is
-shown beside the plan, never entered in it.
+because the plan reads every match (for stability) and a weakness that appears lately joins it late, the later the
+more sessions have been played. A kind is named when it is clear in the recent window and the window just before it,
+which shares no session with it, rates it a gap of GAP_MIN or more, it is not clear over every match, and it is worth
+MIN_GAIN or more. The windows are kept apart on purpose: two windows that overlap both turn clear from one bad session
+in the part they share, which is no persistence. It claims only that the kind is worse than those balls lately, not
+that it got worse over time, and it is shown beside the plan, never entered in it.
 """
 import math
 from collections import Counter, namedtuple
@@ -64,10 +64,6 @@ Session = namedtuple('Session', 'n key date matches points tally')
 Standing = namedtuple('Standing', 'key kind now_n now_ok was_n was_ok all_n all_ok matches worth row scope gain on again '
                                   'scope_matches whole')
 
-# What the finders give for the plan as it stood after one session: the recent window's first session (start), the
-# tallies over every session so far, the recent window and the sessions before it, the matches in all and in the window,
-# the finder's rows over every match (rows) and over the window (in_window), by key, and the share of points won after a
-# ball that the next of the point did not repeat (won_after).
 View = namedtuple('View', 'start every recent before matches recent_matches rows in_window won_after')
 
 
@@ -190,7 +186,6 @@ class Level:
         return recent_start(self.points, len(self.sessions) - 1 if k is None else k)
 
     def _view(self, k):
-        """The finders' rows for the plan as it stood after session k (see View)."""
         start = self.start(k)
         every, recent, before = kinds.Tally(), kinds.Tally(), kinds.Tally()
         for i, s in enumerate(self.sessions[:k + 1]):
@@ -204,8 +199,7 @@ class Level:
                     sum(c['won_on'] for c in every.seen.values()) / ends if ends > 0 else 0.5)
 
     @staticmethod
-    def _standing(v, key, kind):
-        """One kind as the plan stands in view v (not on the plan: callers set `on`)."""
+    def _standing(v, key, kind, on=False):
         got = lambda t: t.seen.get(kind, _NONE)       # noqa: E731
         now_, was, ever = got(v.recent), got(v.before), got(v.every)
         landed = ever['n'] - ever['failed']
@@ -213,7 +207,7 @@ class Level:
         row, scope = (v.in_window[key], 'recent') if key in v.in_window else (v.rows.get(key), 'all')
         worth_of = lambda w: None if w is None else gain(w, ever, v.won_after)      # noqa: E731
         return Standing(key, kind, now_['n'], now_['n'] - now_['failed'], was['n'], was['n'] - was['failed'], ever['n'],
-                        landed, v.matches, worth, row, scope if row else None, worth_of(row), False,
+                        landed, v.matches, worth, row, scope if row else None, worth_of(row), on,
                         ever['again'] / landed if landed else 0.0, v.recent_matches if scope == 'recent' else v.matches,
                         worth_of(v.rows.get(key)))
 

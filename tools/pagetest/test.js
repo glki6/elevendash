@@ -753,7 +753,7 @@
     {
       const name = "plan: a line beside the items names the kinds worse lately, and hides with no rows or no dataset";
       const area0 = ER.area(), part0 = ER.part(), LAT = ER.ds('plan_lately');
-      const had = dash.data(LAT), items0 = qa('#plan-items > li.er-pitem').length;
+      const had = dash.data(LAT), items0 = q('#plan-items').textContent;
       const line = () => q('[data-draw="plan-lately"]');
       const say = () => line() && !line().hidden ? line().textContent : null;
       const bad = [];
@@ -766,7 +766,7 @@
         await wait(350);
         const want = 'Lately worse than balls just as fast, not yet over all your matches: Serve heavy backspin middle long, Serve heavy backspin BH long.';
         if (say() !== want) bad.push('with two kinds: "' + String(say()).slice(0, 200) + '"');
-        if (qa('#plan-items > li.er-pitem').length !== items0) bad.push('the plan changed with the kinds');
+        if (q('#plan-items').textContent !== items0) bad.push('the plan changed with the kinds');
         dash.setData(LAT, []);
         await wait(350);
         if (say() !== null) bad.push('shown with no row');
@@ -801,7 +801,7 @@
       if (!win || hadWin.status !== 'ok') skip(name, 'the page has no window row');
       else {
         const bad = [];
-        const say = (w) => line() && !line().hidden ? line().textContent : null;
+        const say = () => line() && !line().hidden ? line().textContent : null;
         try {
           ER.go({area: 'coaching', part: ''});
           await wait(250);

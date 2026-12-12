@@ -135,6 +135,7 @@ class Facts(Base):
         faced = [r for r in self.rows() if r['level'] == w['level'] and r['role'] in ('R', 'A')]
         self.assertEqual(w['facedBalls'], len(faced))
         self.assertEqual(self.pack['coverage'], {'faced': w['facedBalls'], 'compared': w['comparedBalls'], 'unknown': w['unknownBalls']})
+        self.assertEqual(w['unknownBalls'], sum(kinds.kind(r) is None or kinds.speed_band(r) is None for r in faced))
         self.assertTrue(0 < w['comparedBalls'] <= w['facedBalls'] - w['unknownBalls'])
         line = next(x for x in self.facts.splitlines() if x.startswith('COVERAGE: '))
         self.assertIn(f"compared {w['comparedBalls']:,} of the {w['facedBalls']:,} balls", line)
@@ -863,14 +864,19 @@ class Plans(Base):
         self.assertIn("plan_item must be one of the plan's items (P1, P2, P3) or SV, not P9", '\n'.join(got['errors']))
         got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item='serve')), self.pack, self.facts)
         self.assertFalse(got['ok'])
+        other = next(m for k, m in self.pack['metrics'].items() if k != 'serve_landed' and m['now_pct'] < 95)
+        got = checks.check(changed(rx, lambda x: x['focus'][0]['targets'][0].update(
+            metric=other['id'], now_pct=other['now_pct'], target_pct=other['now_pct'] + 2)), self.pack, self.facts)
+        self.assertIn(f"a focus on SV is measured by serve_landed, not {other['id']}", '\n'.join(got['errors']))
         got = checks.check(changed(self.plan(), lambda x: x['focus'][0].update(plan_item='P9')), self.pack, without)
         self.assertIn("plan_item must be one of the plan's items (P1, P2, P3), not P9", '\n'.join(got['errors']))
-        self.assertIn('"SV"', plans.rules(3))
-        self.assertIn('"SV"', plans.rules(0))
+        for n in (3, 0):
+            self.assertIn('"SV"', plans.rules(n))
+            self.assertIn('serve_landed is below 100% in the METRICS', ' '.join(plans.rules(n).split()))
 
     def test_the_serve_without_plan_items(self):
         """With no item on the plan the [SV] fact is still in the brief, and a focus may name plan_item SV or leave it out;
-        another id is refused as before, and SV is refused when the brief has no such fact."""
+        SV is refused when the brief has no such fact."""
         build = os.path.join(self.root, 'build')
         shutil.copytree(self.ws.build, build)
         for name in ('plan', 'plan_machine'):
@@ -891,6 +897,14 @@ class Plans(Base):
         got = checks.check(sv, made['pack'], without)
         self.assertFalse(got['ok'])
         self.assertIn('plan_item SV is not in the evidence', '\n'.join(got['errors']))
+        low = changed(rx, lambda x: x['focus'][0].update(plan_item='[sv]'))
+        low['focus'][0]['targets'][0]['metric'] = 'M-serve_landed'
+        got = checks.check(low, made['pack'], made['facts'])
+        self.assertTrue(got['ok'], got['errors'])
+        other = next(m for k, m in made['pack']['metrics'].items() if k != 'serve_landed' and m['now_pct'] < 95)
+        got = checks.check(changed(low, lambda x: x['focus'][0]['targets'][0].update(
+            metric=other['id'], now_pct=other['now_pct'], target_pct=other['now_pct'] + 2)), made['pack'], made['facts'])
+        self.assertIn(f"a focus on SV is measured by serve_landed, not {other['id']}", '\n'.join(got['errors']))
 
     def test_a_build_without_the_serve_numbers_has_no_serve_fact(self):
         """A build made before the points lost to serve faults were counted and with no serve landed has no [SV] block (no
@@ -913,18 +927,18 @@ class Plans(Base):
     def test_worse_lately_is_a_fact_of_the_brief_and_never_a_plan_item(self):
         """A build with kinds worse lately (plan_lately) puts them in the brief as [L1].. facts, after the measures; a build
         without the dataset (made before it) has no such block and no error. With items on the plan, an L id is refused as
-        a focus's plan_item, as any fact that is no item."""
+        a focus's plan_item, as any fact that is no item, and with none on the plan too (it stays citable)."""
         build = os.path.join(self.root, 'build')
         shutil.copytree(self.ws.build, build)
         self.assertNotIn('WORSE LATELY', coach.make(build, 'standard')['facts'])
         os.remove(os.path.join(build, 'plan_lately.json'))
-        self.assertEqual(facts.pack(build, [], 'standard')[0]['lately'], [])        # an older build: no error, no block
+        self.assertEqual(facts.pack(build, [], 'standard')[0]['lately'], [])
         rows = [{'key': 'A-t-B-f-n', 'rank': 1, 'short': 'Fast topspin to the backhand', 'title': 'Fast topspin to the backhand',
                  'rate': 31.0, 'usual': 18.2, 'gain': 0.12},
                 {'key': 'A-t-M-s-fF', 'rank': 2, 'short': 'Slow topspin', 'title': 'Slow topspin to the middle', 'rate': 20.0, 'usual': 12.0, 'gain': 0.07}]
         with open(os.path.join(build, 'plan_lately.json'), 'w', encoding='utf-8') as f:
             json.dump({'meta': {}, 'rows': rows}, f)
-        coach._made.clear()                 # briefs are kept by the build's signature
+        coach._made.clear()
         made = coach.make(build, 'standard')
         lines = made['facts'].splitlines()
         at = next(i for i, x in enumerate(lines) if x.startswith('WORSE LATELY'))
@@ -939,6 +953,28 @@ class Plans(Base):
                            made['pack'], made['facts'])
         self.assertFalse(got['ok'])
         self.assertIn("plan_item must be one of the plan's items (P1, P2, P3)", '\n'.join(got['errors']))
+        ids, _ = checks._ids(made['pack'])
+        self.assertLessEqual({'L1', 'L2'}, ids)
+        cites = changed(valid_plan(made['pack'], made['name']), lambda x: x['focus'][0]['observations'][0]['evidence'].append('L1'))
+        got = checks.check(cites, made['pack'], made['facts'])
+        self.assertTrue(got['ok'], got['errors'])
+        for name in ('plan', 'plan_machine'):
+            path = os.path.join(build, name + '.json')
+            with open(path, encoding='utf-8') as f:
+                doc = json.load(f)
+            doc['rows'] = []
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(doc, f)
+        coach._made.clear()
+        made = coach.make(build, 'standard')
+        self.assertEqual((made['pack']['plan'], [e['id'] for e in made['pack']['lately']]), ([], ['L1', 'L2']))
+        rx = self.serve_plan(made['pack'], made['name'], item=None)
+        self.assertTrue(checks.check(rx, made['pack'], made['facts'])['ok'])
+        for item in ('L1', '[l2]'):
+            got = checks.check(changed(rx, lambda x: x['focus'][0].update(plan_item=item)), made['pack'], made['facts'])
+            self.assertIn(f'plan_item {item} is a kind worse lately: a fact to cite, never a plan item', '\n'.join(got['errors']))
+        cites = changed(rx, lambda x: x['focus'][0]['observations'][0]['evidence'].append('L1'))
+        self.assertTrue(checks.check(cites, made['pack'], made['facts'])['ok'])
 
     def test_a_kept_plan_with_a_serve_focus(self):
         """A kept focus on SV is a free item: no plan item, no practice credited, its targets still judged; the page row, the

@@ -75,7 +75,6 @@ class Planted(Built):
         self.assertTrue(all(s.endswith('1') for k, s in states.items() if k != 'A-t-M-s-fF'))
 
     def test_the_demo_player_has_no_kind_worse_lately_and_the_window_says_so(self):
-        # the planted weaknesses are either on the plan (clear over every match) or fixed
         self.assertEqual((self.rows('plan_lately'), self.rows('plan_lately_h'), self.rows('plan_window')[0]['lately']), ([], [], 0))
 
     def test_the_online_side_has_an_item_too(self):
@@ -105,10 +104,10 @@ class WorseLately(Built):
         for r in rows:
             self.assertLessEqual({'gain', 'key', 'rank', 'rate', 'short', 'title', 'usual'}, set(r))
             self.assertTrue(r['short'] and r['title'])
-            self.assertEqual(r['gain'], plan[r['key']]['gain'])         # the same Standing, so the same worth
+            self.assertEqual(r['gain'], plan[r['key']]['gain'])
             self.assertGreater(r['rate'], r['usual'])
         self.assertGreaterEqual(rows[0]['gain'], rows[1]['gain'])
-        self.assertEqual(self.rows('plan_window_h')[0]['lately'], len(self.rows('plan_lately_h')))      # the online side counts its own
+        self.assertEqual(self.rows('plan_window_h')[0]['lately'], len(self.rows('plan_lately_h')))
 
 
 class NoItems(Built):

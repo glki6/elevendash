@@ -1435,9 +1435,6 @@ if scope_ms:
         row = {'key': s.key, 'rank': i + 1, 'gain': round(s.whole, 2), 'short': drills.short(s.kind)}
         put(row, 'title', kind_label(s.kind))
         plan_small.append(row)
-    # worse lately (trainplan.Level.lately): kinds clear in the recent window and rated a gap of GAP_MIN or more in the
-    # window just before it, but not yet clear over every match, so not on the plan. Named beside it, never entered in it.
-    # rate and usual are the share missed in the recent window and by other balls that came just as fast.
     plan_lately = []
     for i, s in enumerate(lv_plan.lately()):
         row = {'key': s.key, 'rank': i + 1, 'short': drills.short(s.kind), 'rate': r1(100 * s.row.rate),
@@ -1469,9 +1466,6 @@ if scope_ms:
     working = [s for s in plan_stand if trainplan.status(s) == 'working']
     more = trainplan.more_wins([x['pointsWonN'] / x['points'] for x in lv_ms if x['points']],
                                [x['result'] == 'Won' for x in lv_ms if x['points']], sum(s.gain for s in working) / recent_pm)
-    # the balls that came at the player over every plan-level match (serves are never compared), how many of them the
-    # finder compared, and how many it could not place at all: no kind, or no speed band. The rest were of a kind too rare
-    # to rate or in a band with too few other balls
     faced = [rec for m in lv_ms for rec in shot_items.get(m['key'], []) if rec['role'] in ('R', 'A')]
     unknown = sum(ball_kinds.kind(rec) is None or ball_kinds.speed_band(rec) is None for rec in faced)
     window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),

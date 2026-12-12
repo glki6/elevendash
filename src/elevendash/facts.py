@@ -483,7 +483,7 @@ def pack(build, history=None, length='standard'):
         p['plan'].append(e)
         p['investigations'][e['investigation']] = investigate(rows, r['key'], first=first, level=level, extra=d['extra'],
                                                               breakdowns=r['key'] in deep)
-    for r in sorted(_rows(build, 'plan_lately'), key=lambda r: r['rank']):     # none in a build made before they were found
+    for r in sorted(_rows(build, 'plan_lately'), key=lambda r: r['rank']):
         p['lately'].append({'id': f"L{r['rank']}", 'key': r['key'], 'ball': r['title'], 'missed_pct': r['rate'],
                             'same_speed_others_pct': r['usual'], 'worth_points_per_match': r['gain']})
     for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
@@ -517,16 +517,12 @@ def pack(build, history=None, length='standard'):
 
 
 def _coverage(window):
-    """How many of the balls that came at the player (over every match at the plan's level) the measures compared, and how
-    many could not be placed at all; None for a build made before these were counted."""
     if not all(k in window for k in ('facedBalls', 'comparedBalls', 'unknownBalls')):
         return None
     return {'faced': window['facedBalls'], 'compared': window['comparedBalls'], 'unknown': window['unknownBalls']}
 
 
 def _coverage_line(c):
-    """The brief's line on how much of the player's play the measures cover. It is about every match at the level, not the
-    recent window, and no rate is counted from it."""
     if c['faced'] <= 0:
         return None
     return (f"COVERAGE: over every match at this level, the measures compared {c['compared']:,} of the {c['faced']:,} balls "
@@ -536,9 +532,6 @@ def _coverage_line(c):
 
 
 def _serve(window, landed):
-    """The player's own serve as the [SV] fact: the share of serves landed in the recent window and the points a match lost
-    to the player's own serve faults, counted from the points (not what a better serve would win). None where the build has
-    neither. No measure covers the serve: they all compare balls that came at the player."""
     sv = {}
     if landed:
         sv.update(landed_pct=landed['now_pct'], serves=landed['tries'])

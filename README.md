@@ -222,10 +222,10 @@ landed ball of that kind does; a ball the opponent plays again once you land it,
 the next one too). Six at most, each with a drill for its kind, a target and the trend; a kind clearly worse but worth
 under 0.05 points a match (lately and over all your matches) is named under the items instead. Your own serve is never
 an item, as the plan compares balls that came at you: a line under the items says so, with the points a match your
-serve faults cost. A kind clearly worse than balls just as fast in your latest sessions, at least 5 points worse in the
-sessions just before them (none in common), but not yet over all your matches, is named beside the items as worse lately; it never
-enters the plan, and it says nothing about getting worse over time. The top line adds it
-up: the points you lose a match (and the ball each ended on), the part lost beyond your usual on the balls of the items
+serve faults cost. A kind clearly worse than balls just as fast in your latest sessions, at least 5 points worse in
+the sessions just before them (none in common), but not yet over all your matches, is named beside the items as worse
+lately; it never enters the plan, and it says nothing about getting worse over time. The top line adds it up: the
+points you lose a match (and the ball each ended on), the part lost beyond your usual on the balls of the items
 still to work on, and what those items win back, with the extra wins in 100 matches once there are enough matches to
 say. Each item has one line under its name: how often its balls come, the points lost on them beyond your usual, and
 how often the next ball is another of them. The target is to land them about as well as balls that came just as fast (within 5 points): the same comparison that found

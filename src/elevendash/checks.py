@@ -321,8 +321,9 @@ def _ids(pack):
     ids |= {c['id'] for c in pack.get('combos', [])}       # a brief from before combos has none
     ids |= {s['id'] for s in pack['sessions']} | {m['id'] for m in pack['metrics'].values()} | {h['id'] for h in pack['history']}
     ids |= set(pack['investigations'])
+    ids |= {e['id'] for e in pack.get('lately', [])}
     if pack.get('serve'):
-        ids.add(SERVE_ITEM)       # the player's own serve, a fact a plan may cite (a brief from before it has none)
+        ids.add(SERVE_ITEM)
     presets = {m['id'] for e in pack['plan'] for m in e['machine_presets']}       # a combo's are facts, not for a focus's drill
     return ids, presets
 
@@ -359,6 +360,7 @@ def numbers_in(text):
 
 FACT = re.compile(r'^\[([^\]]+)\]')
 SERVE_ITEM = 'SV'       # the brief's fact on the player's own serve, which a focus may name as its plan_item (not 'serve': a legacy metric key)
+SERVE_METRIC = 'serve_landed'
 
 
 def blocks(evidence_text):
@@ -476,7 +478,8 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         focus = []
     cited = set()
     pids = [e['id'] for e in pack['plan']]      # the plan's items as the brief names them: P1, P2 ...
-    serve_fact = bool(bl.get(SERVE_ITEM, '').strip())      # the player's own serve is no item, but a focus may be about it
+    serve_fact = SERVE_ITEM in bl
+    lately = {_norm(e['id']) for e in pack.get('lately', [])}
     for i, f in enumerate(focus, 1):
         where = f'focus {i}'
         if not isinstance(f, dict):
@@ -485,13 +488,15 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
         stats['focus'] += 1
         pi = f.get('plan_item')
         pid = pi.strip().strip('[]').strip() if isinstance(pi, str) else None
-        if pid == SERVE_ITEM and not serve_fact:
-            errors.append(f"{where}: plan_item {pi} is not in the evidence (this brief has no {SERVE_ITEM} fact)")
-        elif pid == SERVE_ITEM:
-            pass
+        serve_focus = pid is not None and pid.upper() == SERVE_ITEM
+        if serve_focus:
+            if not serve_fact:
+                errors.append(f"{where}: plan_item {pi} is not in the evidence (this brief has no {SERVE_ITEM} fact)")
         elif pids and pid not in pids:
             errors.append(f"{where}: plan_item must be one of the plan's items ({', '.join(pids)})"
                           + (f' or {SERVE_ITEM}' if serve_fact else '') + (f', not {pi}' if pi else ''))
+        elif pid and _norm(pid) in lately:
+            errors.append(f"{where}: plan_item {pi} is a kind worse lately: a fact to cite, never a plan item")
         elif not pids and pi and not _evidence_ok(pi, ids, bl):
             errors.append(f"{where}: plan_item {pi} is not in the evidence")
         for o in f.get('observations') or []:
@@ -561,7 +566,11 @@ def check(rx, pack, evidence_text, source_ids=(), strict_technique=False):
             errors.append(f'{where}: no measurable target')
         for t in targets:
             stats['targets'] += 1
-            m = pack['metrics'].get(facts.metric_id(t.get('metric')))
+            key = facts.metric_id(t.get('metric'))
+            if serve_focus and key != SERVE_METRIC:
+                errors.append(f"{where}: a focus on {SERVE_ITEM} is measured by {SERVE_METRIC}, not {t.get('metric')}")
+                continue
+            m = pack['metrics'].get(key)
             if not m:
                 errors.append(f"{where}: target metric {t.get('metric')} is not one of the metrics given")
                 continue

@@ -4225,9 +4225,6 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
       String(w.minGain), names));
   });
 
-  // Kinds worse than balls just as fast lately, not yet over all your matches (plan_lately): beside the plan, never in it.
-  // The line is hidden while there is nothing to name: no row, a build made before they were found (no such dataset), or
-  // rows still loading.
   dash.draw('plan-lately', (el) => {
     const rows = ER.rows('plan_lately');
     el.hidden = !rows || !rows.length;
@@ -4237,8 +4234,6 @@ document.querySelectorAll('[data-sstep]').forEach((b) => {
     el.replaceChildren(...ER.trn('Lately worse than balls just as fast, not yet over all your matches: {0}.', names));
   });
 
-  // Your own serve is on no item (the plan compares balls that came at you): one line says so, with what its faults cost
-  // when the build counted that (lostServe, the points a match that ended on one of your serve faults)
   dash.draw('plan-serve', (el) => {
     const w = planWindow();
     if (!w) return ER.wait(el, ['plan_window']);
