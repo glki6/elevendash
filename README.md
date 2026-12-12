@@ -227,7 +227,8 @@ say. Each item has one line under its name: how often its balls come, the points
 how often the next ball is another of them. The target is to land them about as well as balls that came just as fast (within 5 points): the same comparison that found
 the item, so an item your recent sessions do not show clearly fixed is never counted as done. An item at its target is
 one line, its number against the target, with the rest under In full; it stays on the plan while your matches at the
-level still show it. When no kind stands out, the plan says so
+level still show it and it keeps one of the six places (items still to work on take them first). When no kind stands
+out, the plan says so
 and why (too few balls to compare, or none clearly worse) and the rest of the page goes on. An item with at least 20
 balls that have ball machine settings in your logs comes with a preset for Eleven's own ball machine that sends you the
 ball the item is about, worked out from the AI's balls its tries faced in your recent sessions. **See these tries** opens
@@ -630,7 +631,8 @@ unused (`CHINESE` in `src/elevendash/page.py` brings the language switch back).
 | `tools/fxtest/` | Scroll tests in a private headless Firefox |
 
 Coordinates are your view: your half of the table is z < 0 and +x is your right. Which side is your backhand comes
-from the paddle hand the game records in the log (`elevendash config hand=left` or `hand=right` overrides it).
+from the paddle hand the game records in the log: the hand of most of your matches against the AI, or of your online
+matches if you have none against the AI (`elevendash config hand=left` or `hand=right` overrides it).
 
 The Chinese wordings are in `web/zh-Hant.json`, unused while the dashboard is English only. Run
 `python -I -c "import sys; sys.path.insert(0, 'src'); from elevendash import i18n; i18n.check()"` from the repository:
@@ -652,7 +654,7 @@ versions and online matches are welcome (redacted): see `CONTRIBUTING.md`. What 
 | Headset | Quest 3S | Quest 2, Quest 3, Quest Pro (the same game writes the same logs) |
 | Eleven | the game as of early December 2026 | later versions, until an update changes the log format; the log check warns when a log does not read as expected |
 | Play | against the AI, levels 75 to 100, a few hundred matches; one real online match | lower AI levels; a season of online play |
-| Hand | right-handed | left-handed (checked only by setting `hand=left` on right-handed logs) |
+| Hand | right-handed | left-handed (checked only by setting `hand=left` on right-handed logs, and on generated online logs with the paddle hand set to left) |
 | Computer | Windows 10 (the Windows app, and Python 3.12); the tests also run on Windows and Linux with Python 3.10 and 3.12 | Windows 11; macOS and Linux with pipx |
 | Browser | Chrome and Firefox (every check of the page test) | Edge; Safari 16.4 or newer; any browser from 2023 or later |
 | History | a few hundred real matches; 1,800 made-up matches (a 27 MB dashboard file that shows its first view in about a second) | longer histories; the file grows with the number of shots |

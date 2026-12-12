@@ -149,12 +149,15 @@ for _m, _you, _ai, _pts in M:
     for _p in _pts:
         names.describe_point(_p)
 
-# Your paddle hand decides which side is your backhand. The game's paddle settings say which hand holds the paddle;
-# the hand used in most AI matches counts, unless the workspace sets one (elevendash config hand=left).
+# Your paddle hand decides which side is your backhand. The game's paddle settings say which hand holds the paddle (your
+# own controller's, in an online match too); the hand used in most AI matches counts, or with none against the AI, in
+# most online matches, unless the workspace sets one (elevendash config hand=left).
 if hand_setting in ('right', 'left'):
     HAND = hand_setting
 else:
-    HAND = (Counter(m['hand'] for m, *_ in M if m['ai'] and m.get('hand')).most_common(1) or [('right', 0)])[0][0]
+    hands = Counter(m['hand'] for m, *_ in M if m['ai'] and m.get('hand'))
+    hands = hands or Counter(m['hand'] for m, *_ in M if m.get('hand'))
+    HAND = (hands.most_common(1) or [('right', 0)])[0][0]
 BH, FH = ('left', 'right') if HAND == 'right' else ('right', 'left')     # your backhand and forehand side, as you face the AI
 
 matches, serves, points, shot_mix, replay = [], [], [], [], []

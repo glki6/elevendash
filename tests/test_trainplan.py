@@ -190,6 +190,29 @@ class Plan(unittest.TestCase):
         self.assertEqual([(s.key, trainplan.status(s)) for s in items], [('A-T-F-s-n', 'working'), ('A-t-B-f-n', 'reached')])
         self.assertGreater(items[1].gain, items[0].gain)
 
+    def test_a_reached_item_never_keeps_one_still_to_work_on_off_the_plan(self):
+        # the common kind above, reached in the last session and still worth more than any other, beside six rarer kinds
+        # still missed 40 in 100 (at 5 m/s, against balls of their own speed): seven clear weaknesses for six places. The
+        # six still to work on take them; the reached one waits for a place to come free.
+        rarer = ['TFhsn', 'TBhsn', 'TMhsn', 'TFhfn', 'TBhfn', 'TMhfn']
+
+        def one(i):
+            last = i == 11
+            mine = balls(SLOW, 400, 320) + (balls(TB_CLS, 200, 152) if last else balls(TB_CLS, 40, 20))
+            return mine + balls(SLOW, 400, 320, speed=50) + [r for c in rarer for r in balls(c, 20, 12, speed=50)]
+        level = trainplan.Level([session(i + 1, one(i), points=1000 if i == 11 else 100, matches=10) for i in range(12)])
+        found = level.at(11)[0]
+        reached = found['A-t-B-f-n']
+        self.assertEqual(trainplan.status(reached), 'reached')
+        working = [s for s in found.values() if trainplan.status(s) == 'working' and not trainplan.small(s)]
+        self.assertEqual(len(working), trainplan.MAX_ITEMS)
+        self.assertTrue(all(reached.gain > s.gain for s in working))
+        items = level.plan()[0]
+        self.assertEqual(sorted(s.key for s in items), sorted(s.key for s in working))
+        self.assertFalse(reached.on)
+        # the plan's history counts it the same way, session by session
+        self.assertEqual(level.history(items + [reached])['A-t-B-f-n'][-1].on, False)
+
     def test_zero_items_is_a_state_not_an_error(self):
         # no kind stands out: every ball lands 80 %
         level = trainplan.Level([session(i + 1, balls(SLOW, 100, 80) + balls('tFhfn', 100, 80)) for i in range(6)])

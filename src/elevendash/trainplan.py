@@ -22,12 +22,14 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
   status   reached when the recent window has balls enough to rate the kind and its gap to other balls that came just as
            fast is under kinds.GAP_MIN: no longer a weakness there. Otherwise working: too few recent balls is no evidence
            of a fix. Reaching the target moves an item to the keep-it-up group; it leaves the plan when every match at the
-           level no longer shows a clear weakness, or six others cost more. The status is the comparison that found the
+           level no longer shows a clear weakness, or MAX_ITEMS others fill the plan. The status is the comparison that found the
            item, so an item never ranks as a weakness and counts as reached in the same window (a target from the
            player's own better sessions sat at their average whenever sessions differed only by chance, which made
            reaching it a coin flip).
   on       whether the kind was on the plan as it stood then: a clear weakness over every match so far, worth MIN_GAIN or
-           more (see gain), and among the MAX_ITEMS that were worth most. The plan's history marks the sessions it was not.
+           more (see gain), and among the MAX_ITEMS that took a place: the ones still to work on first, worth most first,
+           then reached ones in the places left, so a kind reached lately never keeps one still to work on off the plan.
+           The plan's history marks the sessions it was not.
 """
 import math
 from collections import Counter, namedtuple
@@ -175,8 +177,9 @@ class Level:
 
     def at(self, k, asked=None):
         """(standings, rated, clear) as the plan stood after session k (an index). standings: {key: Standing} for each clear
-        weakness, or, with asked ({key: kind tuple}), for those kinds, clear or not; on marks the MAX_ITEMS clear ones worth
-        most that are not small (worth under MIN_GAIN lately and over every match). rated: how many kinds had balls enough
+        weakness, or, with asked ({key: kind tuple}), for those kinds, clear or not; on marks the MAX_ITEMS clear ones that
+        are not small (worth under MIN_GAIN lately and over every match), the ones still to work on before the reached
+        ones, each worth most first. rated: how many kinds had balls enough
         to be rated; clear: how many were clear weaknesses."""
         start = self.start(k)
         every, recent, before = kinds.Tally(), kinds.Tally(), kinds.Tally()
@@ -203,7 +206,7 @@ class Level:
                             worth_of(rows.get(key)))
 
         clear = sorted((standing(key, w.kind) for key, w in rows.items() if w.clear), key=lambda s: (-s.gain, s.key))
-        top = {s.key for s in [s for s in clear if not small(s)][:MAX_ITEMS]}
+        top = {s.key for s in sorted((s for s in clear if not small(s)), key=lambda s: status(s) == 'reached')[:MAX_ITEMS]}
         found = {s.key: s for s in clear} if asked is None else {key: standing(key, kind) for key, kind in asked.items()}
         out = {key: s._replace(on=key in top) for key, s in found.items()}
         return out, len(rows), len(clear)

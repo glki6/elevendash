@@ -54,7 +54,8 @@ class Kinds(unittest.TestCase):
         self.assertAlmostEqual(w.rate, 0.6)
         self.assertAlmostEqual(w.yardstick, 0.3)
         self.assertAlmostEqual(w.extra, 0.3 * 60 / 10)
-        self.assertAlmostEqual(w.z, 0.3 / (0.3 * 0.7 / 60) ** 0.5)
+        # the gap over its spread: both shares are counted from balls, around the shared rate of all 360 (126 failed)
+        self.assertAlmostEqual(w.z, 0.3 / (0.35 * 0.65 * (1 / 60 + 1 / 300)) ** 0.5)
 
     def test_a_kind_that_fails_only_because_it_is_fast_is_not_a_weakness(self):
         # the player fails 10 % of balls at 3 m/s and 60 % at 9 m/s; fast topspin to the backhand side is all at 9 m/s.
@@ -70,7 +71,50 @@ class Kinds(unittest.TestCase):
 
     def test_a_small_or_chance_gap_is_not_clear(self):
         self.assertFalse(found(balls(300, 90, 'A', 'tMhsn') + balls(60, 20, 'A', 'tBhfn'))[TB].clear)     # 3 points
-        self.assertFalse(found(balls(300, 90, 'A', 'tMhsn') + balls(30, 14, 'A', 'tBhfn'))[TB].clear)     # 17 points, z 2.0
+        self.assertFalse(found(balls(300, 90, 'A', 'tMhsn') + balls(30, 14, 'A', 'tBhfn'))[TB].clear)     # 17 points, z 1.9
+
+    def test_the_other_balls_are_not_taken_as_exact(self):
+        # the other balls' share is counted from balls too: 2 of 30 failed against none of the 10 others at that speed
+        # is no evidence (a share of 0 taken as exact once made it look certain)
+        w = found(balls(10, 0, 'A', 'tMhsn') + balls(30, 2, 'A', 'tBhfn'))[TB]
+        self.assertEqual((w.n, w.failed, w.yardstick), (30, 2, 0))
+        self.assertFalse(w.clear)
+        self.assertLess(w.z, 1)
+        # 7 points worse on 340 balls against 340 others: the others' share varies by chance as much as the kind's
+        w = found(balls(340, 75, 'A', 'tMhsn') + balls(340, 99, 'A', 'tBhfn'))[TB]
+        self.assertGreaterEqual(w.rate - w.yardstick, kinds.GAP_MIN)
+        self.assertFalse(w.clear)
+        # against 3400 others failing as often, the same kind is clear: the others' share is then known closely
+        self.assertTrue(found(balls(3400, 750, 'A', 'tMhsn') + balls(340, 99, 'A', 'tBhfn'))[TB].clear)
+        # every ball failed, or every ball landed: no gap, and no spread to divide by
+        self.assertEqual(found(balls(40, 40, 'A', 'tMhsn') + balls(30, 30, 'A', 'tBhfn'))[TB].z, 0)
+        # the same band by band: every ball failed at one speed and every ball landed at another
+        w = found(balls(20, 20, 'A', 'tMhsn') + balls(30, 30, 'A', 'tBhfn') +
+                  balls(20, 0, 'A', 'tMhsn', speed=50) + balls(10, 0, 'A', 'tBhfn', speed=50))[TB]
+        self.assertEqual((w.n, w.rate - w.yardstick, w.z, w.clear), (40, 0, 0, False))
+
+    def test_the_spread_is_added_up_band_by_band(self):
+        # three kept speeds and one left out (9 others): the kind's 40 balls fail 27 times (0.675) against a yardstick of
+        # (10 x 0.1 + 20 x 0.3 + 10 x 1) / 40 = 0.425. Each kept band adds (its share of the 40)^2 x p(1-p) x (1/kind's +
+        # 1/others') at its own shared rate p; the band where every ball failed adds to the gap but not to the spread.
+        rs = []
+        for speed, n, failed, others, others_failed in ((30, 10, 5, 10, 1), (40, 20, 12, 20, 6), (50, 10, 10, 10, 10),
+                                                        (80, 50, 50, 9, 0)):
+            rs += balls(n, failed, 'A', 'tBhfn', speed=speed) + balls(others, others_failed, 'A', 'tMhsn', speed=speed)
+        w = found(rs)[TB]
+        self.assertEqual((w.n, w.failed), (40, 27))
+        self.assertAlmostEqual(w.yardstick, 0.425)
+        spread = (10 / 40) ** 2 * 0.3 * 0.7 * (1 / 10 + 1 / 10) + (20 / 40) ** 2 * 0.45 * 0.55 * (1 / 20 + 1 / 20)
+        self.assertAlmostEqual(w.z, 0.25 / spread ** 0.5)
+        self.assertTrue(w.clear)
+
+    def test_a_gap_of_exactly_five_points_counts_as_before(self):
+        # 546 of 728 failed (75 %) against 1400 of 2000 others (70 %): a gap of exactly GAP_MIN, which the release's sums
+        # put at 0.05 or just over; the new spread must not move the yardstick and drop the kind below it
+        w = found(balls(2000, 1400, 'A', 'tMhsn') + balls(728, 546, 'A', 'tBhfn'))[TB]
+        self.assertGreaterEqual(w.rate - w.yardstick, kinds.GAP_MIN)
+        self.assertGreater(w.z, kinds.Z_MIN)
+        self.assertTrue(w.clear)
 
     def test_a_weakness_the_same_in_every_match_is_found(self):
         # ten matches alike, each with 30 other balls failing 30 % and 6 of the kind failing 4 in 6: no match is better
