@@ -910,6 +910,36 @@ class Plans(Base):
         pack['serve'] = None
         self.assertNotIn('[SV]', facts.text(pack))
 
+    def test_worse_lately_is_a_fact_of_the_brief_and_never_a_plan_item(self):
+        """A build with kinds worse lately (plan_lately) puts them in the brief as [L1].. facts, after the measures; a build
+        without the dataset (made before it) has no such block and no error. With items on the plan, an L id is refused as
+        a focus's plan_item, as any fact that is no item."""
+        build = os.path.join(self.root, 'build')
+        shutil.copytree(self.ws.build, build)
+        self.assertNotIn('WORSE LATELY', coach.make(build, 'standard')['facts'])
+        os.remove(os.path.join(build, 'plan_lately.json'))
+        self.assertEqual(facts.pack(build, [], 'standard')[0]['lately'], [])        # an older build: no error, no block
+        rows = [{'key': 'A-t-B-f-n', 'rank': 1, 'short': 'Fast topspin to the backhand', 'title': 'Fast topspin to the backhand',
+                 'rate': 31.0, 'usual': 18.2, 'gain': 0.12},
+                {'key': 'A-t-M-s-fF', 'rank': 2, 'short': 'Slow topspin', 'title': 'Slow topspin to the middle', 'rate': 20.0, 'usual': 12.0, 'gain': 0.07}]
+        with open(os.path.join(build, 'plan_lately.json'), 'w', encoding='utf-8') as f:
+            json.dump({'meta': {}, 'rows': rows}, f)
+        coach._made.clear()                 # briefs are kept by the build's signature
+        made = coach.make(build, 'standard')
+        lines = made['facts'].splitlines()
+        at = next(i for i, x in enumerate(lines) if x.startswith('WORSE LATELY'))
+        self.assertIn('not a measure; facts only', lines[at])
+        self.assertEqual(lines[at + 1], '[L1] Fast topspin to the backhand: missed 31.0% lately, other balls as fast 18.2%, worth 0.12 '
+                                        'points/match if landed as well as those')
+        self.assertTrue(lines[at + 2].startswith('[L2] Slow topspin to the middle: missed 20.0% lately'))
+        self.assertLess(max(i for i, x in enumerate(lines) if x.startswith('[P')), at)
+        self.assertEqual(sorted(checks.blocks(made['facts'])).count('L1'), 1)
+        self.assertEqual([e['id'] for e in made['pack']['plan']], ['P1', 'P2', 'P3'])
+        got = checks.check(changed(valid_plan(made['pack'], made['name']), lambda x: x['focus'][0].update(plan_item='L1')),
+                           made['pack'], made['facts'])
+        self.assertFalse(got['ok'])
+        self.assertIn("plan_item must be one of the plan's items (P1, P2, P3)", '\n'.join(got['errors']))
+
     def test_a_kept_plan_with_a_serve_focus(self):
         """A kept focus on SV is a free item: no plan item, no practice credited, its targets still judged; the page row, the
         history and the Markdown read it. A later brief without an [SV] fact refuses a new SV answer, while the kept plan

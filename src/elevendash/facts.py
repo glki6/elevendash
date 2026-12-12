@@ -472,7 +472,7 @@ def pack(build, history=None, length='standard'):
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
          'coverage': _coverage(window), 'serve': None,
-         'plan': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
+         'plan': [], 'lately': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
         e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
              'now_pct': r['now'], 'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'],
@@ -483,6 +483,9 @@ def pack(build, history=None, length='standard'):
         p['plan'].append(e)
         p['investigations'][e['investigation']] = investigate(rows, r['key'], first=first, level=level, extra=d['extra'],
                                                               breakdowns=r['key'] in deep)
+    for r in sorted(_rows(build, 'plan_lately'), key=lambda r: r['rank']):     # none in a build made before they were found
+        p['lately'].append({'id': f"L{r['rank']}", 'key': r['key'], 'ball': r['title'], 'missed_pct': r['rate'],
+                            'same_speed_others_pct': r['usual'], 'worth_points_per_match': r['gain']})
     for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
         p['findings'].append({'id': f'F{i}', 'text': f.get('text') or f.get('levelText'), 'clear': not f.get('flat')})
     for i, g in enumerate(groups, 1):
@@ -640,6 +643,11 @@ def text(p):
             out += [_preset_line(m) for m in e['machine_presets']]
     if p.get('serve'):
         out += ['', _serve_line(p['serve'])]
+    if p.get('lately'):
+        out += ['', f'WORSE LATELY (clear in the recent window, with a gap of {100 * kinds.GAP_MIN:g} points or more in the sessions just before it '
+                'too, but not clear over every match, so not a measure; facts only, never a plan item):']
+        out += [f"[{e['id']}] {e['ball']}: missed {e['missed_pct']}% lately, other balls as fast {e['same_speed_others_pct']}%, "
+                f"worth {e['worth_points_per_match']} points/match if landed as well as those" for e in p['lately']]
     if p['findings']:
         out += ['', 'MATCH-LEVEL FACTS:']
         out += [f"[{f['id']}] {f['text']}" + ('' if f['clear'] else ' (no clear difference)') for f in p['findings']]

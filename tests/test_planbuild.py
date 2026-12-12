@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 from elevendash import cli, drills, facts, kinds, machine, names, practice, sample, trainplan  # noqa: E402
 
-PLAN_SETS = ('plan_window', 'plan', 'plan_small', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine', 'plan_combos')
+PLAN_SETS = ('plan_window', 'plan', 'plan_small', 'plan_lately', 'plan_trend', 'plan_progress', 'plan_history', 'plan_machine', 'plan_combos')
 
 
 class Built(unittest.TestCase):
@@ -74,8 +74,41 @@ class Planted(Built):
         self.assertTrue(states['A-t-M-s-fF'].startswith('1') and states['A-t-M-s-fF'].endswith('0'))
         self.assertTrue(all(s.endswith('1') for k, s in states.items() if k != 'A-t-M-s-fF'))
 
+    def test_the_demo_player_has_no_kind_worse_lately_and_the_window_says_so(self):
+        # the planted weaknesses are either on the plan (clear over every match) or fixed
+        self.assertEqual((self.rows('plan_lately'), self.rows('plan_lately_h'), self.rows('plan_window')[0]['lately']), ([], [], 0))
+
     def test_the_online_side_has_an_item_too(self):
         self.assertTrue(self.rows('plan_h'))
+
+
+class WorseLately(Built):
+    """The rows of plan_lately, with the plan's own recent standings given in place of Level.lately (a made-up player's
+    sessions rarely give one: trainplan's tests build such a player and name it)."""
+
+    @classmethod
+    def setUpClass(cls):
+        def two(level):
+            found = level.at(len(level.sessions) - 1)[0].values()
+            return sorted((s for s in found if s.scope == 'recent'), key=lambda s: (-s.gain, s.key))[:2]
+        patch = mock.patch.object(trainplan.Level, 'lately', two)
+        patch.start()
+        cls.addClassCleanup(patch.stop)
+        super().setUpClass()
+
+    def test_a_row_is_a_kind_with_its_shares_and_worth_and_the_window_counts_them(self):
+        rows, (w,) = self.rows('plan_lately'), self.rows('plan_window')
+        plan = {r['key']: r for r in self.rows('plan')}
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(w['lately'], len(rows))
+        self.assertEqual([r['rank'] for r in rows], [1, 2])
+        for r in rows:
+            self.assertLessEqual({'gain', 'key', 'rank', 'rate', 'short', 'title', 'usual'}, set(r))
+            self.assertTrue(r['short'] and r['title'])
+            self.assertEqual(r['gain'], plan[r['key']]['gain'])         # the same Standing, so the same worth
+            self.assertGreater(r['rate'], r['usual'])
+        self.assertGreaterEqual(rows[0]['gain'], rows[1]['gain'])
+        self.assertEqual(self.rows('plan_window_h')[0]['lately'], len(self.rows('plan_lately_h')))      # the online side counts its own
 
 
 class NoItems(Built):
