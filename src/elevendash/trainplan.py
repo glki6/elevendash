@@ -30,6 +30,14 @@ is also worked out as it stood after each earlier session (Level.at), so the pla
            more (see gain), and among the MAX_ITEMS that took a place: the ones still to work on first, worth most first,
            then reached ones in the places left, so a kind reached lately never keeps one still to work on off the plan.
            The plan's history marks the sessions it was not.
+
+Level.lately names the kinds that have shown clearly worse than balls just as fast lately but are not on the plan yet,
+because the plan reads every match (for stability) and a weakness that appears lately joins it late, the later the
+more sessions have been played. A kind is named when it is clear in the recent window and the window just before it,
+which shares no session with it, rates it a gap of GAP_MIN or more, it is not clear over every match, and it is worth
+MIN_GAIN or more. The windows are kept apart on purpose: two windows that overlap both turn clear from one bad session
+in the part they share, which is no persistence. It claims only that the kind is worse than those balls lately, not
+that it got worse over time, and it is shown beside the plan, never entered in it.
 """
 import math
 from collections import Counter, namedtuple
@@ -55,6 +63,8 @@ Session = namedtuple('Session', 'n key date matches points tally')
 # when the kind is rated nowhere.
 Standing = namedtuple('Standing', 'key kind now_n now_ok was_n was_ok all_n all_ok matches worth row scope gain on again '
                                   'scope_matches whole')
+
+View = namedtuple('View', 'start every recent before matches recent_matches rows in_window won_after')
 
 
 def pc(a, b):
@@ -175,12 +185,7 @@ class Level:
         """Index of the first session of the recent window as it stood after session k (the last when None)."""
         return recent_start(self.points, len(self.sessions) - 1 if k is None else k)
 
-    def at(self, k, asked=None):
-        """(standings, rated, clear) as the plan stood after session k (an index). standings: {key: Standing} for each clear
-        weakness, or, with asked ({key: kind tuple}), for those kinds, clear or not; on marks the MAX_ITEMS clear ones that
-        are not small (worth under MIN_GAIN lately and over every match), the ones still to work on before the reached
-        ones, each worth most first. rated: how many kinds had balls enough
-        to be rated; clear: how many were clear weaknesses."""
+    def _view(self, k):
         start = self.start(k)
         every, recent, before = kinds.Tally(), kinds.Tally(), kinds.Tally()
         for i, s in enumerate(self.sessions[:k + 1]):
@@ -188,28 +193,59 @@ class Level:
             (recent if i >= start else before).update(s.tally)
         matches = sum(s.matches for s in self.sessions[:k + 1])
         recent_matches = sum(s.matches for s in self.sessions[start:k + 1])
-        rows = {w.key: w for w in kinds.finder(every, matches)}
-        in_window = {w.key: w for w in kinds.finder(recent, recent_matches)}
         ends = sum(c['n'] - c['failed'] - c['again'] for c in every.seen.values())
-        won_after = sum(c['won_on'] for c in every.seen.values()) / ends if ends > 0 else 0.5
+        return View(start, every, recent, before, matches, recent_matches,
+                    {w.key: w for w in kinds.finder(every, matches)}, {w.key: w for w in kinds.finder(recent, recent_matches)},
+                    sum(c['won_on'] for c in every.seen.values()) / ends if ends > 0 else 0.5)
 
-        def standing(key, kind):
-            got = lambda t: t.seen.get(kind, _NONE)       # noqa: E731
-            now_, was, ever = got(recent), got(before), got(every)
-            landed = ever['n'] - ever['failed']
-            worth = ever['won'] / landed if landed else 0.0
-            row, scope = (in_window[key], 'recent') if key in in_window else (rows.get(key), 'all')
-            worth_of = lambda w: None if w is None else gain(w, ever, won_after)      # noqa: E731
-            return Standing(key, kind, now_['n'], now_['n'] - now_['failed'], was['n'], was['n'] - was['failed'], ever['n'],
-                            landed, matches, worth, row, scope if row else None, worth_of(row), False,
-                            ever['again'] / landed if landed else 0.0, recent_matches if scope == 'recent' else matches,
-                            worth_of(rows.get(key)))
+    @staticmethod
+    def _standing(v, key, kind, on=False):
+        got = lambda t: t.seen.get(kind, _NONE)       # noqa: E731
+        now_, was, ever = got(v.recent), got(v.before), got(v.every)
+        landed = ever['n'] - ever['failed']
+        worth = ever['won'] / landed if landed else 0.0
+        row, scope = (v.in_window[key], 'recent') if key in v.in_window else (v.rows.get(key), 'all')
+        worth_of = lambda w: None if w is None else gain(w, ever, v.won_after)      # noqa: E731
+        return Standing(key, kind, now_['n'], now_['n'] - now_['failed'], was['n'], was['n'] - was['failed'], ever['n'],
+                        landed, v.matches, worth, row, scope if row else None, worth_of(row), on,
+                        ever['again'] / landed if landed else 0.0, v.recent_matches if scope == 'recent' else v.matches,
+                        worth_of(v.rows.get(key)))
 
-        clear = sorted((standing(key, w.kind) for key, w in rows.items() if w.clear), key=lambda s: (-s.gain, s.key))
+    def lately(self):
+        """The kinds worse than balls just as fast lately but not yet over every match, as Standings (scope 'recent', on
+        False), most worth first, then by key: clear in the recent window W after the last session; rated in the window
+        just before it with a gap of GAP_MIN or more (no z test there: a rare kind would otherwise have to pass two of
+        them); not clear over every match, so not on the plan; and worth MIN_GAIN or more over W's own row. Empty when no
+        session comes before W."""
+        v = self._view(len(self.sessions) - 1)
+        if v.start == 0:
+            return []
+        prior = self.sessions[self.start(v.start - 1):v.start]
+        tally = kinds.Tally()
+        for s in prior:
+            tally.update(s.tally)
+        gaps = {w.key: w.rate - w.yardstick for w in kinds.finder(tally, sum(s.matches for s in prior))}
+        found = (self._standing(v, key, w.kind) for key, w in v.in_window.items()
+                 if w.clear and gaps.get(key, 0) >= kinds.GAP_MIN and not (key in v.rows and v.rows[key].clear))
+        return sorted((s for s in found if s.gain >= MIN_GAIN), key=lambda s: (-s.gain, s.key))
+
+    def at(self, k, asked=None):
+        """(standings, rated, clear) as the plan stood after session k (an index). standings: {key: Standing} for each clear
+        weakness, or, with asked ({key: kind tuple}), for those kinds, clear or not; on marks the MAX_ITEMS clear ones that
+        are not small (worth under MIN_GAIN lately and over every match), the ones still to work on before the reached
+        ones, each worth most first. rated: how many kinds had balls enough
+        to be rated; clear: how many were clear weaknesses."""
+        v = self._view(k)
+        clear = sorted((self._standing(v, key, w.kind) for key, w in v.rows.items() if w.clear), key=lambda s: (-s.gain, s.key))
         top = {s.key for s in sorted((s for s in clear if not small(s)), key=lambda s: status(s) == 'reached')[:MAX_ITEMS]}
-        found = {s.key: s for s in clear} if asked is None else {key: standing(key, kind) for key, kind in asked.items()}
+        found = {s.key: s for s in clear} if asked is None else {key: self._standing(v, key, kind) for key, kind in asked.items()}
         out = {key: s._replace(on=key in top) for key, s in found.items()}
-        return out, len(rows), len(clear)
+        return out, len(v.rows), len(clear)
+
+    def compared(self):
+        """How many balls the every-match finder compared after the last session: the balls of the rows it rated (a kind
+        with balls enough, in the speed bands where the other balls of its role number enough), clear or not."""
+        return sum(w.n for w in self._view(len(self.sessions) - 1).rows.values())
 
     def plan(self):
         """(the plan's items, at most MAX_ITEMS: the ones still to work on before the ones reached, each worth most first; how

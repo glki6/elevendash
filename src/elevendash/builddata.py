@@ -547,7 +547,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
         r['session'] = f"{ms[0]['date']} {ms[0]['start']}"; r['sessionMatch'] = i + 1
 # every dataset of sums, in the order written. A pass with no matches of its own (you only play online, or only the
 # AI) writes them empty, so nothing of an earlier build is left standing.
-SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_small', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
+SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_small', 'plan_lately', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
            'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
 if not scope_ms:
@@ -1247,6 +1247,7 @@ if scope_ms:
     # with no item too, is in plan_window.
     #   plan_window    one row: the level, the recent window and the plan's total, and how many kinds were rated
     #   plan           one row for each item
+    #   plan_lately    the kinds worse lately but not yet over every match (never items)
     #   plan_trend     each item's share landed in every session with enough tries
     #   plan_progress  when each item joined the plan and how its number has gone since
     #   plan_history   each item's state after each session, worked out as the plan's rules would have then
@@ -1434,6 +1435,12 @@ if scope_ms:
         row = {'key': s.key, 'rank': i + 1, 'gain': round(s.whole, 2), 'short': drills.short(s.kind)}
         put(row, 'title', kind_label(s.kind))
         plan_small.append(row)
+    plan_lately = []
+    for i, s in enumerate(lv_plan.lately()):
+        row = {'key': s.key, 'rank': i + 1, 'short': drills.short(s.kind), 'rate': r1(100 * s.row.rate),
+               'usual': r1(100 * s.row.yardstick), 'gain': round(s.gain, 2)}
+        put(row, 'title', kind_label(s.kind))
+        plan_lately.append(row)
     # where the points lost a match go, over the recent window: each lost point once, at the ball it ended on (the
     # player's last failed ball in it: a miss, a ball not reached or a fault on their serve). The plan's items are the part
     # of these lost beyond the player's usual rate; the rest go at their usual rate on every kind of ball.
@@ -1459,6 +1466,8 @@ if scope_ms:
     working = [s for s in plan_stand if trainplan.status(s) == 'working']
     more = trainplan.more_wins([x['pointsWonN'] / x['points'] for x in lv_ms if x['points']],
                                [x['result'] == 'Won' for x in lv_ms if x['points']], sum(s.gain for s in working) / recent_pm)
+    faced = [rec for m in lv_ms for rec in shot_items.get(m['key'], []) if rec['role'] in ('R', 'A')]
+    unknown = sum(ball_kinds.kind(rec) is None or ball_kinds.speed_band(rec) is None for rec in faced)
     window = {'key': 'window', 'level': plan_level, 'levelMatches': len(lv_ms), 'levelWins': sum(x['result'] == 'Won' for x in lv_ms),
               'recentSessions': len(recent_sessions), 'recentPoints': c_recent['pts'], 'recentRate': r1(100 * recent_rate),
               'recentFrom': recent_sessions[0][0]['date'], 'recentTo': lv_sessions[-1][0]['date'], 'recentSince': recent_since,
@@ -1468,11 +1477,13 @@ if scope_ms:
               'recentPerMatch': r1(recent_pm), 'lostPerMatch': per_m(lost_n), 'lostServe': per_m(lost_at['serve']), 'lostReturns': per_m(lost_at['returns']),
               'lostSlow': per_m(lost_at['slow']), 'lostFast': per_m(lost_at['fast']), 'lostChops': per_m(lost_at['chops']),
               'lostOther': per_m(lost_at['other']), 'beyond': r1(sum(max(s.row.extra, 0) for s in working)),
-              'moreWins': None if more is None or round(more) < 1 else round(more), 'small': len(plan_small),
-              'minGain': trainplan.MIN_GAIN}
+              'moreWins': None if more is None or round(more) < 1 else round(more), 'small': len(plan_small), 'lately': len(plan_lately),
+              'minGain': trainplan.MIN_GAIN, 'facedBalls': len(faced), 'comparedBalls': lv_plan.compared(),
+              'unknownBalls': unknown}
     write('plan_window', [window])
     write('plan', plan)
     write('plan_small', plan_small)
+    write('plan_lately', plan_lately)
     write('plan_trend', plan_trend)
     write('plan_machine', list(plan_machine.values()) + combo_machine)
     write('plan_combos', plan_combos)

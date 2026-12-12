@@ -91,7 +91,10 @@ WITH_ITEMS = {
             "its own in plan_item) where practice will "
             "win the most points and the evidence shows a pattern you can coach. If one cause shows up under several "
             "measures, coach it under the one where it costs most and say so. A measure with status reached is already "
-            "landed as well as other balls that came just as fast: choose it only to keep it up.",
+            "landed as well as other balls that came just as fast: choose it only to keep it up. The player's own serve is "
+            "no measure (the SV fact: the measures compare balls that came at the player). When the brief has an SV fact "
+            "and serve_landed is below 100% in the METRICS, a focus may be about the serve instead, with plan_item \"SV\" "
+            "and its target on serve_landed.",
 }
 NO_ITEMS = {
     'cite': '"F1", "G1"',
@@ -102,7 +105,9 @@ NO_ITEMS = {
             "balls that came just as fast, so the plan has no item and the brief has no P ids: leave plan_item out. Choose "
             "one or two things to coach from the MATCH-LEVEL FACTS, the BALLS MISSED MORE THAN OTHER BALLS THAT CAME AS FAST "
             "(a kind marked as not clearly beyond chance may be only chance: say so), the RECENT SESSIONS and the METRICS, "
-            "where practice will win the most points.",
+            "where practice will win the most points. When the brief has an SV fact (the player's own serve) and serve_landed "
+            "is below 100% in the METRICS, a focus about the serve names plan_item \"SV\" instead (its target on "
+            "serve_landed).",
 }
 
 

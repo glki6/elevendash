@@ -341,6 +341,79 @@ class Plan(unittest.TestCase):
         self.assertGreater(prog['since'], prog['then'])
 
 
+def staged(*stages, won=1, matches=2):
+    """A made-up player whose kind of ball goes in stages: each is (sessions, kind balls a session, how many of them land),
+    played in order. Every session also has 100 other balls at the same speed, 80 landed, and holds 100 points, so the recent
+    window is the last ten sessions."""
+    out = []
+    for count, n, landed in stages:
+        for _ in range(count):
+            out.append(session(len(out) + 1, balls(SLOW, 100, 80) + balls(TB_CLS, n, landed, won=won), matches=matches))
+    return trainplan.Level(out)
+
+
+def recent_row(level):
+    tally = kinds.Tally()
+    for s in level.sessions[level.start():]:
+        tally.update(s.tally)
+    return next(w for w in kinds.finder(tally, sum(s.matches for s in level.sessions[level.start():])) if w.key == 'A-t-B-f-n')
+
+
+class Lately(unittest.TestCase):
+    # 20 sessions of the kind landed always (a gap of -20 points), then ten at 70 % (a gap of 10), then ten at 40 % (40):
+    # over all 40 sessions the gap is 2.5 points, so the plan holds nothing
+    STAGES = ((20, 20, 20), (10, 20, 14), (10, 20, 8))
+
+    def test_clear_lately_and_rated_a_gap_before_but_not_over_every_match_is_named(self):
+        level = staged(*self.STAGES)
+        self.assertEqual(level.start(), 30)
+        self.assertEqual(level.start(29), 20)
+        self.assertEqual(level.plan()[:3], ([], 2, 0))
+        (s,) = level.lately()
+        self.assertEqual((s.key, s.scope, s.on), ('A-t-B-f-n', 'recent', False))
+        self.assertTrue(s.row.clear)
+        self.assertGreaterEqual(s.gain, trainplan.MIN_GAIN)
+        # the worth is taken from the recent window's row, as the plan's items are: 4 extra misses a match, each worth 1
+        self.assertAlmostEqual(s.gain, (0.6 - 0.2) * 200 / 20)
+        self.assertEqual((s.now_n, s.now_ok), (200, 80))
+
+    def test_a_gap_under_the_minimum_before_is_not_named(self):
+        # 16 and 15 of 20 landed: 22.5 % missed against 20 %
+        level = staged((20, 20, 20), (5, 20, 16), (5, 20, 15), (10, 20, 8))
+        self.assertEqual(level.plan()[:3], ([], 2, 0))
+        self.assertEqual(level.lately(), [])
+
+    def test_too_few_balls_before_is_not_named(self):
+        # two balls a session before the recent window, every one missed: 20 balls, where 30 are needed to rate a kind
+        level = staged((20, 20, 20), (10, 2, 0), (10, 20, 8))
+        self.assertEqual(level.plan()[:3], ([], 2, 0))
+        self.assertEqual(level.lately(), [])
+
+    def test_one_bad_session_does_not_make_two_windows(self):
+        # one session of 100 balls all missed makes the kind clear lately, and nothing else in the window before it is
+        # worse than usual: with two overlapping windows that session would have made both clear
+        level = staged((20, 20, 20), (15, 20, 16), (4, 20, 16), (1, 100, 0), (5, 20, 16))
+        self.assertTrue(recent_row(level).clear)
+        self.assertEqual(level.plan()[:3], ([], 2, 0))
+        self.assertEqual(level.lately(), [])
+
+    def test_a_kind_clear_over_every_match_is_on_the_plan_and_not_named(self):
+        level = player(lambda i: 8, sessions=40)
+        self.assertEqual([s.key for s in level.plan()[0]], ['A-t-B-f-n'])
+        self.assertEqual(level.lately(), [])
+
+    def test_worth_under_the_minimum_lately_is_not_named(self):
+        # no landed ball of the kind wins its point, and 50 matches a session spread the extra misses thin
+        level = staged(*self.STAGES, won=0, matches=50)
+        self.assertTrue(recent_row(level).clear)
+        self.assertEqual(level.lately(), [])
+
+    def test_no_session_before_the_recent_window_names_nothing(self):
+        for sessions in (1, 8, 10):
+            self.assertEqual(player(wobble, sessions=sessions).lately(), [], sessions)
+        self.assertEqual(trainplan.Level([]).lately(), [])
+
+
 class Words(unittest.TestCase):
     ALL = {'R': [(spin, side, depth) for spin in 'BbtT' for side in 'BMF' for depth in 'shl'],
            'A': [(spin, side) for spin in 'BbtT' for side in 'BMF']}

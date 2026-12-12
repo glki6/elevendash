@@ -748,6 +748,88 @@
       await wait(150);
     }
 
+    // 3d2. kinds worse lately sit beside the plan, never in it: one muted line names them, and hides with no row, with no
+    // dataset (a build made before they were found) and while they load, never printing "undefined". Rows are made up.
+    {
+      const name = "plan: a line beside the items names the kinds worse lately, and hides with no rows or no dataset";
+      const area0 = ER.area(), part0 = ER.part(), LAT = ER.ds('plan_lately');
+      const had = dash.data(LAT), items0 = q('#plan-items').textContent;
+      const line = () => q('[data-draw="plan-lately"]');
+      const say = () => line() && !line().hidden ? line().textContent : null;
+      const bad = [];
+      const realData = dash.data;
+      try {
+        ER.go({area: 'coaching', part: ''});
+        await wait(250);
+        dash.setData(LAT, [{key: 'R-B-M-l-n', rank: 1, gain: 0.2, rate: 30, usual: 18, title: 'Returns of serves: middle, heavy backspin, long', short: 'Serve heavy backspin middle long'},
+          {key: 'R-B-B-l-n', rank: 2, gain: 0.1, rate: 25, usual: 15, title: 'Returns of serves: backhand side, heavy backspin, long', short: 'Serve heavy backspin BH long'}]);
+        await wait(350);
+        const want = 'Lately worse than balls just as fast, not yet over all your matches: Serve heavy backspin middle long, Serve heavy backspin BH long.';
+        if (say() !== want) bad.push('with two kinds: "' + String(say()).slice(0, 200) + '"');
+        if (q('#plan-items').textContent !== items0) bad.push('the plan changed with the kinds');
+        dash.setData(LAT, []);
+        await wait(350);
+        if (say() !== null) bad.push('shown with no row');
+        for (const status of ['missing', 'loading']) {
+          dash.setData(LAT, [{key: 'R-B-M-l-n', rank: 1, gain: 0.2, rate: 30, usual: 18, title: 'x', short: 'Serve heavy backspin middle long'}]);
+          await wait(350);
+          dash.data = (id) => id === LAT ? {status, data: []} : realData.call(dash, id);
+          dash.draw('plan-lately');
+          await wait(100);
+          if (say() !== null || /undefined/.test(line() ? line().textContent : '')) bad.push('shown for a dataset that is ' + status + ': "' + String(say()).slice(0, 100) + '"');
+          dash.data = realData;
+        }
+      } catch (e) {
+        bad.push('threw ' + e);
+      } finally {
+        dash.data = realData;
+        dash.setData(LAT, had.data || []);
+        await wait(350);
+      }
+      check(name, !bad.length, bad.join('; ') || 'the two names in one line, hidden with no row, with no dataset and while loading');
+      ER.go({area: area0, part: part0});
+      await wait(150);
+    }
+
+    // 3e. your own serve is on no item: a line under the items says so, with the points a match its faults cost when
+    // there are any, and hides when the build has no such number. Read on the page's own window, then with made-up numbers.
+    {
+      const name = "plan: a line under the items says the serve is not on it, with what its faults cost";
+      const area0 = ER.area(), part0 = ER.part(), win = planWin(), WIN = ER.ds('plan_window');
+      const hadWin = dash.data(WIN);
+      const line = () => q('[data-draw="plan-serve"]');
+      if (!win || hadWin.status !== 'ok') skip(name, 'the page has no window row');
+      else {
+        const bad = [];
+        const say = () => line() && !line().hidden ? line().textContent : null;
+        try {
+          ER.go({area: 'coaching', part: ''});
+          await wait(250);
+          const cost = (n) => 'Your own serve is not on the plan: it compares balls that came at you.' + (n > 0 ? ' You lose ' + ER.fmt1(n) + ' points a match to serve faults.' : '');
+          if (win.lostServe != null && say() !== cost(win.lostServe)) bad.push('own data says "' + String(say()).slice(0, 160) + '"');
+          dash.setData(WIN, [Object.assign({}, win, {lostServe: 2.3})]);
+          await wait(350);
+          if (say() !== cost(2.3)) bad.push('with 2.3: "' + String(say()).slice(0, 160) + '"');
+          dash.setData(WIN, [Object.assign({}, win, {lostServe: 0})]);
+          await wait(350);
+          if (say() !== cost(0)) bad.push('with none lost: "' + String(say()).slice(0, 160) + '"');
+          const old = Object.assign({}, win);
+          delete old.lostServe;
+          dash.setData(WIN, [old]);
+          await wait(350);
+          if (line() && !line().hidden) bad.push('shown for a build without the number');
+        } catch (e) {
+          bad.push('threw ' + e);
+        } finally {
+          dash.setData(WIN, hadWin.data);
+          await wait(350);
+        }
+        check(name, !bad.length, bad.join('; ') || 'the line with the number, without it at none lost, and hidden for a build without it');
+      }
+      ER.go({area: area0, part: part0});
+      await wait(150);
+    }
+
     // 4. shot explorer: each kind of ball's two buttons pick exactly its balls (its sidespin too); again on the online side
     q('#shots').scrollIntoView();
     await until(() => qa('.er-sxlist tbody tr').length);

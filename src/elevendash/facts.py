@@ -471,7 +471,8 @@ def pack(build, history=None, length='standard'):
                     'note': 'Eleven Table Tennis is a VR game. All numbers come from the ball as the game logs it: '
                             'position, speed and spin at each contact and bounce. The game does not log the player\'s '
                             'body, grip, racket angle or swing.'},
-         'plan': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
+         'coverage': _coverage(window), 'serve': None,
+         'plan': [], 'lately': [], 'findings': [], 'missed': [], 'combos': [], 'sessions': [], 'investigations': {}, 'metrics': {}, 'history': []}
     for r in plan:
         e = {'id': f"P{r['rank']}", 'key': r['key'], 'family': drills.family(kinds.parse(r['key'])).id, 'title': r['title'],
              'now_pct': r['now'], 'tries': r['nowTries'], 'target_pct': r['target'], 'before_pct': r['was'],
@@ -482,6 +483,9 @@ def pack(build, history=None, length='standard'):
         p['plan'].append(e)
         p['investigations'][e['investigation']] = investigate(rows, r['key'], first=first, level=level, extra=d['extra'],
                                                               breakdowns=r['key'] in deep)
+    for r in sorted(_rows(build, 'plan_lately'), key=lambda r: r['rank']):
+        p['lately'].append({'id': f"L{r['rank']}", 'key': r['key'], 'ball': r['title'], 'missed_pct': r['rate'],
+                            'same_speed_others_pct': r['usual'], 'worth_points_per_match': r['gain']})
     for i, f in enumerate(sorted(findings, key=lambda f: (f.get('flat', 0), f['rank'])), 1):
         p['findings'].append({'id': f'F{i}', 'text': f.get('text') or f.get('levelText'), 'clear': not f.get('flat')})
     for i, g in enumerate(groups, 1):
@@ -507,8 +511,44 @@ def pack(build, history=None, length='standard'):
             if k in items:      # an item's measure at or above the plan's own target may be held there (checks)
                 t = items[k]['target_pct']
                 p['metrics'][k].update(dashboard_target_pct=t, at_target=t is not None and v >= t)
+    p['serve'] = _serve(window, p['metrics'].get('serve_landed'))
     p['history'] = history or []
     return p, rows
+
+
+def _coverage(window):
+    if not all(k in window for k in ('facedBalls', 'comparedBalls', 'unknownBalls')):
+        return None
+    return {'faced': window['facedBalls'], 'compared': window['comparedBalls'], 'unknown': window['unknownBalls']}
+
+
+def _coverage_line(c):
+    if c['faced'] <= 0:
+        return None
+    return (f"COVERAGE: over every match at this level, the measures compared {c['compared']:,} of the {c['faced']:,} balls "
+            f"that came at the player ({100 * c['compared'] / c['faced']:.1f}%). {c['unknown']:,} could not be placed "
+            f"(missing their speed, spin, side or depth); the other {c['faced'] - c['compared'] - c['unknown']:,} were of a kind "
+            'too rare to rate or in a speed band with too few other balls. Serves are not compared.')
+
+
+def _serve(window, landed):
+    sv = {}
+    if landed:
+        sv.update(landed_pct=landed['now_pct'], serves=landed['tries'])
+    if 'lostServe' in window and 'lostPerMatch' in window:
+        sv.update(lost_to_serve_per_match=window['lostServe'], lost_per_match=window['lostPerMatch'])
+    return sv or None
+
+
+def _serve_line(sv):
+    bits = []
+    if 'landed_pct' in sv:
+        bits.append(f"in the recent window serves landed {sv['landed_pct']}% of {sv['serves']}")
+    if 'lost_per_match' in sv:
+        bits.append(f"the player lost {sv['lost_to_serve_per_match']} of the {sv['lost_per_match']} points lost a match to "
+                    'their own serve faults (counted from the points, not an estimate of what a better serve would win)')
+    return ('[SV] YOUR OWN SERVE, which no measure covers (the measures compare balls that came at the player): '
+            + '; '.join(bits) + '.')
 
 
 def _fmt_summary(s):
@@ -578,7 +618,9 @@ def text(p):
     out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
            f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
-           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note'], MISS_LEGEND, SPIN_LEGEND, '']
+           f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note']]
+    line = p.get('coverage') and _coverage_line(p['coverage'])
+    out += ([line] if line else []) + [MISS_LEGEND, SPIN_LEGEND, '']
     if p['plan']:
         out.append('MEASURES (recent window): one for each kind of ball the player misses or does not reach clearly more '
                    'often than other balls that came just as fast. Its measure is the share of those balls landed, every '
@@ -592,6 +634,13 @@ def text(p):
         out.append(_plan_line(e))
         if e.get('presets_shown', True):
             out += [_preset_line(m) for m in e['machine_presets']]
+    if p.get('serve'):
+        out += ['', _serve_line(p['serve'])]
+    if p.get('lately'):
+        out += ['', f'WORSE LATELY (clear in the recent window, with a gap of {100 * kinds.GAP_MIN:g} points or more in the sessions just before it '
+                'too, but not clear over every match, so not a measure; facts only, never a plan item):']
+        out += [f"[{e['id']}] {e['ball']}: missed {e['missed_pct']}% lately, other balls as fast {e['same_speed_others_pct']}%, "
+                f"worth {e['worth_points_per_match']} points/match if landed as well as those" for e in p['lately']]
     if p['findings']:
         out += ['', 'MATCH-LEVEL FACTS:']
         out += [f"[{f['id']}] {f['text']}" + ('' if f['clear'] else ' (no clear difference)') for f in p['findings']]
