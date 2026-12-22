@@ -4,7 +4,12 @@
   const errs = [];
   window.addEventListener('error', (e) => errs.push(String(e.message)));
   window.addEventListener('unhandledrejection', (e) => errs.push('rejection: ' + String(e.reason)));
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The page draws a change in the next frame, and a busy computer can be late with it: so a wait ends with a frame,
+  // or two seconds later when the browser draws none.
+  const wait = (ms) => new Promise((r) => setTimeout(() => {
+    requestAnimationFrame(() => r());
+    setTimeout(r, 2000);
+  }, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => [...document.querySelectorAll(s)];
   const until = async (fn, ms = 15000) => {
