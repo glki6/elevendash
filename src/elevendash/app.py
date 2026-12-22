@@ -1272,9 +1272,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server_version = 'elevendash'
     sys_version = ''
     COOKIE = 'ed_phone'
+    body_read = False           # the request's body has been read to its end
 
     def log_message(self, *args):
         pass
+
+    def finish(self):
+        """A refused request is answered before its body has come in. Closing the connection then resets it, and on
+        Windows the answer is lost with it. So what is still sent is read and dropped first, for two seconds at most."""
+        sent = getattr(self, 'headers', None) and self.headers.get('Content-Length')
+        if sent and sent != '0' and not self.body_read:
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_WR)
+                end = time.monotonic() + 2
+                while (left := end - time.monotonic()) > 0:
+                    self.connection.settimeout(left)
+                    if not self.connection.recv(1 << 16):
+                        break
+        super().finish()
 
     # Only this computer, and only pages this server served: the Host must be ours (no other name pointed at
     # 127.0.0.1), and every /api call must carry the page's key, which no other website can read. On the phone
@@ -1338,6 +1353,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if n > limit:
             raise ValueError('too large')
         raw = self.rfile.read(n) if n else b''
+        self.body_read = True
         return json.loads(raw.decode('utf-8')) if raw else {}
 
     def _route(self):
@@ -1377,6 +1393,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/upload' and m == 'POST':
                 name = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name', [''])[0]
                 app.receive_log(name, self.rfile, self._length())
+                self.body_read = True
                 return self._send(200, {'ok': True})
             if path == '/api/settings' and m == 'POST':
                 body = self._body(4096)

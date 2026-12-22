@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -128,6 +129,19 @@ class AppServer(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/upload?name=ALL-01.05.2026.6.30.00.PM.log%0A', raw=b'x')[0], 400)
         self.assertEqual(self.call('POST', '/api/settings', headers={'Content-Length': '-1'})[0], 400)
         self.assertEqual(self.call('GET', '/api/status', key=False, headers={'X-Elevendash': 'café'})[0], 403)
+
+    def test_4b_a_refusal_keeps_its_reason(self):
+        """A file is refused by its name, before it has come in. The bar still gets the reason, not a cut connection."""
+        with socket.create_connection(('127.0.0.1', self.port), timeout=20) as c:
+            c.sendall(f'POST /api/upload?name=notes.txt HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n'
+                      f'X-Elevendash: {self.app.token}\r\nContent-Length: 200000\r\n\r\n'.encode('ascii'))
+            time.sleep(0.3)                     # the answer is out, the file is not in yet
+            c.sendall(b'x' * 200_000)
+            time.sleep(0.1)
+            with c.makefile('rb') as f:
+                answer = f.read().decode('utf-8')
+        self.assertIn('400', answer.split('\r\n')[0])
+        self.assertIn('not a game log name', answer)
 
     def test_5_import_files(self):
         for name in self.names:
