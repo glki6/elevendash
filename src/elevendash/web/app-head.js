@@ -7,7 +7,8 @@
     if (!raw && body !== undefined) headers['Content-Type'] = 'application/json';
     let r;
     try {
-      r = await fetch(path, {method, headers, body: raw || (body === undefined ? undefined : JSON.stringify(body)), cache: 'no-store'});
+      // keepalive: a note typed just before the page closes is still sent when the page is gone
+      r = await fetch(path, {method, headers, body: raw || (body === undefined ? undefined : JSON.stringify(body)), cache: 'no-store', keepalive: method === 'PATCH'});
     } catch (e) {
       throw Object.assign(new Error('The app is not answering. Open Eleven Dashboard again, then reload this page.'), {status: 0, body: {}});
     }
@@ -25,11 +26,24 @@
     if (!e || e === 'not found' || e === 'bad length') return 'The app could not take that request. Reload the page and try again.' + (status ? ` (${status})` : '');
     return e[0].toUpperCase() + e.slice(1) + (/[.!?]$/.test(e) ? '' : '.');
   };
+  // The page hands over every note it has. Another page, such as the one on the phone, may have written some since this
+  // one opened, so only what changed here goes to the app, which puts it into the notes it has.
+  let known = {};
   A.notes = {
     load: () => A.api('GET', '/api/notes').then((o) => {
       delete o.httpStatus;
+      known = {...o};
       return o;
     }),
-    save: (all) => A.api('PUT', '/api/notes', all),
+    save: (all) => {
+      const changed = {};
+      Object.keys({...known, ...all}).forEach((k) => {
+        if ((known[k] || {}).text !== (all[k] || {}).text) changed[k] = all[k] || null;
+      });
+      Object.keys(changed).forEach((k) => (known[k] = {text: null}));      // unless the app answers, the next save sends it again
+      return A.api('PATCH', '/api/notes', changed).then(() => {
+        known = all;
+      });
+    },
   };
 })();

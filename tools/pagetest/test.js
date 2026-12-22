@@ -1250,6 +1250,61 @@
       }
     }
 
+    // 4f1. two pages of one app, as on the phone and on the computer. The other is a second copy of this page with the
+    // app's own script in it, and a stand-in for the app that takes notes as app.py does
+    {
+      const held = {old: {text: 'from before', at: ''}}, list = (o) => JSON.stringify(Object.entries(o).sort());
+      const said = () => list(Object.fromEntries(Object.entries(held).map(([k, n]) => [k, n.text])));
+      const page = await (await fetch(location.pathname)).text(), head = await (await fetch('app-head.js')).text();
+      const end = page.lastIndexOf('<script>', page.indexOf('// Checks a built dashboard')), f = document.createElement('iframe');
+      f.style.cssText = 'position:absolute;left:-3000px;top:0;width:1200px;height:800px';
+      document.body.append(f);
+      const w = f.contentWindow, d = f.contentDocument;
+      d.open();
+      w.__elevendashApp = {conf: {}};
+      let cut = false;
+      w.fetch = async (path, o) => {
+        if (o.method === 'PATCH' && o.keepalive) Object.entries(JSON.parse(o.body)).forEach(([k, n]) => (n ? (held[k] = n) : delete held[k]));
+        await new Promise((r) => setTimeout(r, 30));
+        if (cut) throw new Error('the answer is lost');
+        return new Response(JSON.stringify(o.method === 'GET' ? held : {ok: true}));
+      };
+      if (end > 0) d.write(page.slice(0, end).replace('</head>', () => `<script>${head}<\/script></head>`) + '</body></html>');
+      d.close();
+      const up = await until(() => w.ER.notes.where() === 'workspace' && d.documentElement.dataset.edDrawn, 20000);
+      let both = 'the second page did not open', left = '', again = '', last = '', key = '';
+      if (up) {
+        delete held.old;
+        held.phone = {text: 'from the phone', at: ''};
+        await w.ER.notes.save('computer', 'from the computer');
+        both = said();
+        await w.ER.notes.save('computer', '');
+        left = said();
+        await w.ER.notes.save('computer', 'first');
+        cut = true;
+        await w.ER.notes.save('computer', 'second').catch(() => {});
+        cut = false;
+        await w.ER.notes.save('computer', 'first');
+        again = said();
+        await w.ER.notes.save('computer', '');
+        // the page goes away a moment after the last letter: the note is sent at once, not after another answer
+        w.ER.go({area: 'review', part: 'matches'});
+        key = w.ER.matchKey();
+        const box = d.getElementById('note-text');
+        await until(() => box.oninput && !box.disabled);
+        box.value = 'typed last';
+        box.dispatchEvent(new w.Event('input'));
+        w.location.replace('about:blank');
+        await until(() => said().includes('typed last'), 3000);
+        last = said();
+      }
+      f.remove();
+      const phone = 'from the phone';
+      check('in the app a page left open keeps the notes written on another page', both === list({phone, computer: 'from the computer'}) && left === list({phone}), both + ' mine removed: ' + left);
+      check('in the app a note whose answer was lost is sent again', again === list({phone, computer: 'first'}), again);
+      check('in the app a note typed just before the page closes is kept', last === list({phone, [key]: 'typed last'}), last);
+    }
+
     // 4g. personal records: each is the best of its kind at the level shown, counted again here
     {
       const r = await until(() => ER.records()), d = ER.shots.data(), L = ER.level();

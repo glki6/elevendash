@@ -148,6 +148,7 @@ def main():
     try:
         with open(os.path.join(folder, 'index.html'), 'w', encoding='utf-8') as f:
             f.write(html[:i] + '<script>\n' + test + '\n</script>' + html[i:])
+        shutil.copy(os.path.join(HERE, '..', '..', 'src', 'elevendash', 'web', 'app-head.js'), folder)       # test.js opens a page of the app with it
         results = []
         srv = serve(folder, results)
         url = f'http://127.0.0.1:{srv.server_address[1]}/index.html'
