@@ -1068,7 +1068,8 @@ if scope_ms:
                            best_rate=p1(pc(bc['won'], bc['n'])), best_n=f"{bc['n']:,}"))
                 if big('depth', 'long') and big('depth', 'middle') and f('depth', 'long')['returnSpeed'] - f('depth', 'middle')['returnSpeed'] >= 0.5:
                     note(T('Your long serves come back faster'), W("Speed of the AI's return, m/s"),
-                         [(f('depth', 'long')['returnSpeed'], W('After a long serve')), (f('depth', 'middle')['returnSpeed'], W('After a serve to the middle third'))],
+                         [(f('depth', 'long')['returnSpeed'], W('After a long serve'), 'ai'),
+                          (f('depth', 'middle')['returnSpeed'], W('After a serve to the middle third'), 'ai')],
                          T('Your long serves come back faster: {long} m/s on average, against {half} for those to the middle third. '
                            'You land {long_land} of third balls after a long serve and {half_land} after one to the middle third.',
                            long=f('depth', 'long')['returnSpeed'], half=f('depth', 'middle')['returnSpeed'],
@@ -1419,13 +1420,10 @@ if scope_ms:
                if s.scope == 'recent' else
                T('Over all your matches you miss or do not reach {rate} of these balls, against {usual} of your other balls '
                  'that came just as fast.', rate=pf(w.rate), usual=pf(w.yardstick)))
-        drill = drill_of[drills.family(s.kind).id]
-        if s.key in plan_machine and not PEOPLE:
-            drill = drill + ' ' + W('Train this picks it for the ball machine.')
         put(row, 'title', kind_label(s.kind))
         put(row, 'metric', W('Balls of this kind you land: a try is a ball you hit or one that got past you'))
         put(row, 'why', why)
-        put(row, 'drill', drill)
+        put(row, 'drill', drill_of[drills.family(s.kind).id])
         plan.append(row)
         plan_trend += lv_plan.trend(s)
     # the plan's small ones: clear weaknesses worth under trainplan.MIN_GAIN a match over every match (a rare ball, or one
@@ -1585,7 +1583,7 @@ if scope_ms:
                   "The AI wins {ai} with a shot you can't get back.",
                   miss=bold(miss), rally=bold(g(I, f'{L}|lost|rallyMiss', 'share')), ret=bold(g(I, f'{L}|lost|returnMiss', 'share')),
                   serve=bold(g(I, f'{L}|lost|serveMiss', 'share')), ai=bold(ai_out)),
-                [(W('Lost to your own miss'), miss, 'you'), (W('Lost to an AI winner'), ai_out, 'ai')])
+                [(W('Lost to your own miss'), miss, 'lost'), (W('Lost to an AI winner'), ai_out, 'ai')])
 
         # matches won against matches lost: landing the ball, and pace
         w, l = Wv.get(f'{L}|Won'), Wv.get(f'{L}|Lost')

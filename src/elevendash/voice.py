@@ -24,7 +24,6 @@ AI = chr(1)
 # (English, for people, Chinese, for people). Where one phrase holds another, the longer is replaced first.
 PHRASES = [
     # ---- whole labels
-    ('Breakdown by AI level', 'Breakdown by opponent rating', '按 AI 等級細分', '按對手積分細分'),
     ('All AI matches', 'All online matches', '所有對 AI 的比賽', '所有線上比賽'),
     ('All at this level', 'All online', '此等級全部', '線上全部'),
     ('All at level {0}', 'All online', '等級 {0} 全部', '線上全部'),
@@ -62,7 +61,6 @@ PHRASES = [
     # ---- the top of the page and the findings
     ('From all {1} level-{2} matches, {3} to {4}.', 'From all {1} online matches, {3} to {4}.',
      '根據 {3} 至 {4} 期間全部 {1} 場等級 {2} 的比賽。', '根據 {3} 至 {4} 期間全部 {1} 場線上比賽。'),
-    ('Over {1} matches at this level.', 'Over {1} online matches.', '根據此等級的 {1} 場比賽。', '根據 {1} 場線上比賽。'),
     ('Not enough matches at this level yet.', 'Not enough online matches yet.', '此等級的比賽還不夠多。', '線上比賽還不夠多。'),
     ('The opening line, the second scoreboard and What decides your points cover your main level: the AI level with the most '
      'points in your last five sessions.', 'The opening line and What decides your points cover all your online matches.',
@@ -97,10 +95,10 @@ PHRASES = [
     ('any of your AI matches', 'any of your online matches', '任選你對 AI 的比賽', '任選你的線上比賽'),
     ('Only matches at the same AI level as the ones you picked are used.', 'Only your online matches are used.',
      '只使用與你所選比賽相同 AI 等級的比賽。', '只使用你的線上比賽。'),
-    ('The tick is your one other AI match at level {1}.', 'The tick is your one other online match.',
-     '刻度是你在等級 {1} 的另外一場 AI 比賽。', '刻度是你另外一場線上比賽。'),
-    ('The tick is your other {0} AI matches at level {1}.', 'The tick is your other {0} online matches.',
-     '刻度是你在等級 {1} 的其他 {0} 場 AI 比賽。', '刻度是你其他 {0} 場線上比賽。'),
+    ('The ring is your one other AI match at level {1}.', 'The ring is your one other online match.',
+     '圓圈是你在等級 {1} 的另外一場 AI 比賽。', '圓圈是你另外一場線上比賽。'),
+    ('The ring is your other {0} AI matches at level {1}.', 'The ring is your other {0} online matches.',
+     '圓圈是你在等級 {1} 的其他 {0} 場 AI 比賽。', '圓圈是你其他 {0} 場線上比賽。'),
     ('You have no other AI matches at level {0} to set these against.', 'You have no other online matches to set these against.',
      '你在等級 {0} 沒有其他 AI 比賽可以比較。', '你沒有其他線上比賽可以比較。'),
     ('All {0} matches at this level: {1}.', 'All {0} online matches: {1}.', '此等級全部 {0} 場比賽：{1}。', '全部 {0} 場線上比賽：{1}。'),
@@ -123,7 +121,7 @@ PHRASES = [
     ('matches {0} to {1} at level {2}', 'online matches {0} to {1}', '等級 {2} 的第 {0} 至 {1} 場', '線上第 {0} 至 {1} 場'),
     # ---- the top of the page
     ('At {4} you have won', 'Online you have won', '在{4}，你', '線上比賽中，你'),
-    ('Last session: {1} of', 'Last online session: {1} of', '上一節：', '上一節線上比賽：'),
+    ('Last session:', 'Last online session:', '上一節：', '上一節線上比賽：'),
     ('On the last day you played,', 'On the last day you played online,', '你最後打球的那天（', '你最後打線上比賽的那天（'),
     ('What decides your points at {1}', 'What decides your points online', '你在{1}的得失分關鍵', '你在線上比賽的得失分關鍵'),
     # ---- serves, returns and the breakdown
@@ -141,6 +139,8 @@ PHRASES = [
     ('its {kind} serves', 'their {kind} serves', None, None),
     ('misses its next shot', 'misses their next shot', None, None),
     ('its serves on yours', 'their serves on yours', None, None),
+    # ---- a brief is made from the matches against the AI, whichever side of the page is open
+    ('measured from your matches against the AI', f'measured from your matches against the {AI}', None, None),
 ]
 
 # Left as they are: a few labels are only ever shown for a match against the AI.
@@ -179,6 +179,9 @@ _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"
 _ZH = re.compile(r'(?<=[^\x00-\x7f]) ?AI ?(?=[^\x00-\x7f])|^AI ?(?=[^\x00-\x7f])|(?<=[^\x00-\x7f]) ?AI$|\bAI\b')
 
 
+# The player's own AI, the one a brief is pasted into: no opponent, so it keeps its name on either side.
+OWN_AI = re.compile(r'\b[Yy]our (own )?AI\b(?! match)|\bAI chats?\b')
+
 _BY_LENGTH = sorted(PHRASES, key=lambda ph: -len(ph[0]))
 
 
@@ -192,7 +195,7 @@ def _pair(key, zh=None):
     zh = key if zh is None else zh
     if key in KEEP:
         return key, zh
-    en = key
+    en, zh = (OWN_AI.sub(lambda m: m[0].replace('AI', AI), s) for s in (key, zh))
     for old, new, old_zh, new_zh in _BY_LENGTH:
         if old in en:
             en = en.replace(old, new)

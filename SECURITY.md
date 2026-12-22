@@ -11,13 +11,13 @@ Speech server**), the text of each tip read out goes to it, and nothing else; it
 point the address at another server without giving a key for it.
 
 The coaching brief is text you paste into an AI chat yourself; elevendash sends it nowhere unless you connect your AI
-(**Coaching with your own AI › Connect your AI**, on the computer only). Then **Ask my AI** (or `elevendash ask`)
+(**Ask your own AI › Connect your AI**, on the computer only). Then **Ask my AI** (or `elevendash ask`)
 sends the brief, and the fix message when its answer needs one, to the address you gave, and nothing else; the AI's
 key, if it needs one, is kept like the speech server's: in `elevendash.json`, never sent to the page or the phone, left
 out of backups and bug reports, and dropped when the address moves to another server. Pasting the brief, or sending it
 to an AI that runs online, sends what it holds to the company that runs that AI (when the address may be online, a
 line under **Ask my AI** says so, on the phone too): the facts from your matches and, if you added your own coaching books
-(**Coaching with your own AI › Your coaching books**, or `elevendash books`), the passages chosen from them for that brief. The books
+(**Ask your own AI › Your coaching books**, or `elevendash books`), the passages chosen from them for that brief. The books
 and the passages cut from them stay in `books/` in your workspace: never in a backup, an export, a dashboard file or
 a bug report, and the phone cannot list, add or remove them. With **My AI already has my books** the brief holds no
 passages.

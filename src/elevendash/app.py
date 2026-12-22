@@ -199,6 +199,7 @@ class App:
         self.restart = False         # Restart the app: run() starts a new one once this one has let go of its port
         self.machine_lock = threading.Lock()
         self.plan_lock = threading.Lock()       # plans.json: one write at a time
+        self.notes_lock = threading.Lock()      # notes.json: the same, and no read during one
         # Ask my AI (model.py): the brief sent to the player's own AI in the background, its answer checked (ask_start)
         self.ask_lock = threading.Lock()
         self.asking = {'busy': False, 'stage': '', 'seq': 0, 'run': 0, 'started': 0.0, 'length': '', 'result': None}
@@ -496,12 +497,12 @@ class App:
 
     # ---- Ask my AI: the brief sent to the player's own AI, connected in Coaching (model.py) ----------------------
     def ask_start(self, length=None):
-        """Send the brief, at the length picked, to the AI connected in Coaching with your own AI, in the background:
+        """Send the brief, at the length picked, to the AI connected in Ask your own AI, in the background:
         kept first, as Copy keeps it; the answer checked as if pasted (check_plan) and kept when it passes. When it
         does not, the fix message goes back to the AI once, in the same conversation, as the player would paste it.
         False when an ask is running already."""
         if not self.ws.config().get('ai_url'):
-            raise ValueError('connect your AI first: Coaching with your own AI › Connect your AI, on the computer')
+            raise ValueError('connect your AI first: Ask your own AI › Connect your AI, on the computer')
         self._coach_ready()
         length = length if length in coach.LENGTHS else coach.LENGTH
         with self.ask_lock:
@@ -1018,26 +1019,41 @@ class App:
             self.start_job(job)
         return job
 
-    def read_notes(self):
+    def _notes(self):
         try:
             with open(os.path.join(self.ws.root, NOTES), encoding='utf-8') as f:
                 v = json.load(f)
-            return v if isinstance(v, dict) else {}
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError:
+            return {}
+        if not isinstance(v, dict):
+            raise ValueError(f'{NOTES} does not hold notes')
+        return v
+
+    def read_notes(self):
+        try:
+            with self.notes_lock:
+                return self._notes()
+        except ValueError:
             return {}
 
-    def write_notes(self, notes):
-        if not isinstance(notes, dict):
+    def change_notes(self, changed):
+        """Keep the notes a page sends, and remove the ones it sends without a text. The others stay: another page, such
+        as the one on the phone, may have written them since. A file that cannot be read is never written over."""
+        if not isinstance(changed, dict):
             raise ValueError('notes must be an object')
-        clean = {}
-        for k, v in notes.items():
-            if isinstance(k, str) and isinstance(v, dict) and isinstance(v.get('text'), str) and v['text'].strip():
-                clean[k[:200]] = {'text': v['text'][:2000], 'at': str(v.get('at', ''))[:40]}
         path = os.path.join(self.ws.root, NOTES)
-        with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(clean, f, ensure_ascii=False, indent=1)
-            f.write('\n')
-        os.replace(path + '.tmp', path)
+        with self.notes_lock:
+            notes = self._notes()
+            for k, v in changed.items():
+                text = v.get('text') if isinstance(v, dict) else None
+                if isinstance(text, str) and text.strip():
+                    notes[k[:200]] = {'text': text[:2000], 'at': str(v.get('at', ''))[:40]}
+                else:
+                    notes.pop(k[:200], None)
+            with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
+                json.dump(notes, f, ensure_ascii=False, indent=1)
+                f.write('\n')
+            os.replace(path + '.tmp', path)
 
     def receive_log(self, name, stream, length):
         if not fetch.LOG_NAME.match(name or ''):
@@ -1272,9 +1288,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server_version = 'elevendash'
     sys_version = ''
     COOKIE = 'ed_phone'
+    body_read = False           # the request's body has been read to its end
 
     def log_message(self, *args):
         pass
+
+    def finish(self):
+        """A refused request is answered before its body has come in. Closing the connection then resets it, and on
+        Windows the answer is lost with it. So what is still sent is read and dropped first, for two seconds at most."""
+        sent = getattr(self, 'headers', None) and self.headers.get('Content-Length')
+        if sent and sent != '0' and not self.body_read:
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_WR)
+                end = time.monotonic() + 2
+                while (left := end - time.monotonic()) > 0:
+                    self.connection.settimeout(left)
+                    if not self.connection.recv(1 << 16):
+                        break
+        super().finish()
 
     # Only this computer, and only pages this server served: the Host must be ours (no other name pointed at
     # 127.0.0.1), and every /api call must carry the page's key, which no other website can read. On the phone
@@ -1338,6 +1369,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if n > limit:
             raise ValueError('too large')
         raw = self.rfile.read(n) if n else b''
+        self.body_read = True
+        if len(raw) < n:
+            raise ValueError('cut short')
         return json.loads(raw.decode('utf-8')) if raw else {}
 
     def _route(self):
@@ -1377,6 +1411,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == '/api/upload' and m == 'POST':
                 name = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('name', [''])[0]
                 app.receive_log(name, self.rfile, self._length())
+                self.body_read = True
                 return self._send(200, {'ok': True})
             if path == '/api/settings' and m == 'POST':
                 body = self._body(4096)
@@ -1390,8 +1425,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, fetch.check(self._body(4096).get('quest', '')))
             if path == '/api/notes' and m == 'GET':
                 return self._send(200, app.read_notes())
-            if path == '/api/notes' and m == 'PUT':
-                app.write_notes(self._body(MAX_NOTES))
+            if path == '/api/notes' and m == 'PATCH':
+                app.change_notes(self._body(MAX_NOTES))
                 return self._send(200, {'ok': True})
             if path in ('/api/shortcut', '/api/folder', '/api/phone', '/api/quit', '/api/restart', '/api/backup', '/api/restore', '/api/export', '/api/diagnose',
                         '/api/share', '/api/machine', '/api/logs', '/api/books', '/api/books/add', '/api/ai/try') and self.remote:
@@ -1540,7 +1575,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self._route()
 
-    def do_PUT(self):
+    def do_PATCH(self):
         self._route()
 
 

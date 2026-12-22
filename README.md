@@ -86,8 +86,8 @@ No Wi-Fi sharing? Copy the `ALL-*.log` files off the headset another way (a USB 
 
 To show a coach some of your matches and not your whole history, pick them under **Matches you pick** and press
 **Share these matches…**. It writes a dashboard file of those matches alone into `share` (see
-[Sharing the dashboard](#sharing-the-dashboard)). Coaching with your own AI is in Coaching (see
-[Coaching with your own AI](#coaching-with-your-own-ai)).
+[Sharing the dashboard](#sharing-the-dashboard)). **Ask your own AI** is in Coaching (see
+[Ask your own AI](#ask-your-own-ai)).
 
 The app is a small web server that only this computer can reach. It answers only the pages it served itself, and
 stops on its own 20 minutes after the last dashboard tab is closed; **Settings** also has **Restart the app** (the page
@@ -143,8 +143,9 @@ never touches them. To be safe, make a backup first: **Settings › Your data �
   `pipx install --force git+https://github.com/glki6/elevendash@v2.1.0` (any tag from the releases page).
 - **From source:** `git pull`, then `pip install -e .` in your environment.
 
-Fixes to how logs are read or numbers are worked out show up the next time the data is built: after your next
-**Import new logs**, or at once with **Settings › Rebuild from the logs** (`elevendash build` on the command line).
+A new look, and fixes to how logs are read or numbers are worked out, show up the next time the dashboard is built:
+after your next **Import new logs**, or at once with **Settings › Rebuild from the logs** (`elevendash build` on the
+command line).
 
 Releases after 1.0.0 come with a SHA-256 checksum file (`Eleven-Dashboard-windows.zip.sha256`) and a GitHub build
 attestation, which says the zip was built by this repository's release workflow. To check a download, compare the
@@ -172,8 +173,7 @@ page you are on: close it and you are at the list again, ready for the next one.
 **Replay** on a row of How you lose points and How you win points, plays its points one after another, each moving on
 when the last has played out (Next in the list and Stop the list are in the window). A finding opens what it counted
 where the page can show exactly that: the points lost on your own miss in the replay, the shots with heavy sidespin in
-the shot explorer. The area and the part are kept in
-the address, so the browser's Back works too.
+Find shots. The area and the part are kept in the address, so the browser's Back works too.
 
 It is still one file that works offline, and the PDF prints every area, one after another. The cards below are a few
 of them.
@@ -236,7 +236,7 @@ out, the plan says so
 and why (too few balls to compare, or none clearly worse) and the rest of the page goes on. An item with at least 20
 balls that have ball machine settings in your logs comes with a preset for Eleven's own ball machine that sends you the
 ball the item is about, worked out from the AI's balls its tries faced in your recent sessions. **See these tries** opens
-an item's tries in the shot explorer: the same balls its number counts (every ball of the kind, landed, missed or not
+an item's tries in Find shots: the same balls its number counts (every ball of the kind, landed, missed or not
 reached) over the same recent sessions. Plan history, at the end, shows session by session when each item joined the
 plan, whether it left, and whether it came back.
 
@@ -285,9 +285,9 @@ still count for its item, and your drill takes the place of the plan's own drill
 removing its only preset removes the drill too, and Take out keeps the last one (remove the drill instead). The last
 preset of all stays. The game's built-in drills are not in the file, so they cannot be changed here.
 
-### Coaching with your own AI
+### Ask your own AI
 
-Under Ball machine manager, **Coaching with your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
+Under Ball machine manager, **Ask your own AI** gives you a brief to paste into your own AI chat (ChatGPT,
 Claude, Gemini or another, including one that runs on your own computer). The brief holds the coaching rules, the
 facts measured from your matches against the AI, each with an id, and the answer format. The facts are about the ball
 only, because the game does not log your body or your bat, and your AI chooses what to work on from them. Each item of
@@ -358,7 +358,7 @@ for, what was done and how they went. `elevendash plan --history` prints it.
 
 ### Your own coaching books
 
-In Coaching with your own AI, open **Your coaching books** above Copy a brief and add coaching books you own, one or
+In **Ask your own AI**, open **Your coaching books** above Copy a brief and add coaching books you own, one or
 several at once (EPUB, PDF, Markdown or text).
 
 - The app cuts each into passages along its chapters and keeps them on your computer, in `books/` in your workspace:
@@ -373,11 +373,11 @@ several at once (EPUB, PDF, Markdown or text).
 - Reading a PDF needs pypdf, which the Windows app has (from source: `pip install elevendash[books]`). A scanned PDF
   holds pictures of its pages, not text, so it cannot be read.
 
-### What works for you
+### What to keep doing
 
-The other side of the training plan: your three best serves, the stroke that wins you the most points against each kind of rally ball, the patterns that win clearly more than the rest, and where and how hard your winning shots go. Worked out again at every update, each line one click from the card and the replays behind it.
+The other side of the training plan, under Coaching › What works: your three best serves, the stroke that wins you the most points against each kind of rally ball, the patterns that win clearly more than the rest, and where and how hard your winning shots go. Worked out again at every update, each line one click from the card and the replays behind it.
 
-### Shot explorer
+### Find shots
 
 ![A ranked list of the kinds of ball missed most, each with a bar for the miss rate against the other balls that came just as fast.](pages/img/shots.png)
 
@@ -405,7 +405,7 @@ them all):
 
 ### Session goals
 
-Before you play, pick up to three targets in the session report: a share of returns landed, points won on your serve, or the share you land against one kind of ball picked in the shot explorer. After the next import the session report and the session card say how each went, and a session with too few tries is not judged.
+Before you play, pick up to three targets in the session report: a share of returns landed, points won on your serve, or the share you land against one kind of ball picked in Find shots. After the next import the session report and the session card say how each went, and a session with too few tries is not judged.
 
 ### Training journal
 
@@ -413,7 +413,7 @@ Under Coaching › Journal you can write down what the logs cannot know: a drill
 
 ### Personal records
 
-Under Progress by day, at the level you pick: the longest rally you won, your fastest shot that landed, your longest run of matches won and your best session, each one click from its replay, match or session.
+Under Progress › Records, at the level you pick: the longest rally you won, your fastest shot that landed, your longest run of matches won and your best session, each one click from its replay, match or session.
 
 ### Form and stamina
 
@@ -452,7 +452,7 @@ logs every ball contact by both players, so everything on the dashboard works: t
 the 11hero metrics for both sides, the match and session cards and the training plan.
 
 Matches against people online are the dashboard's second side. A switch at the top of the page turns all of it from
-your AI matches to your online ones: the same session report, training plan, shot explorer and breakdowns, added up
+your AI matches to your online ones: the same session report, training plan, Find shots and breakdowns, added up
 over your online matches and worded for an opponent. The two sides are added up apart, so neither changes the other's
 totals. The log holds your own shots as ball contacts and your opponent's as the messages their game sends. It also
 holds both players' ratings as each match starts and what a ranked match is worth, so the online side adds your rating
@@ -703,5 +703,5 @@ Copyright (C) 2026 glki6. elevendash is free software under the GNU Affero Gener
 comes with its full source code under the same licence. If you change it and let others use it over a network, offer
 them its source code too.
 
-The bundled D3 chart library is under the ISC licence, and the Windows app's pypdf and the site's fonts under their
-own licences; see `THIRD_PARTY_NOTICES.md`.
+The bundled D3 chart library is under the ISC licence. The Windows app's pypdf and the fonts of the dashboard and the
+site are under their own licences; see `THIRD_PARTY_NOTICES.md`.

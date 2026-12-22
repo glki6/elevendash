@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -129,6 +130,19 @@ class AppServer(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/settings', headers={'Content-Length': '-1'})[0], 400)
         self.assertEqual(self.call('GET', '/api/status', key=False, headers={'X-Elevendash': 'café'})[0], 403)
 
+    def test_4b_a_refusal_keeps_its_reason(self):
+        """A file is refused by its name, before it has come in. The bar still gets the reason, not a cut connection."""
+        with socket.create_connection(('127.0.0.1', self.port), timeout=20) as c:
+            c.sendall(f'POST /api/upload?name=notes.txt HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n'
+                      f'X-Elevendash: {self.app.token}\r\nContent-Length: 200000\r\n\r\n'.encode('ascii'))
+            time.sleep(0.3)                     # the answer is out, the file is not in yet
+            c.sendall(b'x' * 200_000)
+            time.sleep(0.1)
+            with c.makefile('rb') as f:
+                answer = f.read().decode('utf-8')
+        self.assertIn('400', answer.split('\r\n')[0])
+        self.assertIn('not a game log name', answer)
+
     def test_5_import_files(self):
         for name in self.names:
             self.assertEqual(self.upload(name)[0], 200)
@@ -156,12 +170,53 @@ class AppServer(unittest.TestCase):
         notes = {'2026-01-29 15:00:00': {'text': 'Long backhand returns', 'at': '2026-01-29T16:00:00'},
                  'empty': {'text': '   '}, 'junk': 5,
                  'journal|2026-01-29|equipment|k1': {'text': 'New rubber', 'at': '2026-01-29T16:05:00'}}      # a journal entry
-        self.assertEqual(self.call('PUT', '/api/notes', notes)[0], 200)
+        self.assertEqual(self.call('PATCH', '/api/notes', notes)[0], 200)
         got = self.call('GET', '/api/notes')[1]
         self.assertEqual(list(got), ['2026-01-29 15:00:00', 'journal|2026-01-29|equipment|k1'])
         self.assertEqual(got['journal|2026-01-29|equipment|k1']['text'], 'New rubber')
         self.assertEqual(got['2026-01-29 15:00:00']['text'], 'Long backhand returns')
         self.assertTrue(os.path.isfile(os.path.join(self.ws.root, app.NOTES)))
+        # another page writes one note and removes one: the note it does not name stays
+        self.assertEqual(self.call('PATCH', '/api/notes', {'goal|k2': {'text': 'Ten rallies', 'at': ''}, '2026-01-29 15:00:00': None})[0], 200)
+        self.assertEqual(list(self.call('GET', '/api/notes')[1]), ['journal|2026-01-29|equipment|k1', 'goal|k2'])
+
+    def test_6b_a_save_cut_short_and_a_damaged_file(self):
+        """Neither costs you a note: the save is refused, and the file stays as it was."""
+        path = os.path.join(self.ws.root, app.NOTES)
+
+        def on_disk():
+            with open(path, 'rb') as f:
+                return f.read()
+        self.assertEqual(self.call('PATCH', '/api/notes', {'2026-01-29 15:00:00': {'text': 'Long backhand returns', 'at': ''}})[0], 200)
+        was = on_disk()
+        with socket.create_connection(('127.0.0.1', self.port), timeout=20) as c:      # the page goes away between a save's headers and its body
+            c.sendall(f'PATCH /api/notes HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n'
+                      f'X-Elevendash: {self.app.token}\r\nContent-Length: 900\r\n\r\n'.encode('ascii'))
+            c.shutdown(socket.SHUT_WR)
+            with c.makefile('rb') as f:
+                self.assertIn(b'400', f.readline())
+        self.assertEqual(on_disk(), was)
+        with open(path, 'wb') as f:
+            f.write(was[:-9])
+        self.assertEqual(self.call('PATCH', '/api/notes', {'goal|k3': {'text': 'One more', 'at': ''}})[0], 400)
+        self.assertEqual(on_disk(), was[:-9])
+        os.remove(path)
+
+    def test_6c_saves_and_reads_at_the_same_moment(self):
+        """Two tabs, or the phone and the computer: every note is there in the end, and no save or read is refused."""
+        got = []
+
+        def busy(n):
+            for k in range(6):
+                got.append(self.call('PATCH', '/api/notes', {f'{n}.{k}': {'text': f'{n} ' * 400, 'at': ''}})[0])
+                got.append(self.call('GET', '/api/notes')[0])
+        crowd = [threading.Thread(target=busy, args=(n,)) for n in range(8)]
+        for t in crowd:
+            t.start()
+        for t in crowd:
+            t.join()
+        self.assertEqual(got, [200] * (2 * 6 * 8))
+        self.assertLessEqual({f'{n}.{k}' for n in range(8) for k in range(6)}, set(self.call('GET', '/api/notes')[1]))
 
     def test_7_settings(self):
         self.assertEqual(self.call('POST', '/api/settings', {'hand': 'both'})[0], 400)

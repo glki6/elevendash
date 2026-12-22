@@ -155,13 +155,15 @@
   };
 
   // Printing (the page's Save as PDF button, or the browser's own Print): the look and language on screen, every
-  // section open, the charts redrawn at the printed width, then back as it was.
+  // section open, the charts redrawn at the printed width. Then all of it drawn again as it was, with the sections that
+  // were open and at the place it was scrolled to.
+  const folds = () => [...document.querySelectorAll('details')];
   let printing = null;
   const enterPrint = () => {
     if (printing || PDF) return;
-    printing = {opened: [...document.querySelectorAll('details:not([open])')]};
+    printing = {open: folds().map((d) => d.open), at: scrollY};
     root.classList.add('pdf');
-    printing.opened.forEach((d) => (d.open = true));
+    folds().forEach((d) => (d.open = true));
     runAll();
   };
   const leavePrint = () => {
@@ -169,8 +171,10 @@
     const p = printing;
     printing = null;
     root.classList.remove('pdf');
-    p.opened.forEach((d) => (d.open = false));
     runAll();
+    flush();
+    folds().forEach((d, i) => (d.open = p.open[i]));
+    scrollTo(0, p.at);
   };
   window.addEventListener('beforeprint', enterPrint);
   window.addEventListener('afterprint', leavePrint);
@@ -213,6 +217,7 @@
         if (f) document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => call(() => f(el), name));
         return;
       }
+      if (draws.has(name)) errors.push(name + ': two drawings share this name');
       draws.set(name, fn);
     },
     // a listener runs now and again whenever a parameter, the width or the data changes
@@ -263,14 +268,16 @@
     document.body.prepend(p);
     root.dataset.edDrawn = 'old';
   };
+  // The drawings measure their words, so the file's own typefaces are in before the first one is drawn. A browser that
+  // will not have one draws with its own.
+  const typefaces = () => Promise.allSettled([...document.fonts].map((f) => f.load()));
   window.__elevendash = {
     page: (fn) => pages.push(fn),
     start() {
       const first = [...packed].filter(([, b]) => !b.lazy).map(([id]) => id);
-      if (!first.length) return begin();             // plain data: draw now, in this very task
-      if (typeof DecompressionStream !== 'function') return tooOld();
+      if (first.length && typeof DecompressionStream !== 'function') return tooOld();
       first.forEach((id) => (packed.get(id).state = 'loading'));
-      Promise.all(first.map(unpack)).then(begin, (e) => {
+      Promise.all([typefaces(), ...first.map(unpack)]).then(begin, (e) => {
         errors.push('data: ' + e.message);
         tooOld();
       });

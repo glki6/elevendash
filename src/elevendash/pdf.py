@@ -44,7 +44,7 @@ def make_pdf(build_dir, out_pdf, videos=False, theme='dark', lang='en'):
         raise RuntimeError('no Chrome, Edge or Chromium found to print the PDF (set ELEVENDASH_CHROME to its path)')
     work = tempfile.mkdtemp(prefix='elevendash-pdf-')
     try:
-        # plain data: the page is drawn the moment it opens, so the print cannot come before the data
+        # plain data: the page is drawn as soon as its typefaces are in, well before the print (the budget below)
         page = build_site(build_dir, os.path.join(work, 'index.html'), videos=videos, theme=theme, lang=lang, pack=False)
         tmp_pdf = os.path.join(work, 'report.pdf')
         url = pathlib.Path(page).as_uri() + '?pdf=1'

@@ -136,6 +136,7 @@ def main():
     ap.add_argument('--browser', choices=('chrome', 'firefox', 'all'), default='chrome')
     ap.add_argument('--timeout', type=int, default=120)
     a = ap.parse_args()
+    sys.stdout.reconfigure(errors='backslashreplace')       # piped output is cp1252 on Windows, and what a failed check found may be Chinese
     with open(a.site, encoding='utf-8') as f:
         html = f.read()
     with open(os.path.join(HERE, 'test.js'), encoding='utf-8') as f:
@@ -148,6 +149,7 @@ def main():
     try:
         with open(os.path.join(folder, 'index.html'), 'w', encoding='utf-8') as f:
             f.write(html[:i] + '<script>\n' + test + '\n</script>' + html[i:])
+        shutil.copy(os.path.join(HERE, '..', '..', 'src', 'elevendash', 'web', 'app-head.js'), folder)       # test.js opens a page of the app with it
         results = []
         srv = serve(folder, results)
         url = f'http://127.0.0.1:{srv.server_address[1]}/index.html'

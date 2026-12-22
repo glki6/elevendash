@@ -4,7 +4,12 @@
   const errs = [];
   window.addEventListener('error', (e) => errs.push(String(e.message)));
   window.addEventListener('unhandledrejection', (e) => errs.push('rejection: ' + String(e.reason)));
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The page draws a change in the next frame, and a busy computer can be late with it: so a wait ends with a frame,
+  // or two seconds later when the browser draws none.
+  const wait = (ms) => new Promise((r) => setTimeout(() => {
+    requestAnimationFrame(() => r());
+    setTimeout(r, 2000);
+  }, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => [...document.querySelectorAll(s)];
   const until = async (fn, ms = 15000) => {
@@ -155,14 +160,15 @@
         Math.round(y0) + ' to ' + Math.round(window.scrollY));
       if (barTab) barTab.blur();
       window.scrollTo(0, 0);
-      // motion: the area that comes on screen has settled within a second, and the line sits under its tab
+      // motion: the area that comes on screen has settled within a second, and the line and its ball stand at its tab
       ER.go({area: 'coaching', part: ''});
-      const moving = () => q('#area-coaching').getAnimations({subtree: true}).filter((x) => ['er-rise', 'er-sweep'].includes(x.animationName) && x.playState === 'running').length;
+      const moving = () => q('#area-coaching').getAnimations({subtree: true}).filter((x) => ['er-rise', 'er-roll', 'er-trail'].includes(x.animationName) && x.playState === 'running').length;
       const began = moving();
       await wait(1000);
       const line = q('.er-areas .er-ink'), tab = q('.er-areatab[aria-current=page]');
-      const under = !tab.offsetWidth || (!!line && Math.abs(line.getBoundingClientRect().left - tab.getBoundingClientRect().left) < 2
-        && Math.abs(line.getBoundingClientRect().width - tab.offsetWidth) < 2);
+      const middle = tab.getBoundingClientRect().left + tab.offsetWidth / 2;
+      const wide = line ? 100 * new DOMMatrixReadOnly(getComputedStyle(line, '::before').transform).a : 0;       // its line is 100 px, stretched
+      const under = !tab.offsetWidth || (!!line && Math.abs(line.getBoundingClientRect().left - middle) < 2 && Math.abs(wide - tab.offsetWidth) < 1);
       const calmed = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       check('motion: an area rises into place and settles', (calmed || began > 0) && moving() === 0 && under && getComputedStyle(q('#area-coaching h1')).opacity === '1',
         began + ' moving at first, ' + moving() + ' after a second');
@@ -187,6 +193,13 @@
       const cameBack = await until(() => !aside(), 2000);
       await wait(400);
       const footAgain = atFoot() && getComputedStyle(bot).opacity === '1';
+      // it comes back at the end of the page, and stands on the edge there as well
+      window.scrollTo(0, root.scrollHeight);
+      await until(() => !aside(), 2000);
+      await wait(400);
+      const footLast = !aside() && atFoot();
+      window.scrollTo(0, 700);
+      await wait(100);
       window.scrollTo(0, 1300);
       await until(() => aside(), 2000);
       ER.go({area: 'coaching', part: ''});
@@ -195,8 +208,8 @@
       shell.style.maxWidth = '';
       window.scrollTo(0, 0);
       await wait(300);
-      check('areas: the phone dock stays at the foot, steps aside going down and returns going up', docked && !!wentOff && !!cameBack && footAgain && fresh,
-        'docked ' + docked + ', aside ' + !!wentOff + ', back ' + !!cameBack + ', at the foot ' + footAgain + ', shown in a new area ' + fresh);
+      check('areas: the phone dock stays at the foot, steps aside going down and returns going up', docked && !!wentOff && !!cameBack && footAgain && footLast && fresh,
+        'docked ' + docked + ', aside ' + !!wentOff + ', back ' + !!cameBack + ', at the foot ' + footAgain + ', at the end ' + footLast + ', shown in a new area ' + fresh);
       ER.go({area: 'overview', part: ''});
       await wait(60);
     }
@@ -291,7 +304,7 @@
           const key = li.id.replace(/^plan-/, ''), n = trendRows.filter((r) => r.item === key && r.value != null).length;
           const svg = li.querySelector('.er-ptrend svg');
           if (n >= 3) {
-            const pts = svg ? svg.querySelectorAll('circle').length - 1 : -1;     // the ring that follows the pointer is the extra one
+            const pts = svg ? svg.querySelectorAll('.er-pt').length : -1;     // not the ring at the target, nor the one that follows the pointer
             if (pts !== n) wrong.push(key + ': ' + pts + ' points for ' + n + ' sessions');
           } else if (!noChart(li)) wrong.push(key + ': ' + n + ' sessions, and no note saying why there is no chart');
         }
@@ -378,7 +391,8 @@
       let bad = '', withRow = 0, without = 0;
       qa('#plan-items .er-pitem, #plan-keep .er-pitem').forEach((li) => {
         const key = li.id.replace(/^plan-/, ''), r = plan.find((x) => x.key === key), m = r && presetOf(r);
-        const fold = [...li.querySelectorAll('details.er-more')].find((d) => d.querySelector('.er-bm'));
+        const fold = [...li.querySelectorAll('details.er-more')].find((d) => d.querySelector('.er-bm')), drill = li.querySelector('.er-pdrill');
+        if (drill && /Train this picks it for the ball machine/.test(drill.textContent) !== !!m) bad += ' ' + key + ': its drill and Train this';
         if (!m) {
           without += 1;
           const note = li.querySelector('.er-pnopreset');
@@ -398,6 +412,16 @@
         if (cols !== 1 || speed.length !== (m.speed || m.speedSpread ? 1 : 0) || speed.some((v) => Math.abs(v - m.speed) > 0.006)
           || tb.length !== (m.tb || m.tbSpread ? 1 : 0) || tb.some((v) => Math.abs(v - m.tb) > 0.06)) bad += ' ' + key + ': numbers';
       });
+      // a page drawn from data that v2.1.0 or older built has the words on Train this in the drill already
+      const told = 'Train this picks it for the ball machine.', drills = () => qa('#plan-items .er-pdrill').map((d) => d.textContent.split(told).length - 1), once = drills();
+      if (once.includes(1)) {
+        const rows = ER.rows('plan');
+        dash.setData('plan', rows.map((r) => (presetOf(r) ? Object.assign({}, r, {drill: r.drill + ' ' + told}) : r)));
+        await wait(200);
+        if (drills().join() !== once.join()) bad += ' older data: said ' + drills().join() + ' times';
+        dash.setData('plan', rows);
+        await wait(200);
+      }
       if (!plan.length) skip('coaching: each plan item has its ball machine preset as in the data, or says why it has none', 'the plan has no item');
       else check('coaching: each plan item has its ball machine preset as in the data, or says why it has none', !bad,
         withRow + ' with a preset, ' + without + ' without' + bad);
@@ -730,7 +754,7 @@
           await wait(350);
           if (lead()[2] && /more wins/.test(lead()[2])) bad.push('wins shown with none in the window');
           const one = note() && !note().hidden ? note().textContent : '';
-          if (one !== 'Also worse, but worth under ' + win.minGain + ' points a match: Serve heavy backspin middle long, Serve heavy backspin BH long.') bad.push('the note says "' + one.slice(0, 200) + '"');
+          if (one !== 'Also worse, but worth under ' + win.minGain + ' points a match: Returns of serves: middle, heavy backspin, long; Returns of serves: backhand side, heavy backspin, long.') bad.push('the note says "' + one.slice(0, 200) + '"');
           dash.setData(SMALL, []);
           await wait(350);
           if (!note() || !note().hidden) bad.push('the note shows with no kind in it');
@@ -764,7 +788,7 @@
         dash.setData(LAT, [{key: 'R-B-M-l-n', rank: 1, gain: 0.2, rate: 30, usual: 18, title: 'Returns of serves: middle, heavy backspin, long', short: 'Serve heavy backspin middle long'},
           {key: 'R-B-B-l-n', rank: 2, gain: 0.1, rate: 25, usual: 15, title: 'Returns of serves: backhand side, heavy backspin, long', short: 'Serve heavy backspin BH long'}]);
         await wait(350);
-        const want = 'Lately worse than balls just as fast, not yet over all your matches: Serve heavy backspin middle long, Serve heavy backspin BH long.';
+        const want = 'Lately worse than balls just as fast, not yet over all your matches: Returns of serves: middle, heavy backspin, long; Returns of serves: backhand side, heavy backspin, long.';
         if (say() !== want) bad.push('with two kinds: "' + String(say()).slice(0, 200) + '"');
         if (q('#plan-items').textContent !== items0) bad.push('the plan changed with the kinds');
         dash.setData(LAT, []);
@@ -1245,6 +1269,61 @@
       }
     }
 
+    // 4f1. two pages of one app, as on the phone and on the computer. The other is a second copy of this page with the
+    // app's own script in it, and a stand-in for the app that takes notes as app.py does
+    {
+      const held = {old: {text: 'from before', at: ''}}, list = (o) => JSON.stringify(Object.entries(o).sort());
+      const said = () => list(Object.fromEntries(Object.entries(held).map(([k, n]) => [k, n.text])));
+      const page = await (await fetch(location.pathname)).text(), head = await (await fetch('app-head.js')).text();
+      const end = page.lastIndexOf('<script>', page.indexOf('// Checks a built dashboard')), f = document.createElement('iframe');
+      f.style.cssText = 'position:absolute;left:-3000px;top:0;width:1200px;height:800px';
+      document.body.append(f);
+      const w = f.contentWindow, d = f.contentDocument;
+      d.open();
+      w.__elevendashApp = {conf: {}};
+      let cut = false;
+      w.fetch = async (path, o) => {
+        if (o.method === 'PATCH' && o.keepalive) Object.entries(JSON.parse(o.body)).forEach(([k, n]) => (n ? (held[k] = n) : delete held[k]));
+        await new Promise((r) => setTimeout(r, 30));
+        if (cut) throw new Error('the answer is lost');
+        return new Response(JSON.stringify(o.method === 'GET' ? held : {ok: true}));
+      };
+      if (end > 0) d.write(page.slice(0, end).replace('</head>', () => `<script>${head}<\/script></head>`) + '</body></html>');
+      d.close();
+      const up = await until(() => w.ER.notes.where() === 'workspace' && d.documentElement.dataset.edDrawn, 20000);
+      let both = 'the second page did not open', left = '', again = '', last = '', key = '';
+      if (up) {
+        delete held.old;
+        held.phone = {text: 'from the phone', at: ''};
+        await w.ER.notes.save('computer', 'from the computer');
+        both = said();
+        await w.ER.notes.save('computer', '');
+        left = said();
+        await w.ER.notes.save('computer', 'first');
+        cut = true;
+        await w.ER.notes.save('computer', 'second').catch(() => {});
+        cut = false;
+        await w.ER.notes.save('computer', 'first');
+        again = said();
+        await w.ER.notes.save('computer', '');
+        // the page goes away a moment after the last letter: the note is sent at once, not after another answer
+        w.ER.go({area: 'review', part: 'matches'});
+        key = w.ER.matchKey();
+        const box = d.getElementById('note-text');
+        await until(() => box.oninput && !box.disabled);
+        box.value = 'typed last';
+        box.dispatchEvent(new w.Event('input'));
+        w.location.replace('about:blank');
+        await until(() => said().includes('typed last'), 3000);
+        last = said();
+      }
+      f.remove();
+      const phone = 'from the phone';
+      check('in the app a page left open keeps the notes written on another page', both === list({phone, computer: 'from the computer'}) && left === list({phone}), both + ' mine removed: ' + left);
+      check('in the app a note whose answer was lost is sent again', again === list({phone, computer: 'first'}), again);
+      check('in the app a note typed just before the page closes is kept', last === list({phone, [key]: 'typed last'}), last);
+    }
+
     // 4g. personal records: each is the best of its kind at the level shown, counted again here
     {
       const r = await until(() => ER.records()), d = ER.shots.data(), L = ER.level();
@@ -1271,7 +1350,7 @@
       } else {
         const last = f.rows[f.rows.length - 1], win = f.at.slice(-f.W), under = win.filter((x) => x.v <= last.lo).length;
         const ok = last.lo <= last.mid && under >= Math.floor(f.W / 4) && under <= Math.ceil(f.W / 2) && f.rows.length === f.at.length - f.W + 1
-          && qa('#chart-floor svg path').length === 2 && qa('#chart-floor svg circle').length >= f.at.length
+          && qa('#chart-floor svg path:not(.er-glow):not(.er-mesh)').length === 2 && qa('#chart-floor svg .er-pt').length === f.at.length
           && (!f.move || (f.move.a + f.move.b >= f.W / 2 - 1 && [-1, 0, 1].includes(f.move.clear)));
         check('your floor: the lower quarter of the last matches', ok, `${f.at.length} matches, ${under} of ${f.W} at or under the floor`);
       }
@@ -1323,7 +1402,7 @@
       const btns = qa('[data-draw="end-play"]');
       const wrong = btns.filter((b) => {
         const row = ins.find((r) => r.key === L + '|' + b.dataset.end), a = ER.ends.points(b.dataset.end);
-        return !row || !a || a.length !== row.n || b.hidden !== !a.some((o) => o.p.hits > 0);
+        return !row || !a || a.length !== row.n || b.classList.contains('er-gone') !== !a.some((o) => o.p.hits > 0);
       }).map((b) => b.dataset.end + ' ' + (ER.ends.points(b.dataset.end) || []).length);
       check('How points end: each Replay holds the points its bar counts', btns.length === 11 && !wrong.length, wrong.join('; ') || btns.length + ' rows');
       const listing = () => ER.replay.listing();
@@ -1426,19 +1505,29 @@
     }
 
     // 5d. findings that open their evidence: the lost points on your miss (as many as the finding's rows of How you lose
-    //     points add up to) and the shots behind the sidespin finding (as many as it compared, landing as often)
+    //     points add up to) and the shots behind the sidespin finding (as many as it compared, landing as often). They are
+    //     about the main level: with another one picked they name it, and open the same evidence
     {
-      const L = ER.level(), ins = ER.rows('insights') || [], fs = ER.rows('findings') || [];
+      const L = ER.mainLevel(), ins = ER.rows('insights') || [], fs = ER.rows('findings') || [];
       const wrong = [];
       const mr = fs.find((r) => r.key === 'misses'), mb = q('[data-find-go="misses"]');
       const yours = ins.find((r) => r.key === L + '|lost|yourMisses');
+      const from = q('#findings > p'), other = (ER.rows('matches') || []).find((m) => m.vs === 'AI' && m.level !== L), was = dash.params().level, quiet = from.hidden;
+      if (!other) skip('with another level picked the findings name their own', 'matches at one level only');
+      else {
+        ER.go({area: 'tactics', part: 'points'});
+        dash.setParams({level: other.level});
+        const says = await until(() => seen(from) && !from.closest('.er-aside') && from.innerText.includes('level-' + L + ' '), 3000);
+        check('with another level picked the findings name their own', quiet && !!says, (quiet ? '' : 'said with its own level picked too; ') + (says ? from.innerText : 'no level named'));
+      }
       if (mr) {
         const a = ER.missPoints();
         if (!mb) wrong.push('misses: no button');
         else if (!a || !yours || a.length !== yours.n) wrong.push(`misses: ${a ? a.length : '-'} points, the bars ${yours ? yours.n : '-'}`);
         else {
           mb.click();
-          const got = await until(() => ER.replay.listing() && ER.replay.listing().n === a.filter((o) => o.p.hits > 0).length && ER.viewer.isOpen(), 10000);
+          const play = a.filter((o) => o.p.hits > 0);
+          const got = await until(() => ER.replay.listing() && ER.replay.listing().n === play.length && shown() === play[0].p.key && ER.viewer.isOpen(), 10000);
           if (!got) wrong.push('misses: the list did not start');
           ER.viewer.close();
           await until(() => !q('#viewer #match-replay'), 3000);
@@ -1459,6 +1548,8 @@
         }
       } else if (sb) wrong.push('sidespin: a button for a finding that left shots out');
       check('Findings open their evidence: points and shots as counted', !wrong.length && (!!mr || !!sr), wrong.join('; ') || [mr && 'misses', sr && 'sidespin'].filter(Boolean).join(', '));
+      dash.setParams({level: was});
+      await wait(200);
     }
 
     // 6. the 3D replay, and back
@@ -1485,7 +1576,7 @@
     await wait(200);
 
     // 7b. one way for each thing, and no dead ends (2026-12-09): one axis rule for rate charts; every "go to a card" link
-    // has the arrow; an area's line is smaller than the headings it introduces; each tab group slides one highlight to
+    // has the arrow; a page's headline is larger than the headings under it; each tab group slides one highlight to
     // its pressed tab; controls keep to two timings; a chart is one Tab stop whose arrow keys show its points; a Find
     // shots option says how many shots it leaves, and no shots left offers the way out; the words say what the shot
     // metrics are
@@ -1501,16 +1592,20 @@
       ER.go({area: 'coaching', part: ''});
       await wait(400);
       const links = qa('.er-bmgo, .er-phhead a').filter(seen);
-      const plain = links.filter((a) => getComputedStyle(a, '::after').content !== '" →"' || getComputedStyle(a).textDecorationLine !== 'none');
+      const plain = links.filter((a) => !/^"\s→"$/.test(getComputedStyle(a, '::after').content) || getComputedStyle(a).textDecorationLine !== 'none');
       check('every "go to a card" link has the arrow look', !plain.length, links.length + ' links' + (plain.length ? '; ' + plain.length + ' without' : ''));
       const lede = q('#area-coaching .er-areahead h1'), h2 = qa('#area-coaching h2').find(seen);
       const ls = lede ? parseFloat(getComputedStyle(lede).fontSize) : 0, hs = h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0;
-      check("an area's line is smaller than the headings it introduces", ls && hs && ls < hs, ls + ' px under ' + hs + ' px');
+      check("a page's headline is larger than the headings under it", ls && hs && ls > hs, ls + ' px over ' + hs + ' px');
       const groups = qa('.er-tabs').filter((g) => seen(g) && g.querySelector(':scope > .er-tab[aria-pressed="true"]'));
       const off = groups.filter((g) => {
         const on = g.querySelector(':scope > .er-tab[aria-pressed="true"]'), b = getComputedStyle(g, '::before');
         const m = new DOMMatrixReadOnly(b.transform === 'none' ? undefined : b.transform);
-        return !g.classList.contains('er-thumbed') || g.classList.contains('er-thnone') || Math.abs(m.e - on.offsetLeft) > 1 || Math.abs(parseFloat(b.width) - on.offsetWidth) > 1;
+        // an area's parts: a line and the ball at the middle of the pressed tab, on its lower edge; elsewhere its fill
+        const middle = on.offsetLeft + on.offsetWidth / 2, ball = getComputedStyle(g, '::after').translate.split(' ').map(parseFloat);
+        const there = g.closest('.er-parts') ? Math.abs(m.e - middle) < 1 && Math.abs(ball[0] - middle) < 1 && Math.abs(ball[1] - on.offsetTop - on.offsetHeight) < 1
+          : Math.abs(m.e - on.offsetLeft) <= 1 && Math.abs(parseFloat(b.width) - on.offsetWidth) <= 1;
+        return !g.classList.contains('er-thumbed') || g.classList.contains('er-thnone') || !there;
       });
       check('each tab group has one highlight, on its pressed tab', groups.length && !off.length,
         groups.length + ' groups' + (off.length ? '; off: ' + off.map((g) => g.id || g.getAttribute('aria-label') || g.className).join(', ') : ''));
@@ -1519,10 +1614,30 @@
           const e = q(sel);
           return e ? getComputedStyle(e).transitionDuration.split(',').map((d) => parseFloat(d)) : [];
         };
-        const tab = dur('.er-areatab'), ink = dur('.er-inked .er-ink.on');
-        check('controls keep to two timings: 150 ms for a colour, 220 ms for a movement', tab.length && tab.every((d) => d === 0.15) && ink.length && ink.every((d) => d === 0.22),
-          'area tab ' + tab.join(',') + ' s; its underline ' + ink.join(',') + ' s');
+        const tab = dur('.er-areatab'), ink = dur('.er-inked .er-ink.on'), pills = qa('.er-tabs.er-thmove').find((g) => !g.closest('.er-parts'));
+        const pill = pills ? parseFloat(getComputedStyle(pills, '::before').transitionDuration) : 0;
+        check('controls keep to two timings, 150 ms for a colour and 220 ms for a movement; the ball flies for 360', tab.length && tab.every((d) => d === 0.15) && pill === 0.22 && ink.length && ink.every((d) => d === 0.36),
+          'area tab ' + tab.join(',') + ' s; a highlight ' + pill + ' s; the ball ' + ink.join(',') + ' s');
+        // opened from the menu an area comes in whole; from a page tab the title and the tabs stay where they are
+        const comes = (part) => {
+          ER.go({area: 'progress', part});
+          return ['.er-areahead', '.er-section:not(.er-off)'].map((s) => getComputedStyle(q('#area-progress > ' + s)).animationName).join('+');
+        };
+        ER.go({area: 'tactics', part: ''});
+        const came = [comes('results'), comes('records')];
+        check('a page tab leaves the title and the tabs in place', came.join() === 'er-rise+er-rise,none+er-rise', came.join(', '));
       }
+      ER.go({area: 'tactics', part: 'points'});
+      await wait(400);
+      const text = q('#area-tactics .er-key details');
+      if (text) {
+        text.open = true;
+        ER.go({part: 'serves'});
+        await wait(400);
+        ER.go({part: 'points'});
+        await wait(400);
+        check('an opened finding stays open', text.isConnected && text.open, text.isConnected ? (text.open ? 'open' : 'shut') : 'drawn anew');
+      } else skip('an opened finding stays open', 'no finding here');
 
       ER.go({area: 'progress', part: ''});
       const box = await until(() => {
@@ -1542,6 +1657,8 @@
       // a chart is a Tab stop only while it has points to step through: one day of play draws none
       if (!box && (ER.rows('days') || []).length < 2) skip('a chart is one Tab stop, and an arrow key shows a point', 'the progress chart has one day');
       else check('a chart is one Tab stop, and an arrow key shows a point', box && box.tabIndex === 0 && tipped, box ? (tipped ? 'tip shown' : 'no tip') : 'no chart stop');
+      const inOrder = ['.er-glow', '[style*="er-under"]', '.er-halo', '.er-now'].map((s) => '#chart-progress ' + s).join(), painted = qa(inOrder).map((e) => e.matches('.er-now'));
+      check('nothing is painted over the ball at a line\'s end', painted.includes(true) && !painted.slice(painted.indexOf(true)).includes(false), painted.map((b) => (b ? 'ball' : '-')).join(' '));
 
       ER.go({area: 'shots', part: 'explorer'});
       await wait(400);
@@ -1650,12 +1767,15 @@
       });
       await wait(400);
       // one area is on screen at a time: read them all
-      let text = '';
+      let text = '', own = '';
       for (const a of qa('.er-area')) {
         ER.go({area: a.dataset.area, part: ''});
         await wait(150);
         text += '\n' + page.innerText;
+        own = own || (seen(q('#brief')) ? q('#brief').innerText : '');
       }
+      check('online: your own AI stays your own AI', /own AI/i.test(own) && !/opponent/i.test(own), own.slice(0, 60));
+      if (own) text = text.split(own).join('');
       ER.go({area: 'progress', part: ''});
       await wait(150);
       kept.forEach((k) => {
@@ -1686,6 +1806,225 @@
         }
       }
       check('no broken numbers in the text or the drawings', hits.length === 0, hits.slice(0, 4).join(' | '));
+    }
+
+    // 8c. the look (2026-12-22): one headline a page; the score; bars, balls and rings on one scale; the misses as piles;
+    // the longest rally; Older and Newer at their ends; the file's own typefaces; and the page on paper
+    {
+      const bare = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+      const twice = [], bald = [];
+      let pages = 0;
+      for (const a of qa('.er-area')) {
+        const name = a.querySelector('.er-areaname').textContent, tabs = [...a.querySelectorAll('.er-parts button[data-part]')];
+        for (const [part, tab] of tabs.length ? tabs.map((b) => [b.dataset.part, b.textContent]) : [['', name]]) {
+          ER.go({area: a.dataset.area, part});
+          await wait(50);
+          const heads = [a.querySelector('.er-areasay'), ...[...a.querySelectorAll('h2,h3')].filter((h) => seen(h) && !h.closest('.er-aside,.er-off'))].map((h) => bare(h.innerText));
+          pages += 1;
+          heads.forEach((w, i) => {
+            if (bare(name) === w || bare(tab) === w || heads.indexOf(w) !== i) twice.push(a.dataset.area + '/' + part + ': ' + w);
+          });
+          a.querySelectorAll('.er-chart[data-draw]').forEach((c) => {
+            if (seen(c) && !c.closest('.er-off') && !c.querySelector('svg') && !c.classList.contains('er-few')) bald.push(c.id || c.dataset.draw);
+          });
+        }
+      }
+      ER.go({area: 'shots', part: 'explorer'});
+      qa('#sx-look [data-look]').forEach((b) => {
+        const say = q('.er-sxlooks > [data-look="' + b.dataset.look + '"] > h4').textContent, of = (s) => bare(s).split(' ');
+        if (of(b.textContent).every((w) => of(say).includes(w))) twice.push('Look at: ' + bare(say));
+      });
+      check('one headline a page, and no title says the menu, the tab or another title again', pages > 15 && !twice.length, pages + ' pages' + (twice.length ? '; twice: ' + twice.slice(0, 4).join(', ') : ''));
+      check('no chart is left without its drawing', !bald.length, bald.join(', '));
+
+      const scores = qa('.er-score').filter((s) => s.querySelector('.er-dash')), dim = scores.filter((s) => {
+        const [you, them] = [s.querySelector('b'), s.querySelector('.er-los')].map((e) => parseFloat(e.textContent.replace(/,/g, '')));
+        return Number.isFinite(you + them) && s.classList.contains('lost') !== them > you;
+      });
+      check('a score is bright on the side that won, and reads "to" between its numbers', scores.length > 3 && !dim.length && scores.every((s) => s.querySelector('.er-dash').getAttribute('aria-label') === 'to'),
+        scores.length + ' scores, ' + dim.length + ' wrong');
+
+      // the bars of a list have the same length to run and their numbers stand under each other, with or without a Replay
+      ER.go({area: 'tactics', part: 'points'});
+      await wait(900);
+      const spread = (v) => Math.max(...v) - Math.min(...v), at = (e) => e.getBoundingClientRect();
+      const lists = qa('.er-bars').filter((b) => seen(b) && b.querySelector('.er-prow')).map((b) => [...b.querySelectorAll('.er-prow .er-meter')].filter((m) => m.querySelector('.er-track')));
+      check('the bars of a list have the same length to run, and their numbers one column', lists.length === 2 && lists.every((l) => l.length > 3 && spread(l.map((m) => at(m.querySelector('.er-track')).width)) < 1
+        && spread(l.map((m) => at(m.querySelector('.er-val')).left)) < 1), lists.map((l) => l.length + ' bars').join(', '));
+      // a Replay beside a bar is named after its row as this side words it: the markup holds the other side's words too
+      const sides = qa('[data-side]').filter(seen).map((b) => b.dataset.side), off = [];
+      let named = 0;
+      for (const s of sides.length ? sides : ['']) {
+        if (s) {
+          q('[data-side="' + s + '"]').click();
+          await until(() => q('.er-page').classList.contains('er-people') === (s === 'people'), 8000);
+          await wait(900);
+        }
+        qa('.er-prow button[aria-label]').filter(seen).forEach((b) => {
+          const row = b.closest('.er-row').querySelector('span').innerText.replace(/\s+/g, ' ').trim(), says = b.getAttribute('aria-label');
+          named += 1;
+          if (says !== ER.tr('Replay these points: {0}', row)) off.push(says);
+        });
+      }
+      if (sides.length) q('[data-side="ai"]').click();
+      await until(() => !sides.length || !q('.er-page').classList.contains('er-people'), 8000);
+      if (!named) skip('each Replay is named after its row, on both sides', 'no points to replay');
+      else check('each Replay is named after its row, on both sides', !off.length, named + ' buttons' + (off.length ? '; ' + off.slice(0, 2).join('; ') : ''));
+      // the ball ends its bar and the ring stands at what it is compared with, on one scale: 40 is twice as far as 20
+      ER.go({area: 'progress', part: 'compare'});
+      await wait(900);
+      const pairs = qa('.er-cmp').filter((c) => seen(c) && c.querySelector('.er-ref') && !c.querySelector('.er-none')).map((c) => {
+        const x0 = at(c.querySelector('.er-track')).left, fill = c.querySelector('.er-fill'), ring = c.querySelector('.er-ref');
+        return [(at(fill).right - x0) / parseFloat(fill.style.width), (at(ring).left + at(ring).width / 2 - x0) / parseFloat(ring.style.left)];
+      });
+      check('a ball and the ring it is compared with stand on one scale', pairs.length > 4 && pairs.every(([a, b]) => Math.abs(a - b) * 100 < 1.5), pairs.length + ' bars');
+
+      // the misses as piles of small balls: one ball a miss, or as many as the legend says when a pile would not fit
+      ER.go({area: 'shots', part: 'misses'});
+      const piles = [];
+      for (const scope of ['recent', 'all']) {
+        q('#sx-scope [data-scope="' + scope + '"]').click();
+        await wait(250);
+        const per = Number((q('[data-draw="sx-heap"]').textContent.match(/about ([\d,]+)/) || ['', '1'])[1].replace(/,/g, ''));
+        qa('[data-draw="sx-groups"] > li').forEach((li) => {
+          const svg = li.querySelector('.er-heap'), of = (w) => Number(((li.querySelector('.er-heaprow p') || {textContent: ''}).textContent.replace(/,/g, '').match(new RegExp('(\\d+) ' + w)) || [0, 0])[1]);
+          if (!svg) return;
+          const want = [of('into the net'), of('on your own side') + of('short of the net'), of('long'), of('wide'), of('not reached')].reduce((s, n) => s + (n ? Math.max(1, Math.round(n / per)) : 0), 0);
+          const balls = [...svg.querySelectorAll('circle')], out = balls.filter((c) => Number(c.getAttribute('cx')) < 1.9 || Number(c.getAttribute('cx')) > 154.1 || Number(c.getAttribute('cy')) < 1.9);
+          piles.push(balls.length === want && !out.length ? '' : scope + ': ' + balls.length + ' balls for ' + want + ', ' + out.length + ' outside');
+        });
+      }
+      q('#sx-scope [data-scope="recent"]').click();
+      if (!piles.length) skip('each miss is a ball in its pile, as many as the legend says', 'no kind of ball stands out');
+      else check('each miss is a ball in its pile, as many as the legend says', piles.every((p) => !p), piles.length + ' rows' + (piles.some(Boolean) ? '; ' + piles.filter(Boolean).slice(0, 3).join('; ') : ''));
+
+      // Older and Newer: the one that leads nowhere says so, does nothing and keeps the focus
+      ER.go({area: 'review', part: 'sessions'});
+      const days = ER.rows('sessions'), older = q('#session-prev'), newer = q('#session-next'), spent = (b) => b.getAttribute('aria-disabled') === 'true';
+      if (days.length < 2) skip('Older and Newer say when there is nothing further', 'one session');
+      else {
+        ER.set({session: days[days.length - 1].key});
+        const end = await until(() => spent(newer) && !spent(older), 3000);
+        newer.focus();
+        newer.click();
+        await wait(100);
+        const kept = ER.sessionKey() === days[days.length - 1].key && document.activeElement === newer;
+        ER.set({session: days[0].key});
+        const start = await until(() => spent(older) && !spent(newer), 3000);
+        ER.set({session: days[days.length - 1].key});
+        await until(() => spent(newer), 3000);
+        check('Older and Newer say when there is nothing further, and keep the focus', !!end && kept && !!start, 'newest ' + !!end + ', kept ' + kept + ', oldest ' + !!start);
+      }
+      // Jump to starts with the page's headline when that stands for the first section's title, and marks one place
+      window.scrollTo(0, 0);
+      await wait(150);
+      q('#find .er-finderbtn').click();
+      const listed = qa('#find .er-findermenu button');
+      check("Jump to starts with the page's headline and marks where you are", listed.length && bare(listed[0].textContent) === bare(q('#area-review .er-areasay').textContent)
+        && listed.filter((b) => b.hasAttribute('aria-current')).length === 1 && listed[0].hasAttribute('aria-current'), listed.slice(0, 2).map((b) => b.textContent).join(' / '));
+      q('#find .er-finderbtn').click();
+
+      // the longest rally of the last session: its shots, counted again; it plays when asked and stops when asked
+      ER.go({area: 'overview', part: ''});
+      const mine = new Set(ER.rows('matches').filter((m) => m.session === days[days.length - 1].key).map((m) => m.key));
+      const most = Math.max(0, ...ER.rows('points').filter((p) => mine.has(p.match)).map((p) => p.hits)), host = q('[data-draw="longest-rally"][data-scope="last"]');
+      if (most < 2) skip('the longest rally: its shots counted, played and stopped when asked', 'no rally in the last session');
+      else {
+        const ball = await until(() => host.querySelector('.ball')), on = () => host.querySelector('.er-rpic').classList.contains('on'), where = () => ball.getAttribute('cx') + ',' + ball.getAttribute('cy');
+        const play = host.querySelector('.er-rbtn'), label = () => play.querySelector('.er-swap > :not(.off)').textContent;
+        await wait(1000);
+        if (on()) play.click();
+        const rest = where(), shut = label();
+        play.click();
+        const plays = await until(() => on() && where() !== rest, 2000), said = label();
+        play.click();
+        check('the longest rally: its shots counted, played and stopped when asked', host.querySelector('dd').textContent.startsWith(most + ' ') && !!plays && shut === 'Play the rally' && said === 'Stop' && !on() && where() === rest
+          && [...host.querySelectorAll('.er-rend')].map((e) => e.textContent).join() === 'You,AI', most + ' shots; ' + shut + ', ' + said + ', at rest again ' + (where() === rest));
+        // Watch in 3D: this window is in 3D, its next point too, and the view picked before is back when it closes
+        const picked = () => q('#replay-view [aria-pressed="true"]').dataset.view, deep = () => picked() === '3d' && !!q('#viewer #chart-replay svg.er-r3d'), first = picked();
+        [...host.querySelectorAll('.er-rbtn')].pop().click();
+        const opened = await until(deep, 6000);
+        q('#replay-prev').click();
+        await wait(300);
+        const still = deep();
+        q('#viewer-close').click();
+        ER.go({area: 'review', part: 'replay'});
+        const back = await until(() => picked() === first && q('#match-replay #chart-replay svg') && !q('#chart-replay svg.er-r3d'), 4000);
+        check('Watch in 3D opens the rally in 3D and gives your own view back when it closes', first === '2d' && !!opened && still && !!back,
+          [first, 'opened ' + !!opened, 'next ' + still, 'after ' + picked() + (back ? '' : ', drawn in 3D')].join(', '));
+      }
+
+      // the typefaces are part of the file, and nothing is fetched from another place
+      const plain = (f) => f.replace(/["']/g, '').trim(), faces = [...document.fonts], away = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => !/^(data|blob):/.test(u) && !u.startsWith(location.origin));
+      const used = ['#area-overview .er-areasay', '#area-overview .er-muted', '.er-score b'].map((s) => plain(getComputedStyle(q(s)).fontFamily.split(',')[0]));
+      check("the page is set in the file's own typefaces, and nothing comes from elsewhere", new Set(used).size === 2 && used.every((u) => faces.some((f) => plain(f.family) === u)) && faces.every((f) => f.status === 'loaded') && !away.length,
+        used.join(', ') + '; ' + faces.map((f) => plain(f.family) + ' ' + f.weight + ' ' + f.status).join(', ') + (away.length ? '; ' + away.slice(0, 2).join(' ') : ''));
+
+      // a rule that looks into a box (:has) has the browser restyle the whole box at every small change inside it, and a
+      // colour of its own for selected text does that for every word: a moving picture then costs five times as much
+      const dear = [], look = (list) => [...list].forEach((r) => {
+        if (/:has\((?!> \.er-rwho)|::selection/.test(r.selectorText || '')) dear.push(r.selectorText);
+        if (r.cssRules) look(r.cssRules);
+      });
+      [...document.styleSheets].forEach((s) => look(s.cssRules));
+      check('no style rule makes every small change dear', !dear.length, dear.slice(0, 3).join(' | '));
+
+      // two drawings with one name: the later one would silently take the other's place, so it is an error
+      const e0 = window.__errors.length;
+      [0, 1].forEach(() => dash.draw('page-test', () => {}));
+      const told = window.__errors.length === e0 + 1 && /share this name/.test(window.__errors[e0]);
+      window.__errors.length = e0;
+      check('two drawings with one name are reported', told);
+
+      // printed from one part of one area: every area, every part under its own title, no button and no rally; then the
+      // page as it was, with what was open and where it was scrolled to
+      const form = q('[data-draw="ov-form"]'), tall = () => (form.querySelector('svg') || {viewBox: {baseVal: {height: 0}}}).viewBox.baseVal.height;
+      form.style.width = '460px';        // as wide on paper as on screen: the height alone tells the two apart
+      ER.go({area: 'shots', part: 'explorer'});
+      await wait(300);
+      const state = () => [ER.area(), ER.part(), bare(q('#area-shots .er-areasay').textContent), qa('.er-area').filter(seen).length, qa('.er-aside').length, root.classList.contains('pdf'), tall()].join(' | ');
+      const open = () => qa('details').map((d) => +d.open).join(''), full = q('#findings .er-more');
+      if (full) full.open = true;
+      scrollTo(0, 900);
+      const was = state(), high = tall(), folds = open(), spot = scrollY;
+      window.dispatchEvent(new Event('beforeprint'));
+      await wait(150);                   // the page is drawn as paper while the dialog is open: that can move it
+      // A PDF is read by other programs: a colour run that repeats or lets light through is pink in Firefox and gone in
+      // Windows, and so is a mask. And Firefox styles its printed copy once without the container and once with it:
+      // what differs between the two loses its place or its text
+      const boxes = qa('#dash-root :not(svg *)').filter((e) => e.getClientRects().length), called = (e) => e.getAttribute('class') || e.id || e.tagName;
+      const runs = boxes.flatMap((e) => [null, '::before', '::after'].filter((p) => {
+        const c = getComputedStyle(e, p), g = c.backgroundImage;
+        return (!p || c.content !== 'none') && ((c.maskImage || c.webkitMaskImage || 'none') !== 'none'
+          || (/gradient/.test(g) && (/repeating|rgba\(|\/ 0?\.\d|\/ 0\)/.test(g) || (/(^|, )repeat/.test(c.backgroundRepeat) && c.backgroundSize !== 'auto'))));
+      }).map((p) => called(e) + (p || '')));
+      const places = () => boxes.map((e) => {
+        const r = e.getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].map(Math.round) + ' ' + getComputedStyle(e).fontSize;
+      });
+      const held = places(), frames = boxes.filter((e) => getComputedStyle(e).containerType !== 'normal');
+      frames.forEach((e) => (e.style.containerType = 'normal'));
+      const free = places(), moved = boxes.map((e, i) => called(e) + ' ' + held[i] + ' to ' + free[i]).filter((s, i) => held[i] !== free[i]);
+      frames.forEach((e) => (e.style.containerType = ''));
+      check('on paper no colour run that a PDF reader draws wrong, and nothing follows the width', boxes.length > 1000 && frames.length > 0 && !runs.length && !moved.length,
+        boxes.length + ' boxes' + (runs.length ? '; colour runs: ' + runs.slice(0, 3).join(', ') : '') + (moved.length ? '; follow the width: ' + moved.slice(-3).join(', ') : ''));
+      const paper = {
+        areas: qa('.er-area').filter(seen).length === 6 && !qa('.er-aside').length,
+        names: qa('h1 .er-areaname').every((n) => n.offsetWidth > 1),
+        parts: ['#session', '#patterns-card', '#plan', '#shots-groups', '#shots-find'].every((s) => seen(q(s))),
+        buttons: !qa('.er-page .er-btn, .er-page .er-parts, .er-rbtn, .er-sxlist .er-sxgo').some(seen),
+        list: !!q('.er-sxlist tbody tr') && getComputedStyle(q('.er-sxlist').closest('.er-tablewrap')).overflowX === 'visible',
+        rally: !qa('[data-draw="longest-rally"]').some(seen),
+        formHeight: !high || (tall() > 0 && tall() < high),
+      };
+      window.dispatchEvent(new Event('afterprint'));
+      const lost = Object.keys(paper).filter((k) => !paper[k]);
+      check('printed from a live page: every part under its own title, no controls', !lost.length, lost.length ? 'wrong: ' + lost.join(', ') : was);
+      const back = await until(() => state() === was, 5000), kept = open() === folds, slid = Math.round(scrollY - spot);
+      check('after printing the page is as it was: what was open, and where it was scrolled to', !!back && kept && Math.abs(slid) < 2 && spot > 0,
+        back ? (kept ? '' : 'other sections open; ') + 'scrolled ' + slid + ' px' : was + ' became ' + state());
+      form.style.width = '';
+      ER.go({area: 'overview', part: ''});
     }
 
     // 9. nothing went wrong on the way

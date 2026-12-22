@@ -5,9 +5,9 @@ Any server that takes OpenAI's chat request works: POST <address>/chat/completio
 with choices[0].message.content. Many run on your own computer (Ollama, LM Studio, llama.cpp's llama-server, LocalAI,
 vLLM); online ones (OpenAI, OpenRouter, Groq and the like) take a key. The app sends the brief and, when the answer
 does not pass the checks, the fix message once, in the same conversation: the same text you would paste, so match data
-and passages from your own books, never log lines, tokens or account details. Set on the computer only (Coaching with
-your own AI › Connect your AI); the key never leaves the app: the page is told only that one is set, and backups and
-bug reports leave it out.
+and passages from your own books, never log lines, tokens or account details. Set on the computer only (Ask your own
+AI › Connect your AI); the key never leaves the app: the page is told only that one is set, and backups and bug
+reports leave it out.
 
 Settings, in elevendash.json: ai_url, ai_model, ai_key.
 """

@@ -346,6 +346,7 @@ class Build(unittest.TestCase):
             html = f.read()
         self.assertGreater(len(html), 300_000)
         self.assertIn('d3js.org', html)
+        self.assertIn('SIL Open Font License', html)          # like D3's, the typefaces' notice travels in the file
         self.assertNotIn('ALL-01.', html)                     # no log file names in the shared file
         self.assertIn('<title>Eleven Dashboard</title>', html)
         self.assertIn('<link rel="icon" href="data:image/svg+xml,', html)
@@ -368,6 +369,7 @@ class Translations(unittest.TestCase):
         self.assertEqual(voice.check(out=out), 0, out.getvalue())
         self.assertEqual(voice.pair("Points won on the AI's serve", 'AI 發球時的得分率'), ("Points won on your opponent's serve", '對手發球時的得分率'))
         self.assertEqual(voice.en('At level {0} over {1} ({2}, {3} points): {4} of points.'), 'Online over {1} ({2}, {3} points): {4} of points.')
+        self.assertEqual(voice.en('Connect your own AI'), 'Connect your own AI')       # the AI a brief goes to is no opponent
         page = __import__('elevendash.page', fromlist=['fill']).fill()
         self.assertIn('data-v="people"', page)
         self.assertNotIn('{{', page)

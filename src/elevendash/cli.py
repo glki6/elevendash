@@ -383,7 +383,7 @@ def do_export_logs(ws, keep='game', names=None, out=None, say=print, lang=None):
 
 def do_plan_history(ws, say=print):
     """elevendash plan --history: every plan kept, newest first: what it asked, the practice of it the logs show, and
-    how its targets went in its own time (the follow-up the app shows under Coaching with your own AI)."""
+    how its targets went in its own time (the follow-up the app shows under Ask your own AI)."""
     from . import facts, plans, practice
     recs = plans.load(ws.root)
     if not recs:
@@ -432,7 +432,7 @@ def do_ask(ws, a, say=print):
     if os.environ.get('ELEVENDASH_AI_KEY'):
         c['ai_key'] = os.environ['ELEVENDASH_AI_KEY']
     if not c.get('ai_url'):
-        say('No AI is connected: connect it in the app (Coaching with your own AI › Connect your AI), or give --url.')
+        say('No AI is connected: connect it in the app (Ask your own AI › Connect your AI), or give --url.')
         return 2
     try:
         model.endpoint(c['ai_url'])

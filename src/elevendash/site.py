@@ -17,6 +17,13 @@ FOOT_ZH = '「Eleven 儀表板」'
 # the tab's icon: the landing page's table seen from above
 ICON = "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='2' fill='%231f63c9'/%3E%3Cpath d='M3 16h26' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 3v26' stroke='%23fff' stroke-width='1' opacity='.7'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23e0700a'/%3E%3C/svg%3E\">"
 VIDEO_FIELDS = ('video', 'videoT')
+# family, weight and file: Barlow Condensed for titles and scores, Inter for the rest
+FONTS = (('Barlow Condensed', 700, 'BarlowCondensed-Bold'), ('Barlow Condensed', 800, 'BarlowCondensed-ExtraBold'),
+         ('Inter', 400, 'inter-latin-400-normal'), ('Inter', 600, 'inter-latin-600-normal'))
+# a saved dashboard travels without the licence texts next to the font files, so it says this itself
+FONT_NOTICE = '''/* Barlow Condensed: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow).
+   Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
+   Both are under the SIL Open Font License 1.1 (https://openfontlicense.org). */'''
 
 
 def _read(name):
@@ -30,6 +37,17 @@ def tokens_css(look):
     block = lambda t: ';'.join(f'{k}:{x}' for k, x in color_tokens(t).items())
     return (f':root{{{block(look["dark"])};color-scheme:dark}}\n'
             f':root[data-theme="light"]{{{block(look["light"])};color-scheme:light}}\n')
+
+
+def font_css():
+    """The page's typefaces (web/fonts, with their licences), written into the file like everything else."""
+    rules = [FONT_NOTICE]
+    for family, weight, name in FONTS:
+        with open(os.path.join(WEB, 'fonts', name + '.woff2'), 'rb') as f:
+            data = base64.b64encode(f.read()).decode('ascii')
+        rules.append(f'@font-face{{font-family:"{family}";font-weight:{weight};'
+                     f'src:url(data:font/woff2;base64,{data}) format("woff2")}}')
+    return '\n'.join(rules) + '\n'
 
 
 def load_data(build_dir, videos=True):
@@ -69,7 +87,7 @@ def _packed(rows):
 
 def data_blocks(data, pack):
     """The data as script blocks of the page. Plain: one JSON block, read at once (the PDF is printed from this, with
-    nothing left to wait for). Packed: one block a dataset; the page unpacks all but the point replays before it draws,
+    nothing left to unpack). Packed: one block a dataset; the page unpacks all but the point replays before it draws,
     and a month of replays (replay_2026_11) only when a match of that month is opened."""
     if not pack:
         return [f'<script type="application/json" id="ed-data">{_json_block(data)}</script>']
@@ -108,7 +126,7 @@ def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=Tr
         f'<title>{title}</title>',
         ICON,
         '<meta name="generator" content="elevendash">',
-        '<style>', tokens_css(look), _read('site.css'), '</style>',
+        '<style>', font_css(), tokens_css(look), _read('site.css'), '</style>',
         '</head><body>',
         '<div id="dash-root">', markup, '</div>',
         f'<p class="ed-foot"><span data-l="en">Saved from the {title}, made with elevendash from Eleven Table Tennis game logs.</span>'
