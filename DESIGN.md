@@ -58,8 +58,9 @@ Where two pull against each other, the earlier one wins.
 - A card leads with its finding as a sentence and one number. The answer of an area is readable in a few seconds
   without hovering over anything.
 - Running text is 60 to 75 characters wide in English; Chinese text is set at the same box width, so it runs shorter.
-- One type scale with a ratio of about 1.2, fixed sizes (no fluid type), system fonts only, because the file has to
-  work offline. Numbers are tabular and right-aligned in tables.
+- One type scale with a ratio of about 1.2. Running text keeps fixed sizes. Only headlines, scores and big numbers
+  follow the width of the page. The file carries its own typefaces, because it has to work offline. Numbers are
+  tabular and right-aligned in tables.
 - A tooltip never holds the only copy of a number.
 
 ### 3. Useful density
@@ -92,14 +93,14 @@ Where two pull against each other, the earlier one wins.
 ### 6. Consistency
 
 - One look for each comparison, everywhere: you and the AI, landed and missed, won and lost, now and before. The
-  thing being compared against is always the quieter one (a tick, grey, or dashed), and never told apart by colour
+  thing being compared against is always the quieter one (a ring, grey, or dashed), and never told apart by colour
   alone.
 - A category keeps its colour across every chart. Series colours are checked with a colour-blindness validator
   against both themes' surfaces before they ship.
 - The same control looks and behaves the same in every card: level, period, show more, sort.
 - Motion only shows a change of state, is over in about a quarter of a second (a bar may take half a second to
   fill), and respects the reduced-motion setting. Controls keep to two timings: 150 ms for a colour, 220 ms for a
-  movement.
+  movement. The ball is the exception: its hop takes as long as its height needs (see [The marks](#the-marks)).
 
 ## Fixed
 
@@ -152,17 +153,16 @@ Three concepts were drawn on the six areas and the rules above, and reviewed on 
   bar stays at the top while the page scrolls. Under 800 px the six areas move to a bar along the foot of the screen,
   each at least 44 px tall, and the top bar scrolls away with the page. That foot bar steps aside while you scroll
   down and comes back when you scroll up, reach the end, or open an area.
-- **An area** opens with one line on what is in it as its heading, and its parts as one row of buttons: "All" and
-  one for
-  each part. A part is a filter: it shows the blocks that belong to it and nothing else. A block may belong to two
-  parts (the match picker belongs to Matches and to Replay).
+- **An area** opens with one headline and with its parts as one row of buttons: "All" and one for each part. The part
+  on screen brings its own headline. A part is a filter: it shows the blocks that belong to it and nothing else. A
+  block may belong to two parts (the match picker belongs to Matches and to Replay).
 - **The Overview** opens on how the last session went, as its heading. It answers in one screen: the sentence, the scoreboard, recent form, the top of the training plan and
   the first three findings. Each of these opens its full card in its own area.
 - **Where the cards went.** Match review: sessions, matches, replay. Progress: results (by day, rolling results,
   online rating), compare (matches won and lost, matches you pick, then and now), consistency (your floor, through a
   session), records. Tactics: how points end (the findings, how points are won and lost, length of point), serves
   and returns (with where serves land), patterns. Shot analysis: where misses pile up, Find shots, strokes (rally
-  shots by type, 11hero metrics). Coaching: training plan, what works for you, training journal.
+  shots by type, 11hero metrics). Coaching: training plan, what to keep doing, training journal.
 - **The address** holds the area and the part (`#area=tactics&part=serves`) beside the level and the picked match.
   A change of area or part is a step the browser's Back undoes.
 - **The finder.** "Jump to" lists the headings of the area on screen, as they stand with the part shown, and
@@ -170,7 +170,7 @@ Three concepts were drawn on the six areas and the rules above, and reviewed on 
   opposite the way back. Headings a drawing writes from the data (a finding, a plan item) are not listed: they
   sit under a heading that is.
 - **Motion.** An area rises into place when it comes on screen, with its bars filling; the line under the area's
-  tab slides to the next tab; the replay's window, the menus, the Back button and anything unfolded ease in. Each
+  tab slides to the next tab and the ball on it hops along; the replay's window, the menus, the Back button and anything unfolded ease in. Each
   shows a change of state, and none of it runs for a reader who asked for less motion, or in the PDF.
 - **The replay comes to you.** A point opened from a list in another area (Find shots, patterns, records) plays in
   a window over the page, not in Match review: the replay's own card is moved into the window, on a larger table,
@@ -187,8 +187,8 @@ Three concepts were drawn on the six areas and the rules above, and reviewed on 
 - **What is off is still drawn.** An area or part that is not on screen stays laid out at its own width, out of the
   flow and out of sight (`.er-off`), so every chart keeps its size and changing area needs no redraw. Nothing is added
   to or taken from the page by the script: it only marks what is on.
-- **The look is unchanged.** Colours, type and cards are the ones of v0.19.0 (`look.json`). The new parts (bar, area
-  heading, part buttons) are built from the controls the page already had.
+- **The look** kept the colours, type and cards of v0.19.0 (`look.json`) when the layout changed. The colours and the
+  cards are still those. The type and the marks changed on 2026-12-22 (see [The marks](#the-marks)).
 - **The PDF** shows every area in turn, each starting a page, with the bar's name and scope at the top and no
   buttons.
 
@@ -214,7 +214,6 @@ The owner kept this board over four new directions; it was refined inside its lo
   timings (above).
 - **Says what it is.** The online side has its own scope line, like the AI side. "Shot metrics ..., as 11hero.com
   counts them" and "Your level average" (online: "Your online average") in place of "11hero metrics" and "Level avg".
-  The line under an area's name is a 21 px lede, smaller than the section headings it introduces.
 - **A list plays through** (2026-12-10). Play all on a list of points (Find shots, a pattern's points) and Replay on
   each row of How you lose points and How you win points play the points one after another in the one replay, each from
   the shot it was listed for. The next starts a moment after a point has played to its end by itself; after Pause it
@@ -293,10 +292,63 @@ The owner kept this board over four new directions; it was refined inside its lo
   points) open what their number counts, and only where the page can show exactly that: the explorer's list holds the
   item's tries (its kind of ball, its level, its recent sessions, every try: landed, missed or not reached, which is why
   the Result filter has Reached), a finding's points are the ones its bars add up to. Where a filter cannot say it, there
-  is no button. What works for you already had See it on every line.
+  is no button. What to keep doing already had See it on every line.
 - **No dead ends in Find shots.** Each option says how many shots it would leave with the other filters as they are,
   and one that would leave none is greyed out. If the shots still run out, the empty court goes and the message holds
   "Clear the filters". A filter change glides to its new numbers like a level change.
+
+### The marks
+
+Added on 2026-12-22. The owner looked at seven looks drawn on the same data and picked parts of them: the typefaces of
+the project page, and small references to table tennis. The layout, the colours, the cards and every number stayed as
+they were.
+
+Four marks carry the look. Each one means the same thing everywhere.
+
+| Mark | What it says | Where it is |
+|---|---|---|
+| The net | This divides two sides. | Between the two numbers of a score, above a section, and at 50% on a chart of points won |
+| The orange ball | You are here, or it got this far. | On the area and the part you picked, on a slider, at the end of a bar, on the last value of a line, and in the longest rally |
+| The ring | This is what you compare with. | On a bar, for example your average before, your other matches or the matches you lost |
+| The white ball | This is the ball of the game. | In the replay and on the shot maps |
+
+- **Blue is still you and orange is still the AI.** The ball is orange on every bar, so it never says whose bar it is.
+  The trail behind it does.
+- **A bar** is a thin line for the whole, a trail for the share, and the ball where the share ends. A share of zero is
+  the thin line alone.
+- **A score** has the net between its numbers. The brighter number is the winner's. It is orange only when the AI won.
+- **One headline for each page.** The part on screen brings its own headline (`data-say` on the tab). A headline never
+  repeats the name of the menu entry or the tab above it. The owner has asked for this twice. A title further down that
+  would say the headline again steps aside while that part is on screen (`data-aside`). It stays there for a screen
+  reader.
+- **Two typefaces.** Barlow Condensed is for titles, scores and big numbers. Inter is for the rest. The dashboard
+  carries both inside the file (`src/elevendash/web/fonts/`), which adds about 125 KB. Chinese text uses a font of the
+  computer it is read on.
+- **The ball moves like a ball.** It hops to the tab you pick and bounces lower each time. When a score on screen
+  changes, it hops over the net. The height of a flight sets how long it takes, so a hop outlasts the quarter of a
+  second that other motion keeps to. It is over within a second. Nothing waits for it, because the new page and the new
+  score are there first.
+- **The longest rally** of a session or a match is drawn from the side of the table, from the data of the replay.
+  **Play the rally** runs it at its real speed. **Watch in 3D** opens it in the replay. The rally on the Overview is
+  the only thing that moves by itself. It plays its last 4.2 seconds once, when it first comes on screen, and it stops
+  when it leaves the screen. It does not start by itself for a reader who asked for less motion. It is over in less than
+  five seconds. WCAG 2.2.2 asks for a way to stop anything that moves by itself for longer.
+- **On paper** there is no rally and no button. What stacks is a plain block there, because a grid that breaks over two
+  printed pages loses its height. After printing, the page is as it was, with the same texts open and at the same place.
+  Two rules keep the PDF right in every program that opens it. The page test checks both.
+  - No colour run repeats or fades to nothing. Firefox's PDF reader draws such a run pink, and the reader in Windows
+    leaves it out. So a trail starts in the colour of the ground, and a net is a small drawing.
+  - Nothing follows the width of the page's container (`--er-u`, and the `html.pdf` rules in `site.css`). Firefox lays
+    out its printed copy twice, the first time without the container. What differs between the two lands in the wrong
+    place or loses its text.
+- **In Windows high contrast** the system picks the colours, and the tab you picked gets the system's own mark. A bar,
+  its ball and a legend keep their colours there, because without them nothing is left to see.
+- **A small change stays cheap.** Three kinds of style rule made the browser work through the whole page at every small
+  change: `:has()` on a box, a column flexbox that wraps, and `::selection` under `.er`. The page uses none of them,
+  and the page test looks for the first and the last. A script sets a class instead (`er-withrally`, `er-untitled`,
+  `er-picks`). A drawing that does not depend on what changed keeps what it drew (`ER.same`).
+- **Tried and dropped:** a floodlit look, score cards that flip, trails of light behind the ball, a line at the end of
+  each bar, a white ball in place of the orange one, and a headline that repeats the menu.
 
 ### Not done yet
 
@@ -304,6 +356,6 @@ The owner kept this board over four new directions; it was refined inside its lo
 - Cards are in their areas but have not each been rewritten to lead with one number; they keep the form they had.
 - No keyboard shortcut moves between areas, and the finder covers one area at a time, not the whole page.
 - The six questions the areas answer are the plan behind the page, not its headings: as headings they read as
-  odd. The area's name is not the heading either: it is already on the tab above, so the heading is a line saying
-  what is in the area (on the Overview, the last session's result). The name is kept for a screen reader, and
+  odd. The area's name is not the heading either: it is already on the tab above, so the heading says in other words
+  what the part on screen holds (on the Overview, the last session's result). The name is kept for a screen reader, and
   shows as the title in the PDF, which has no tabs.

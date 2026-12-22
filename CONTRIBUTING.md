@@ -57,7 +57,7 @@ It reads the files to be committed and every file version in the commits being p
 - Page changes: try the dashboard in Firefox and in a Chromium browser, dark and light, English and Chinese, and at
   about 640 px wide. A click must never move the page. `python tools/pagetest/run.py SITE --browser all` opens a built
   dashboard in headless Chrome and Firefox, each with an empty throwaway profile, and checks that every section draws,
-  the shot explorer's filters, the replay in 2D and 3D and both languages (the tests on GitHub run it on the demo in
+  the filters of Find shots, the replay in 2D and 3D and both languages (the tests on GitHub run it on the demo in
   Chrome). `tools/fxtest/` runs scroll tests in a private headless Firefox.
 - Keep the side colours: blue is the player, orange the AI or opponent. Green and red only mean better and worse.
 
