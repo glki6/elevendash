@@ -263,14 +263,16 @@
     document.body.prepend(p);
     root.dataset.edDrawn = 'old';
   };
+  // The drawings measure their words, so the file's own typefaces are in before the first one is drawn. A browser that
+  // will not have one draws with its own.
+  const typefaces = () => Promise.allSettled([...document.fonts].map((f) => f.load()));
   window.__elevendash = {
     page: (fn) => pages.push(fn),
     start() {
       const first = [...packed].filter(([, b]) => !b.lazy).map(([id]) => id);
-      if (!first.length) return begin();             // plain data: draw now, in this very task
-      if (typeof DecompressionStream !== 'function') return tooOld();
+      if (first.length && typeof DecompressionStream !== 'function') return tooOld();
       first.forEach((id) => (packed.get(id).state = 'loading'));
-      Promise.all(first.map(unpack)).then(begin, (e) => {
+      Promise.all([typefaces(), ...first.map(unpack)]).then(begin, (e) => {
         errors.push('data: ' + e.message);
         tooOld();
       });

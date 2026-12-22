@@ -346,6 +346,7 @@ class Build(unittest.TestCase):
             html = f.read()
         self.assertGreater(len(html), 300_000)
         self.assertIn('d3js.org', html)
+        self.assertIn('SIL Open Font License', html)          # like D3's, the typefaces' notice travels in the file
         self.assertNotIn('ALL-01.', html)                     # no log file names in the shared file
         self.assertIn('<title>Eleven Dashboard</title>', html)
         self.assertIn('<link rel="icon" href="data:image/svg+xml,', html)

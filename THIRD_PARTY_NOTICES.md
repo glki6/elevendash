@@ -1,7 +1,8 @@
 # Third-party notices
 
-elevendash ships one third-party file, copied unchanged into every dashboard elevendash writes, and the Windows app
-bundles one third-party library. The Windows app's folder holds this file and elevendash's LICENSE.
+elevendash ships one third-party library and two typefaces, and copies them unchanged into every dashboard it writes.
+The Windows app also bundles one more third-party library. The Windows app's folder holds this file and elevendash's
+LICENSE.
 
 ## D3 7.8.5
 
@@ -62,15 +63,18 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Fonts on the project site
+## Barlow Condensed and Inter
 
-The project site (`pages/`, not the app or the dashboards) uses two fonts, copied unchanged into `pages/fonts/`, each
-under the SIL Open Font License 1.1, whose full text sits next to the font files:
+The dashboards and the project site are set in two typefaces, each under the SIL Open Font License 1.1. The font files
+are in `src/elevendash/web/fonts/` for the dashboards and in `pages/fonts/` for the project site, copied unchanged. The
+full text of each licence is in both folders:
 
 - Barlow Condensed (Bold, ExtraBold), Copyright 2017 The Barlow Project Authors, https://github.com/jpt/barlow:
-  `pages/fonts/OFL-BarlowCondensed.txt`
+  `OFL-BarlowCondensed.txt`
 - Inter (Regular, SemiBold), Copyright 2016 The Inter Project Authors, https://github.com/rsms/inter:
-  `pages/fonts/OFL-Inter.txt`
+  `OFL-Inter.txt`
+
+A dashboard names both typefaces, their authors and the licence in a comment where it holds the fonts.
 
 ## Names
 

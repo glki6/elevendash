@@ -703,5 +703,5 @@ Copyright (C) 2026 glki6. elevendash is free software under the GNU Affero Gener
 comes with its full source code under the same licence. If you change it and let others use it over a network, offer
 them its source code too.
 
-The bundled D3 chart library is under the ISC licence, and the Windows app's pypdf and the site's fonts under their
-own licences; see `THIRD_PARTY_NOTICES.md`.
+The bundled D3 chart library is under the ISC licence. The Windows app's pypdf and the fonts of the dashboard and the
+site are under their own licences; see `THIRD_PARTY_NOTICES.md`.

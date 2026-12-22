@@ -43,4 +43,4 @@ elevendash = "elevendash.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-elevendash = ["web/*"]
+elevendash = ["web/*", "web/fonts/*"]
