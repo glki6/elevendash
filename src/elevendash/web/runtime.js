@@ -213,6 +213,7 @@
         if (f) document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => call(() => f(el), name));
         return;
       }
+      if (draws.has(name)) errors.push(name + ': two drawings share this name');
       draws.set(name, fn);
     },
     // a listener runs now and again whenever a parameter, the width or the data changes

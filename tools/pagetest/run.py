@@ -136,6 +136,7 @@ def main():
     ap.add_argument('--browser', choices=('chrome', 'firefox', 'all'), default='chrome')
     ap.add_argument('--timeout', type=int, default=120)
     a = ap.parse_args()
+    sys.stdout.reconfigure(errors='backslashreplace')       # piped output is cp1252 on Windows, and what a failed check found may be Chinese
     with open(a.site, encoding='utf-8') as f:
         html = f.read()
     with open(os.path.join(HERE, 'test.js'), encoding='utf-8') as f:

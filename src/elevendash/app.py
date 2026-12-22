@@ -497,12 +497,12 @@ class App:
 
     # ---- Ask my AI: the brief sent to the player's own AI, connected in Coaching (model.py) ----------------------
     def ask_start(self, length=None):
-        """Send the brief, at the length picked, to the AI connected in Coaching with your own AI, in the background:
+        """Send the brief, at the length picked, to the AI connected in Ask your own AI, in the background:
         kept first, as Copy keeps it; the answer checked as if pasted (check_plan) and kept when it passes. When it
         does not, the fix message goes back to the AI once, in the same conversation, as the player would paste it.
         False when an ask is running already."""
         if not self.ws.config().get('ai_url'):
-            raise ValueError('connect your AI first: Coaching with your own AI › Connect your AI, on the computer')
+            raise ValueError('connect your AI first: Ask your own AI › Connect your AI, on the computer')
         self._coach_ready()
         length = length if length in coach.LENGTHS else coach.LENGTH
         with self.ask_lock:

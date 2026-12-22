@@ -1935,7 +1935,7 @@
     brief.askUi(s);
   };
 
-  // Your coaching books (on the computer only; books.py), folded above Copy a brief in Coaching with your own AI: the
+  // Your coaching books (on the computer only; books.py), folded above Copy a brief in Ask your own AI: the
   // books added, Add books (one or several picked at once, each read in by the app as a job), each one's title, author
   // and language to correct, Remove, and how the brief brings them in. New text here is English only.
   const bk = {box: $('ed-books'), head: $('ed-books-head'), add: $('ed-books-add'), input: $('ed-books-input'),
@@ -2752,11 +2752,11 @@
   let gear = null, note = null, noteTimer = 0, said = '';
   const place = (el) => {
     const r = gear.getBoundingClientRect(), w = document.documentElement.clientWidth, narrow = w <= 520;
-    const top = Math.max(8, Math.round(r.bottom + 8));
+    const top = Math.max(8, Math.round(r.bottom + 8)), dock = document.querySelector('.er-bot');       // the phone's menu: no height where it is not shown
     el.style.top = top + 'px';
     el.style.right = (narrow ? 8 : Math.max(8, Math.round(w - r.right))) + 'px';
     el.style.left = narrow ? '8px' : '';
-    el.style.maxHeight = Math.max(160, window.innerHeight - top - 12) + 'px';
+    el.style.maxHeight = Math.max(160, window.innerHeight - top - 12 - (dock ? dock.offsetHeight : 0)) + 'px';
   };
   const unsay = () => {
     clearTimeout(noteTimer);

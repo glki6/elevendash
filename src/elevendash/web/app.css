@@ -79,7 +79,7 @@ html[lang="zh-Hant"] .ed-app div[data-l=zh],html[lang="zh-Hant"] .ed-welcome [da
 .ed-book-btns{display:flex;flex-wrap:wrap;gap:4px 14px}
 .ed-book-edit{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;padding-top:6px}
 .ed-books-mode{margin-top:6px}
-/* folded above Copy a brief, in Coaching with your own AI */
+/* folded above Copy a brief, in Ask your own AI */
 .ed-books-fold>.ed-books{border-top:0;padding-top:8px}
 .ed-books-fold>.ed-books[hidden],.ed-app-data-btns b[hidden]{display:none}
 .ed-books-count{color:var(--color-fg-muted);font-weight:400}

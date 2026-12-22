@@ -84,6 +84,12 @@ def td(ds, k, f, fmt):
     return f'<td data-draw="v" data-ds="{ds}" data-k="{k}" data-f="{f}" data-fmt="{fmt}"></td>'
 
 
+def won_lost(f, label):
+    """A share's name with its bar: the ball at the matches won, the ring at the matches lost."""
+    return (f'<span class="er-wlrow"><span>{label}</span><span class="er-cmp" aria-hidden="true" data-draw="cmp" data-source="won_vs_lost" '
+            f'data-ds="won_vs_lost" data-k="{{L}}|Won" data-by="{{L}}|Lost" data-f="{f}"></span></span>')
+
+
 def metric_rows(cols):
     """One small table per metric group; cols is [(column heading, dataset, key template, field prefix)].
     Dataset 'pick' is the matches picked: prefix you_ or ai_ for the two players, ref_ for your other matches."""
@@ -107,8 +113,8 @@ def fill(collect=None, strict=False):
     html = html.replace('{{I18N_SCRIPT}}', script_words())
     html = html.replace('{{VOICE_SCRIPT}}', voice_words())
     html = html.replace('{{METRIC_SUMS}}', json.dumps(SUMS, separators=(',', ':')))
-    wvl = '\n'.join(f'      <tr><th>{label}</th>{td("won_vs_lost", "{L}|Won", f, fmt)}{td("won_vs_lost", "{L}|Lost", f, fmt)}</tr>'
-                    for f, label, fmt in WVL)
+    wvl = '\n'.join(f'      <tr><th>{won_lost(f, label) if fmt == "pct" else label}</th>'
+                    f'{td("won_vs_lost", "{L}|Won", f, fmt)}{td("won_vs_lost", "{L}|Lost", f, fmt)}</tr>' for f, label, fmt in WVL)
     html = html.replace('{{WVL_ROWS}}', wvl)
     html = html.replace('{{THEME_CSS}}', theme_css())
     html = html.replace('{{METRICS_LEVEL}}', metric_rows([('You', 'levels', '{L}', 'you_'), ('AI', 'levels', '{L}', 'ai_')]))
