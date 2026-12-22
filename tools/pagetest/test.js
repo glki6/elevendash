@@ -1977,13 +1977,16 @@
       check('two drawings with one name are reported', told);
 
       // printed from one part of one area: every area, every part under its own title, no button and no rally; then the
-      // page as it was
+      // page as it was, with what was open and where it was scrolled to
       const form = q('[data-draw="ov-form"]'), tall = () => (form.querySelector('svg') || {viewBox: {baseVal: {height: 0}}}).viewBox.baseVal.height;
       form.style.width = '460px';        // as wide on paper as on screen: the height alone tells the two apart
       ER.go({area: 'shots', part: 'explorer'});
       await wait(300);
       const state = () => [ER.area(), ER.part(), bare(q('#area-shots .er-areasay').textContent), qa('.er-area').filter(seen).length, qa('.er-aside').length, root.classList.contains('pdf'), tall()].join(' | ');
-      const was = state(), high = tall();
+      const open = () => qa('details').map((d) => +d.open).join(''), full = q('#findings .er-more');
+      if (full) full.open = true;
+      scrollTo(0, 900);
+      const was = state(), high = tall(), folds = open(), spot = scrollY;
       window.dispatchEvent(new Event('beforeprint'));
       await wait(150);                   // the page is drawn as paper while the dialog is open: that can move it
       // A PDF is read by other programs: a colour run that repeats or lets light through is pink in Firefox and gone in
@@ -2017,8 +2020,9 @@
       window.dispatchEvent(new Event('afterprint'));
       const lost = Object.keys(paper).filter((k) => !paper[k]);
       check('printed from a live page: every part under its own title, no controls', !lost.length, lost.length ? 'wrong: ' + lost.join(', ') : was);
-      const back = await until(() => state() === was, 5000);
-      check('after printing the page is as it was', !!back, back ? '' : was + ' became ' + state());
+      const back = await until(() => state() === was, 5000), kept = open() === folds, slid = Math.round(scrollY - spot);
+      check('after printing the page is as it was: what was open, and where it was scrolled to', !!back && kept && Math.abs(slid) < 2 && spot > 0,
+        back ? (kept ? '' : 'other sections open; ') + 'scrolled ' + slid + ' px' : was + ' became ' + state());
       form.style.width = '';
       ER.go({area: 'overview', part: ''});
     }

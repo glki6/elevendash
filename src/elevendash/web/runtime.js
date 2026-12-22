@@ -155,13 +155,15 @@
   };
 
   // Printing (the page's Save as PDF button, or the browser's own Print): the look and language on screen, every
-  // section open, the charts redrawn at the printed width, then back as it was.
+  // section open, the charts redrawn at the printed width. Then all of it drawn again as it was, with the sections that
+  // were open and at the place it was scrolled to.
+  const folds = () => [...document.querySelectorAll('details')];
   let printing = null;
   const enterPrint = () => {
     if (printing || PDF) return;
-    printing = {opened: [...document.querySelectorAll('details:not([open])')]};
+    printing = {open: folds().map((d) => d.open), at: scrollY};
     root.classList.add('pdf');
-    printing.opened.forEach((d) => (d.open = true));
+    folds().forEach((d) => (d.open = true));
     runAll();
   };
   const leavePrint = () => {
@@ -169,8 +171,10 @@
     const p = printing;
     printing = null;
     root.classList.remove('pdf');
-    p.opened.forEach((d) => (d.open = false));
     runAll();
+    flush();
+    folds().forEach((d, i) => (d.open = p.open[i]));
+    scrollTo(0, p.at);
   };
   window.addEventListener('beforeprint', enterPrint);
   window.addEventListener('afterprint', leavePrint);
