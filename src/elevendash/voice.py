@@ -141,6 +141,8 @@ PHRASES = [
     ('its {kind} serves', 'their {kind} serves', None, None),
     ('misses its next shot', 'misses their next shot', None, None),
     ('its serves on yours', 'their serves on yours', None, None),
+    # ---- a brief is made from the matches against the AI, whichever side of the page is open
+    ('measured from your matches against the AI', f'measured from your matches against the {AI}', None, None),
 ]
 
 # Left as they are: a few labels are only ever shown for a match against the AI.
@@ -179,6 +181,9 @@ _EN = [(re.compile(r"\bThe AI's"), "Your opponent's"), (re.compile(r"\bthe AI's"
 _ZH = re.compile(r'(?<=[^\x00-\x7f]) ?AI ?(?=[^\x00-\x7f])|^AI ?(?=[^\x00-\x7f])|(?<=[^\x00-\x7f]) ?AI$|\bAI\b')
 
 
+# The player's own AI, the one a brief is pasted into: no opponent, so it keeps its name on either side.
+OWN_AI = re.compile(r'\b[Yy]our (own )?AI\b(?! match)|\bAI chats?\b')
+
 _BY_LENGTH = sorted(PHRASES, key=lambda ph: -len(ph[0]))
 
 
@@ -192,7 +197,7 @@ def _pair(key, zh=None):
     zh = key if zh is None else zh
     if key in KEEP:
         return key, zh
-    en = key
+    en, zh = (OWN_AI.sub(lambda m: m[0].replace('AI', AI), s) for s in (key, zh))
     for old, new, old_zh, new_zh in _BY_LENGTH:
         if old in en:
             en = en.replace(old, new)

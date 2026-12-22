@@ -1710,12 +1710,15 @@
       });
       await wait(400);
       // one area is on screen at a time: read them all
-      let text = '';
+      let text = '', own = '';
       for (const a of qa('.er-area')) {
         ER.go({area: a.dataset.area, part: ''});
         await wait(150);
         text += '\n' + page.innerText;
+        own = own || (seen(q('#brief')) ? q('#brief').innerText : '');
       }
+      check('online: your own AI stays your own AI', /own AI/i.test(own) && !/opponent/i.test(own), own.slice(0, 60));
+      if (own) text = text.split(own).join('');
       ER.go({area: 'progress', part: ''});
       await wait(150);
       kept.forEach((k) => {

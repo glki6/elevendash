@@ -368,6 +368,7 @@ class Translations(unittest.TestCase):
         self.assertEqual(voice.check(out=out), 0, out.getvalue())
         self.assertEqual(voice.pair("Points won on the AI's serve", 'AI 發球時的得分率'), ("Points won on your opponent's serve", '對手發球時的得分率'))
         self.assertEqual(voice.en('At level {0} over {1} ({2}, {3} points): {4} of points.'), 'Online over {1} ({2}, {3} points): {4} of points.')
+        self.assertEqual(voice.en('Connect your own AI'), 'Connect your own AI')       # the AI a brief goes to is no opponent
         page = __import__('elevendash.page', fromlist=['fill']).fill()
         self.assertIn('data-v="people"', page)
         self.assertNotIn('{{', page)
