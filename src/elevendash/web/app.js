@@ -16,6 +16,7 @@
   let last = null;            // the last status
   let seq = null;             // jobs finished when this page first asked
   let mine = false;           // this page started the running job
+  let picker = null;          // the patch picker waiting for its save: {reach(percent), fail(error)}
   let timer = 0;
   let stopped = false;
 
@@ -93,7 +94,7 @@
   const busy = (s) => {
     [bar.imp, bar.files, bar.rebuild, guide.imp, guide.check].forEach((b) => b && (b.disabled = true));
     const step = (s.lines || []).filter((l) => l.trim()).slice(-1)[0] || '';
-    const what = s.kind === 'site' ? ['Redrawing the dashboard…', '正在重繪儀表板…'] : s.kind === 'rebuild'
+    const what = s.kind === 'site' ? ['Redrawing the dashboard…', '正在重繪儀表板…'] : s.kind === 'rebuild' || s.kind === 'patches'
       ? ['Rebuilding from the logs…', '正在從記錄重新建立…'] : s.kind === 'restore' ? ['Restoring the backup…', '正在還原備份…']
         : s.kind === 'share' ? ['Writing the dashboard to share…', '正在寫入要分享的儀表板…']
           : s.kind === 'logs' ? ['Exporting the logs…', '正在匯出記錄…']
@@ -110,7 +111,8 @@
       line.setAttribute('aria-hidden', 'true');
       bar.msg.appendChild(line);
     }
-    line.textContent = step ? ' ' + step.trim() : '';
+    line.textContent = s.done != null ? ` ${s.done}%` : step ? ' ' + step.trim() : '';
+    if (picker && s.kind === 'patches') picker.reach(s.done);
     guideSay(what[0] + (s.kind === 'quest' ? ' The first import takes a minute or two.' : ''), what[1] + (s.kind === 'quest' ? '第一次匯入需要一兩分鐘。' : ''));
     showLog(s.lines, mine);
   };
@@ -120,9 +122,14 @@
     [bar.imp, bar.files, bar.rebuild].forEach((b) => (b.disabled = false));
     guideFree();
     showLog(s.lines, false);
+    if (picker && s.kind === 'patches') {
+      if (r.ok) picker.reach(100);
+      else picker.fail(Error(r.message));
+      picker = null;
+    }
     if (r.ok && r.changed) {
       try {
-        sessionStorage.setItem(DONE, JSON.stringify(r));
+        if (s.kind !== 'patches') sessionStorage.setItem(DONE, JSON.stringify(r));      // the page itself shows that one
       } catch (e) {
         // the message is lost, the reload is not
       }
@@ -1225,7 +1232,7 @@
     const head = h.newest ? `Since ${txt(h.id)} (your matches after ${ended(h.created)})`
       : `In its time (your matches after ${ended(h.created)}${h.upto ? ' up to ' + ended(h.upto) : ''})`;
     const played = h.matches ? `${plural(h.matches, 'match', 'matches')} at level ${lvl}${span}` : `no matches at level ${lvl}${h.newest ? ' yet' : ''}`;
-    const other = h.other_matches ? `, and ${plural(h.other_matches, 'match', 'matches')} at other levels, which its targets do not count` : '';
+    const other = h.other_matches ? `, and ${plural(h.other_matches, 'match', 'matches')} at other levels or against the game's other AI, which its targets do not count` : '';
     return `${head}: ${played}${other}.`;
   };
   // A target's number since the plan as it stood after each match (plans.runs), drawn as the Training plan draws its
@@ -2561,6 +2568,7 @@
         stopped = true;
         [bar.imp, bar.files, bar.rebuild].forEach((b) => (b.disabled = true));
         say(bar.msg, 'The app has stopped. Open Eleven Dashboard again to import.', '程式已停止。請重新開啟 Eleven 儀表板再匯入。', 'bad');
+        if (picker) picker.fail(Error('The app has stopped. Open Eleven Dashboard again.'));
       }
       timer = setTimeout(poll, 30000);
     }
@@ -2694,6 +2702,17 @@
       say(bar.setMsg, err.message, err.message, 'bad');
     }
   });
+  // the patches one AI level counts, from the picker beside it: the level is worked out again and the page reloads, so
+  // the promise ends only when that fails
+  A.savePatches = async (level, on, reach) => {
+    const s = await A.api('POST', '/api/settings', {patches: {[level]: on}});
+    mine = true;
+    return new Promise((_, fail) => {
+      picker = {reach, fail};
+      render(s);
+      poll();
+    });
+  };
   bar.folder.addEventListener('click', () => A.api('POST', '/api/folder').catch((err) => say(bar.setMsg, err.message, err.message, 'bad')));
   bar.quit.addEventListener('click', async () => {
     try {

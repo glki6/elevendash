@@ -148,15 +148,20 @@
 .er-panel>.er-score{align-self:end}
 .er-panel.er-lead{--er-ground:var(--er-you-wash);border-left:0;background:var(--er-you-wash)}
 .er-label{font-size:var(--er-small);color:var(--color-fg-muted)}
-/* a score: two numbers with the net between them. The brighter number is the winner's, and it is orange only when that
-   is the AI (.lost, ER.score); it changes at once, under the ball that hops over the net */
+/* a score: two numbers with the net between them, yours blue and the other side's orange, and the loser's dimmed (.won,
+   .lost: ER.score); it changes at once, under the ball that hops over the net. A number on its own is no score: white */
 .er-score{position:relative;display:flex;align-items:center;gap:.17em;font-family:var(--er-display);font-weight:700;font-size:clamp(56px,8*var(--er-u),82px);line-height:.9}
 .er-panel.er-lead .er-score{font-size:clamp(72px,10.4*var(--er-u),116px)}
 .er-score b{font-weight:inherit}
 .er-score .er-dash{--m:color-mix(in oklab,var(--color-fg) 44%,transparent);align-self:flex-start;box-sizing:border-box;width:.145em;height:.7em;margin-top:.155em;overflow:hidden;line-height:0;color:transparent;border:solid var(--er-tape);border-width:3px 1px 0;
   background:repeating-linear-gradient(90deg,transparent 0 3.3px,var(--m) 3.3px 4.3px),repeating-linear-gradient(180deg,transparent 0 4px,var(--m) 4px 5px)}
-.er-score .er-los,.er-score.lost b{color:var(--color-fg-muted)}
-.er-score.lost .er-los{color:var(--er-ai)}
+/* dimmed: towards the ground in the dark, and towards grey on white, where a paler orange could not be read (3:1) */
+.er-score{--dim:74%,var(--er-ground)}
+.er-page.er-light .er-score{--dim:50%,var(--color-fg-muted)}
+.er-score b:not(:only-child){color:var(--er-you)}
+.er-score .er-los{color:var(--er-ai)}
+.er-score.lost b:not(:only-child){color:color-mix(in oklab,var(--er-you) var(--dim))}
+.er-score.won .er-los{color:color-mix(in oklab,var(--er-ai) var(--dim))}
 .er-hop{position:absolute;left:0;top:0;width:10px;height:10px;margin:-10px 0 0 -5px;border-radius:50%;background:var(--er-ballface);pointer-events:none;opacity:0}
 .er .er-big{display:block;margin-bottom:4px;font-family:var(--er-display);font-weight:700;font-size:clamp(40px,5*var(--er-u),58px);line-height:1}
 .er-rows{display:grid;gap:8px}
@@ -787,9 +792,42 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--er-small);font-va
 .er-tab[aria-pressed=true]{background-color:var(--color-panel);color:var(--color-fg);box-shadow:var(--er-thumb)}
 /* a tab group's highlight is one ::before that slides to the pressed tab (the last script places it; the PDF keeps
    each pressed tab's own fill) */
+/* a level and the opener of its patches look like one button: the highlight covers the pair, and a pair never breaks
+   over two rows */
+.er-tabpair{display:inline-flex;border-radius:7px}
+#level-select{gap:4px}
+.er-tabpair .er-tab{padding-right:3px}
+.er-tabmore{display:inline-flex;align-items:center;justify-content:center;width:24px;padding:0;border:0;border-radius:7px;background:none;color:color-mix(in oklab,var(--color-fg-muted) 80%,var(--er-track));cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.er-tab[aria-pressed=true]+.er-tabmore{color:var(--color-fg)}
+@media (hover:hover){.er-tabmore:hover{color:var(--color-fg);background:color-mix(in oklab,var(--color-fg) 8%,transparent)}}
+.er-tabpair .er-tabmore[aria-expanded=true]{color:var(--er-you)}
+.er-tabmore:focus-visible{outline:2px solid var(--er-you);outline-offset:-2px}
+#scope{position:relative}
+.er-patchmenu{--er-ground:var(--color-panel);position:absolute;z-index:9;width:max-content;max-width:100%;padding:14px 16px;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.4)}
+.er-patchmenu:focus{outline:none}
+.er .er-patchmenu h3{margin:0 0 8px;font-size:var(--cds-font-size-body)}
+.er-patches{margin:0}
+.er-patchlist{display:grid;grid-template-columns:auto auto auto 1fr;gap:0 10px;max-height:min(420px,60vh);overflow-y:auto;overscroll-behavior:contain;margin:0 -8px;padding:0 8px}
+.er-patch{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;min-height:34px;cursor:pointer;font-variant-numeric:tabular-nums}
+.er-patches.still .er-patch{cursor:default}
+.er-patch input{width:16px;height:16px;margin:0;accent-color:var(--er-you)}
+.er-patch b{font-weight:var(--cds-font-weight-medium)}
+.er-patch b:nth-last-child(2){grid-column:span 2}
+.er-patchai{font-size:var(--cds-font-size-caption);color:var(--er-you)}
+.er-patch .er-muted{text-align:right;font-size:var(--cds-font-size-caption)}
+.er-patchfoot .er-muted{flex:1;width:0}      /* what it says wraps, and never widens the box */
+.er-patchfoot{display:flex;align-items:center;gap:12px;min-height:30px;margin-top:8px}
+.er-patchfoot .er-track{flex:1;min-width:90px}
+.er-patchfoot.on .er-muted{flex:none;width:auto;color:var(--color-fg)}
+.er-patchfoot .er-pct{min-width:2.5em;margin-left:-8px;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.er-patches>p{margin:8px 0 0;font-size:var(--cds-font-size-caption)}
+/* a phone: seven levels and their openers in one row */
+@media (max-width:430px){.er-tabpair .er-tab{padding-inline:4px 0}}
+@media (max-width:389px){#level-select{gap:1px}.er-tabpair .er-tab{padding-left:2px}}
+html.pdf .er-tabmore{display:none}
 .er-tabs.er-thumbed{position:relative}
-.er-tabs.er-thumbed>.er-tab{position:relative;z-index:1}
-.er-tabs.er-thumbed>.er-tab[aria-pressed=true]{background-color:transparent;box-shadow:none}
+.er-tabs.er-thumbed :is(.er-tab,.er-tabmore){position:relative;z-index:1}
+.er-tabs.er-thumbed .er-tab[aria-pressed=true]{background-color:transparent;box-shadow:none}
 .er-tabs.er-thumbed::before{content:"";position:absolute;left:0;top:0;width:var(--er-th-w,0);height:var(--er-th-h,0);transform:translate(var(--er-th-x,0),var(--er-th-y,0));background-color:var(--color-panel);box-shadow:var(--er-thumb);border-radius:7px;pointer-events:none}
 .er-tabs.er-thumbed.er-thnone::before,.er-tabs.er-thumbed.er-thnone::after{display:none}
 .er-btn{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg);background-color:transparent;border:1px solid var(--er-edge);border-radius:var(--cds-radius);padding:5px 11px;cursor:pointer}
@@ -809,7 +847,7 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--er-small);font-va
 .er-page .er-quiet:focus-visible{outline:none}
 /* a control answers the moment it is pressed: a fill while it is held (no movement, so it shows with reduced motion too) */
 .er-btn:active:not(:disabled,[aria-disabled=true]){background-color:color-mix(in oklab,var(--color-fg) 9%,var(--color-panel))}
-.er-tab:active:not([aria-pressed=true]){background-color:color-mix(in oklab,var(--color-fg) 8%,transparent);color:var(--color-fg)}
+.er-tab:active:not([aria-pressed=true]),.er-tabmore:active{background-color:color-mix(in oklab,var(--color-fg) 8%,transparent);color:var(--color-fg)}
 .er-chip:active,.er-watch:active,.er-train:active,.er-pses:active,.er-bmtick:active{background-color:color-mix(in oklab,var(--color-fg) 10%,var(--color-panel))}
 .er-areatab:active,.er-bottab:active,.er-goto:active,.er-bmgo:active,.er summary:active{color:var(--color-fg)}
 .er-rbtn:active{color:var(--er-you)}
@@ -857,7 +895,7 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--er-small);font-va
 .er [id],.er-areahead{scroll-margin-top:calc(var(--er-jump) + 12px)}
 /* On a touch screen every control is at least 44 px tall, so a thumb finds it; a mouse keeps the compact sizes. */
 @media (pointer:coarse){
-  html .er-page :is(.er-tab,.er-btn,.er-chip,.er-watch,.er-train,.er-pses,.er-bmgo,.er-rbtn,.er-goto,.er-sxpick,.er-rwho,.er-backbtn,.er-findermenu button,select,input:not([type=range])){min-height:44px}
+  html .er-page :is(.er-tab,.er-tabmore,.er-patch,.er-btn,.er-chip,.er-watch,.er-train,.er-pses,.er-bmgo,.er-rbtn,.er-goto,.er-sxpick,.er-rwho,.er-backbtn,.er-findermenu button,select,input:not([type=range])){min-height:44px}
   .er details:not(.er-how):not(.er-more):not(.er-fold)>summary{padding-block:12px}
   /* a table row whose name is the button: the button is the row's height, not added to the cell's own padding */
   .er :is(th,td):has(> .er-rwho,> .er-sxpick){padding-block:0}
@@ -940,11 +978,11 @@ table.er-t{border-collapse:collapse;width:100%;font-size:var(--er-small);font-va
   .er-fhead span:first-child{display:none}
 }
 @media (prefers-reduced-motion:no-preference){
-  html:not(.pdf) .er-tab,html:not(.pdf) .er-btn{transition:color .15s var(--cds-ease-out,ease-out),background-color .15s var(--cds-ease-out,ease-out),border-color .15s var(--cds-ease-out,ease-out)}
+  html:not(.pdf) :is(.er-tab,.er-tabmore,.er-btn){transition:color .15s var(--cds-ease-out,ease-out),background-color .15s var(--cds-ease-out,ease-out),border-color .15s var(--cds-ease-out,ease-out)}
 }
 /* a theme switch changes every colour at once, under the page's own fade: no control trails behind on its own clock */
 /* (only the controls that have colour transitions are named: a rule on every element made the switch itself slower) */
-.er-snap :is(.er-tab,.er-btn,.er-areatab,.er-bottab,.er-goto,.er-goto span,.er-backbtn,.er-watch,.er-chip){transition:none!important}
+.er-snap :is(.er-tab,.er-tabmore,.er-btn,.er-areatab,.er-bottab,.er-goto,.er-goto span,.er-backbtn,.er-watch,.er-chip){transition:none!important}
 
 /* The frame. A bar of six areas, one area on screen at a time; an area's parts are a filter on it. What is off stays
    laid out at its own width, out of the flow and out of sight, so every drawing keeps its size, and a printed page
@@ -1086,6 +1124,7 @@ html.pdf .er-finder{display:none}
    movement. The glide (--er-fade), the bars, the area entrance and the press keep their own, and a ball takes the time
    its fall takes: the line under it slides at an even pace and gets there as the ball lands (--er-fly, from bounce). */
 @media (prefers-reduced-motion:no-preference){
+  .er-patchfoot .er-fill{transition:width .8s linear}       /* as long as the app is asked again (app.js, poll) */
   @keyframes er-rise{from{opacity:0;transform:translateY(10px)}}
   @keyframes er-drop{from{opacity:0;transform:translateY(-6px)}}
   @keyframes er-pop{from{opacity:0;transform:translateY(10px) scale(.985)}}
@@ -1147,6 +1186,8 @@ html.pdf .er-finder{display:none}
     <div class="er-side" id="side" hidden><div class="er-tabs" role="group" aria-label="Matches shown"><button class="er-tab" type="button" data-side="ai" aria-pressed="true">AI matches</button><button class="er-tab" type="button" data-side="people" aria-pressed="false">Online matches</button></div></div>
     <div class="er-controls" data-v="ai"><span class="er-ctl" id="level-label">AI level</span><div class="er-tabs" id="level-select" role="group" aria-labelledby="level-label" data-draw="level-tabs"></div></div>
     <p class="er-muted er-scopesum" data-v="ai"><span data-draw="v" data-ds="summary" data-k="L{L}" data-f="matches" data-fmt="int">—</span> matches and <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="points" data-fmt="int">—</span> points at this level, <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="summary" data-k="L{L}" data-f="to" data-fmt="date">—</span></p>
+    <p class="er-muted er-scopesum" data-v="ai" data-draw="level-patches" data-source="patches"></p>
+    <div class="er-patchmenu" id="patch-menu" role="dialog" tabindex="-1" hidden></div>
     <p class="er-muted er-scopesum" data-v="people"><span data-draw="v" data-ds="summary" data-k="all" data-f="matches" data-fmt="int">—</span> online matches and <span data-draw="v" data-ds="summary" data-k="all" data-f="points" data-fmt="int">—</span> points, <span data-draw="v" data-ds="summary" data-k="all" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="summary" data-k="all" data-f="to" data-fmt="date">—</span></p>
     <div class="er-finder" id="find"><button class="er-btn er-finderbtn" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h6"/></g></svg><span>Jump to</span></button><nav class="er-findermenu" aria-label="In this area" hidden></nav></div>
   </div>
@@ -1262,7 +1303,7 @@ html.pdf .er-finder{display:none}
       <div class="er-legend"><span><i class="er-sw trail"></i>This session</span><span><i class="er-sw ref"></i>Your average before</span></div>
       <div class="er-cmprows" data-draw="session-compare" data-source="sessions"></div>
       <details class="er-how"><summary>How to read this</summary><p class="er-muted">The last column is the change in percentage points. It is coloured when the gap is bigger than a session of this size shows by chance about one time in ten.</p></details>
-      <p class="er-muted">Rally speed <span data-draw="v" data-ds="sessions" data-k="{S}" data-f="rallySpeed" data-fmt="n1">—</span> m/s (<span data-draw="v" data-ds="sessions" data-k="{S}" data-f="base_rallySpeed" data-fmt="n1">—</span> before), <span data-draw="v" data-ds="sessions" data-k="{S}" data-f="rallyLength" data-fmt="n1">—</span> shots per point (<span data-draw="v" data-ds="sessions" data-k="{S}" data-f="base_rallyLength" data-fmt="n1">—</span> before).</p>
+      <p class="er-muted">Rally speed <span data-draw="v" data-ds="sessions" data-k="{S}" data-f="at_rallySpeed" data-fmt="n1">—</span> m/s (<span data-draw="v" data-ds="sessions" data-k="{S}" data-f="base_rallySpeed" data-fmt="n1">—</span> before), <span data-draw="v" data-ds="sessions" data-k="{S}" data-f="at_rallyLength" data-fmt="n1">—</span> shots per point (<span data-draw="v" data-ds="sessions" data-k="{S}" data-f="base_rallyLength" data-fmt="n1">—</span> before).</p>
     </div>
   </div>
   <div class="er-card" id="session-goals">
@@ -1312,7 +1353,7 @@ html.pdf .er-finder{display:none}
         <div class="er-sets"><div class="er-setlabels"><span>You</span><b class="er-elo" data-showif data-ds="matches" data-k="{M}" data-f="rYou" hidden><span data-draw="v" data-ds="matches" data-k="{M}" data-f="rYou" data-fmt="rating">—</span></b><span class="er-chg" data-draw="rating-change" hidden></span><span>Opponent</span><b class="er-elo" data-showif data-ds="matches" data-k="{M}" data-f="rOpp" hidden><span data-draw="v" data-ds="matches" data-k="{M}" data-f="rOpp" data-fmt="rating">—</span></b></div><div class="er-games" data-draw="games"></div></div>
       </div>
       <dl class="er-meta">
-        <div><dt>Opponent</dt><dd><span data-showif data-ds="matches" data-k="{M}" data-f="vs" data-eq="AI"><span data-draw="v" data-tr data-ds="matches" data-k="{M}" data-f="vs">—</span>, level <span data-draw="v" data-ds="matches" data-k="{M}" data-f="level" data-fmt="int">—</span></span><span data-showif data-ds="matches" data-k="{M}" data-f="vs" data-eq="Online" hidden>A player online</span><span class="er-muted er-under" data-showif data-ds="matches" data-k="{M}" data-f="ranked" data-eq="1" hidden>Ranked match</span><span class="er-muted er-under" data-showif data-ds="matches" data-k="{M}" data-f="ranked" data-eq="0" hidden>Not ranked</span></dd></div>
+        <div><dt>Opponent</dt><dd><span data-showif data-ds="matches" data-k="{M}" data-f="vs" data-eq="AI"><span data-draw="v" data-tr data-ds="matches" data-k="{M}" data-f="vs">—</span>, level <span data-draw="v" data-ds="matches" data-k="{M}" data-f="level" data-fmt="level">—</span></span><span data-showif data-ds="matches" data-k="{M}" data-f="vs" data-eq="Online" hidden>A player online</span><span class="er-muted er-under" data-showif data-ds="matches" data-k="{M}" data-f="ranked" data-eq="1" hidden>Ranked match</span><span class="er-muted er-under" data-showif data-ds="matches" data-k="{M}" data-f="ranked" data-eq="0" hidden>Not ranked</span></dd></div>
         <div><dt>Played</dt><dd><span data-draw="v" data-ds="matches" data-k="{M}" data-f="date" data-fmt="date">—</span>, <span data-draw="v" data-ds="matches" data-k="{M}" data-f="start" data-fmt="time">—</span> to <span data-draw="v" data-ds="matches" data-k="{M}" data-f="end" data-fmt="time">—</span></dd></div>
         <div><dt>Points won</dt><dd><span data-draw="v" data-ds="matches" data-k="{M}" data-f="pointRate" data-fmt="pct">—</span> of <span data-draw="v" data-ds="matches" data-k="{M}" data-f="points" data-fmt="int">—</span></dd></div>
         <div><dt>Shots per point</dt><dd><span data-draw="v" data-ds="matches" data-k="{M}" data-f="rallyLength" data-fmt="n1">—</span></dd></div>
@@ -1550,7 +1591,7 @@ html.pdf .er-finder{display:none}
 
 <section data-part="points" class="er-section" id="findings">
   <div class="er-sechead" data-aside="points"><div><h2>What decides your points at <span data-draw="v" data-ds="findings" data-k="main" data-f="levelName">—</span></h2></div></div>
-  <p class="er-muted" data-showif data-ds="findings" data-k="main" data-f="level" data-ne="{L}" hidden>From all <span data-draw="v" data-ds="findings" data-k="main" data-f="matches" data-fmt="int">—</span> level-<span data-draw="v" data-ds="findings" data-k="main" data-f="level">—</span> matches, <span data-draw="v" data-ds="findings" data-k="main" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="findings" data-k="main" data-f="to" data-fmt="date">—</span>.</p>
+  <p class="er-muted" data-showif data-ds="findings" data-k="main" data-f="level" data-ne="{L}" hidden>From all <span data-draw="v" data-ds="findings" data-k="main" data-f="matches" data-fmt="int">—</span> level-<span data-draw="v" data-ds="findings" data-k="main" data-f="level" data-fmt="level">—</span> matches, <span data-draw="v" data-ds="findings" data-k="main" data-f="from" data-fmt="date">—</span> to <span data-draw="v" data-ds="findings" data-k="main" data-f="to" data-fmt="date">—</span>.</p>
   <div class="er-keys" data-draw="findings"></div>
 </section>
 
@@ -1951,6 +1992,7 @@ html.pdf .er-finder{display:none}
     <li>Left and right are as you face the AI.<span data-showif data-ds="findings" data-k="main" data-f="hand" data-eq="right" hidden> You hold the paddle in your right hand, so your left is your backhand side.</span><span data-showif data-ds="findings" data-k="main" data-f="hand" data-eq="left" hidden> You hold the paddle in your left hand, so your right is your backhand side.</span> The game's paddle settings in the logs say which hand holds the paddle; <code translate="no">elevendash config hand=left</code> (or right) sets it instead. The direction was checked against a video recording.</li>
     <li>The opening line, the second scoreboard and What decides your points cover your main level: the AI level with the most points in your last five sessions. The findings there are written by code with fixed rules. A headline calls one thing better than another only when the gap is at least 5 percentage points (3 for landing rates, which rest on thousands of shots, and 0.5 m/s for speed). A finding with fewer than 100 points, 3 matches won and 3 lost, 30 serves or 50 shots of a type behind it is left out.</li>
     <li>The AI level is the game's difficulty setting; 100 is legendary. On days you changed level, the progress chart labels the day with the higher one.</li>
+    <li data-v="ai">Each AI level counts the game's patches picked beside it. A level starts on the newest AI you have played there. Matches on the other patches stay in your sessions and match lists.</li>
     <li>Lets are left out. Online matches are not in the AI totals: the switch at the top of the page shows them.</li>
     <li data-showif data-ds="summary" data-k="all" data-f="stopped" hidden>Only matches played to the end count. Matches stopped before the end, by a restart or a quit, are left out: <span data-draw="v" data-ds="summary" data-k="all" data-f="stopped" data-fmt="int">—</span> matches and <span data-draw="v" data-ds="summary" data-k="all" data-f="stoppedPoints" data-fmt="int">—</span> points.</li>
     <li>Small groups swing a lot. The zone map and the rally-length chart show how many serves or points each number covers, and the zone map colours only zones with 30 serves or more.</li>
@@ -2073,6 +2115,7 @@ html.pdf .er-finder{display:none}
     days: (a, b) => (a === b ? ER.F.date(a) : ER.tr('{0} to {1}', ER.F.date(a), ER.F.date(b))),
     time: (v) => (v ? String(v).slice(0, 5) : '—'),
     rating: (v) => (v == null ? '—' : String(Math.round(v))),       // 1558, as the game writes it
+    level: (v) => (v == null ? '—' : ER.lv(v)),
     signed: (v) => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v))),
   };
   // ER.k marks a word for the word list (i18n check) where the word is kept to look up later
@@ -2469,6 +2512,15 @@ html.pdf .er-finder{display:none}
     const m = ER.find('findings', 'main');
     return m && m.level != null ? m.level : null;
   };
+  // A level as the reader sees it: '100', or '100 (old AI)' for matches the level does not count (patches.called). The
+  // number such a match stands at, above 1000, is never shown.
+  ER.lv = (level) => {
+    const r = (raw('levels') || []).find((x) => x.level === level);
+    return r && r.name ? r.name : String(level % 1000);
+  };
+  // why a session has no earlier average (its row in sessions)
+  ER.noBase = (s) => ER.tr(s.otherPatches ? 'Your first session at level {0} on the patches it counts, so there is no earlier average to set it against.'
+    : 'Your first session at level {0} in the logs, so there is no earlier average to set it against.', ER.lv(s.level));
   ER.level = () => {
     if (ER.people()) return ER.H_LEVEL;
     const v = Number(dash.params().level);
@@ -3129,7 +3181,7 @@ html.pdf .er-finder{display:none}
       };
     },
   };
-  // A score, once one of its two numbers is drawn: the bright number is the winner's (.lost: the AI's), and when the
+  // A score, once one of its two numbers is drawn: who won it (.won: you, .lost: the other side), and when the
   // score on screen has changed the ball hops over the net, from your side to the other. The first one drawn stays still.
   ER.score = (() => {
     const seen = new WeakMap(), due = new Set();
@@ -3164,6 +3216,7 @@ html.pdf .er-finder{display:none}
       const score = el.closest('.er-score'), [you, , them] = score ? sides(score) : [];
       if (!them) return;
       const [a, b] = [you, them].map((e) => parseFloat(e.textContent.replace(/,/g, '')));
+      score.classList.toggle('won', a > b);
       score.classList.toggle('lost', b > a);
       if (!due.size) requestAnimationFrame(look);
       due.add(score);
@@ -3485,6 +3538,10 @@ html.pdf .er-finder{display:none}
     el.setAttribute('aria-label', ER.tr('Rating change: {0}', ER.F.signed(d)));
   });
 
+  // One button a level, and beside it the opener of its patches: the game's patches the level's numbers count (patches.py).
+  // A click on the level opens it with the patches it was saved with. A match the level does not count stands at a number
+  // of its own above 1000, which gets no button.
+  const patchesOf = (level) => (ER.rows('patches') || []).filter((r) => r.level === level);
   dash.draw('level-tabs', (el) => {
     const rows = ER.rows('levels');
     if (!rows) {
@@ -3492,25 +3549,149 @@ html.pdf .er-finder{display:none}
       return;
     }
     const L = ER.level();
-    const levels = rows.slice().sort((a, b) => a.level - b.level);
+    const levels = rows.filter((r) => r.level < 1000).sort((a, b) => a.level - b.level);
     const label = (b, r) => {
       b.setAttribute('aria-pressed', String(r.level === L));
       b.setAttribute('aria-label', ER.tr(r.level === 100 ? 'Level {0} (legendary), {1} matches' : 'Level {0}, {1} matches', r.level, r.matches));
     };
     // the same levels as drawn before: keep the buttons (and the focus), change only what they say
-    const old = [...el.children];
+    const old = [...el.querySelectorAll('.er-tab')];
     if (old.length === levels.length && old.every((b, i) => b.dataset.level === String(levels[i].level))) {
       old.forEach((b, i) => label(b, levels[i]));
       return;
     }
-    el.replaceChildren(...levels.map((r) => {
+    el.replaceChildren(...levels.flatMap((r) => {
       const b = ER.el('button', 'er-tab', String(r.level));
       b.type = 'button';
       b.dataset.level = String(r.level);
       label(b, r);
       b.addEventListener('click', () => ER.set({level: r.level}, el));
-      return b;
+      if (!patchesOf(r.level).some((x) => x.patch)) return [b];       // logs that do not say the patch
+      const pair = ER.el('span', 'er-tabpair'), more = ER.el('button', 'er-tabmore');
+      more.type = 'button';
+      more.dataset.patches = String(r.level);
+      more.setAttribute('aria-label', ER.tr('Patches at level {0}', r.level));
+      more.setAttribute('aria-expanded', 'false');
+      more.setAttribute('aria-haspopup', 'dialog');
+      more.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.6 5 6.6l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      more.addEventListener('click', () => (more.getAttribute('aria-expanded') === 'true' ? shutPatches() : openPatches(more, r.level)));
+      pair.append(b, more);
+      return [pair];
     }));
+  });
+  dash.draw('level-patches', (el) => {
+    const all = patchesOf(ER.level()), on = all.filter((r) => r.on);
+    el.textContent = !all.some((r) => r.patch) ? '' : on.length === 1 ? ER.tr('Patch {0}', on[0].patch || ER.tr('not known'))
+      : ER.tr(on.length === all.length ? 'All {1} patches' : '{0} of {1} patches', on.length, all.length);
+  });
+  // The picker: the patches the level was played on, newest first. Saving has the app work the level out again, which
+  // then loads the page anew; a saved dashboard file has no app, so there it only shows what is counted.
+  const patchBox = document.getElementById('patch-menu');
+  let patchFrom = null, saving = '';         // 'running', or 'failed' while nobody has seen why: the box stays as it is
+  const shutPatches = (back) => {
+    if (!patchFrom) return;
+    patchFrom.setAttribute('aria-expanded', 'false');
+    if (back && patchFrom.isConnected) patchFrom.focus();
+    patchFrom = null;
+    patchBox.hidden = true;
+  };
+  const fillPatches = (level) => {
+    const all = patchesOf(level), app = window.__elevendashApp, can = !!(app && app.savePatches) && all.length > 1;
+    const form = ER.el('form', can ? 'er-patches' : 'er-patches still'), list = ER.el('div', 'er-patchlist');
+    const line = (r, name) => {
+      const row = ER.el('label', 'er-patch'), t = ER.el('input');
+      t.type = 'checkbox';
+      t.checked = !!r.on;
+      t.disabled = !can;
+      row.append(t, ER.el('b', null, name), ...(r.newAI ? [ER.el('span', 'er-patchai', ER.tr('new AI'))] : []),
+        ER.el('span', 'er-muted', `${ER.tr(r.matches === 1 ? '1 match' : '{0} matches', ER.F.int(r.matches))} · ${ER.F.days(r.from, r.to)}`));
+      list.appendChild(row);
+      return t;
+    };
+    form.appendChild(list);
+    // a long list gets one tick for all of it
+    const every = can && all.length > 3 ? line({matches: d3.sum(all, (r) => r.matches), from: d3.min(all, (r) => r.from), to: d3.max(all, (r) => r.to)}, ER.tr('All patches')) : null;
+    const ticks = all.map((r) => {
+      const t = line(r, r.patch || ER.tr('Not known'));
+      t.value = r.patch;
+      return t;
+    });
+    if (can) {
+      const save = ER.el('button', 'er-btn', ER.tr('Save')), says = ER.el('span', 'er-muted'), foot = ER.el('div', 'er-patchfoot');
+      says.setAttribute('role', 'status');
+      // how much of the rebuild is done: the number, and the page's own bar for a share. The word beside it is the
+      // status, so a screen reader says it once and not at every number
+      const done = ER.el('span', 'er-pct'), bar = ER.bar(1);
+      Object.entries({role: 'progressbar', 'aria-label': ER.tr('Rebuilding'), 'aria-valuemin': 0, 'aria-valuemax': 100}).forEach(([k, v]) => bar.setAttribute(k, v));
+      const reach = (n) => {
+        done.textContent = (n || 0) + '%';
+        bar.setAttribute('aria-valuenow', n || 0);
+        bar.firstChild.style.width = (n || 0) + '%';
+      };
+      const wait = (on) => {
+        saving = on ? 'running' : '';
+        foot.classList.toggle('on', on);
+        save.hidden = on;
+        done.hidden = bar.hidden = !on;
+        form.querySelectorAll('input').forEach((x) => (x.disabled = on));
+      };
+      wait(false);
+      const look = () => {
+        const on = ticks.filter((t) => t.checked).length;
+        if (every) [every.checked, every.indeterminate] = [on === ticks.length, on > 0 && on < ticks.length];
+        save.disabled = !on || ticks.every((t, i) => t.checked === !!all[i].on);
+        says.textContent = on ? '' : ER.tr('Pick at least one.');
+      };
+      foot.append(save, says, done, bar);
+      form.appendChild(foot);
+      form.addEventListener('change', (ev) => {
+        if (ev.target === every) ticks.forEach((t) => (t.checked = every.checked));
+        look();
+      });
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        reach(0);
+        wait(true);
+        says.textContent = ER.tr('Rebuilding');
+        patchBox.focus({preventScroll: true});       // Save is gone
+        ER.set({level});       // the page comes back on it
+        try {
+          await app.savePatches(level, ticks.filter((t) => t.checked).map((t) => t.value), reach);
+        } catch (e) {
+          wait(false);
+          if (patchBox.hidden) saving = 'failed';
+          look();
+          says.textContent = e.message;
+        }
+      });
+      look();
+    } else if (all.length > 1) form.appendChild(ER.el('p', 'er-muted', ER.tr('Pick them in the app on your computer.')));
+    patchBox.setAttribute('aria-label', ER.tr('Patches at level {0}', level));
+    patchBox.replaceChildren(ER.el('h3', null, ER.tr('Patches at level {0}', level)), form);
+  };
+  const openPatches = (from, level) => {
+    shutPatches();
+    if (!saving) fillPatches(level);        // during a rebuild every opener shows the one that is running
+    if (saving === 'failed') saving = '';
+    patchBox.hidden = false;
+    patchFrom = from;
+    from.setAttribute('aria-expanded', 'true');
+    // under its opener, kept inside the page
+    const at = from.getBoundingClientRect(), host = patchBox.offsetParent.getBoundingClientRect();
+    patchBox.style.top = at.bottom - host.top + 8 + 'px';
+    patchBox.style.left = Math.max(0, Math.min(at.right - host.left - 60, host.width - patchBox.offsetWidth)) + 'px';
+    (patchBox.querySelector('input:enabled') || patchBox).focus({preventScroll: true});
+  };
+  patchBox.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ev.stopPropagation();
+    shutPatches(true);
+  });
+  document.addEventListener('pointerdown', (ev) => {
+    if (patchFrom && !patchBox.contains(ev.target) && !patchFrom.contains(ev.target)) shutPatches();
+  });
+  patchBox.addEventListener('focusout', (ev) => {
+    if (ev.relatedTarget && !patchBox.contains(ev.relatedTarget) && ev.relatedTarget !== patchFrom) shutPatches();
   });
 
   dash.draw('match-select', (sel) => {
@@ -3524,7 +3705,7 @@ html.pdf .er-finder{display:none}
       const g = document.createElement('optgroup');
       g.label = ER.F.date(date);
       ms.slice().reverse().forEach((r) => {
-        const who = r.vs === 'AI' ? ER.tr('level {0}', r.level) : r.rOpp ? ER.tr('rated {0}', ER.F.rating(r.rOpp)) : ER.tr('online');
+        const who = r.vs === 'AI' ? ER.tr('level {0}', ER.lv(r.level)) : r.rOpp ? ER.tr('rated {0}', ER.F.rating(r.rOpp)) : ER.tr('online');
         const note = ER.notes.has(r.key) ? ` · ${ER.tr('your note')}` : '';
         g.appendChild(new Option(`${ER.tr('{0}, {1}', ER.F.date(r.date), ER.F.time(r.start))} · ${ER.word(r)} ${r.gamesWon}–${r.gamesLost} · ${who}${note}`, r.key));
       });
@@ -3693,11 +3874,12 @@ html.pdf .er-finder{display:none}
       return;
     }
     if (s.basePoints == null) {
-      el.textContent = ER.tr('Your first session at level {0} in the logs, so there is no earlier average to set it against.', s.level);
+      el.textContent = ER.noBase(s);
       return;
     }
     el.replaceChildren(...ER.trn('Your average over the {0} level-{1} matches ({2} points) before this session.',
-      ER.span(ER.F.int(s.baseMatches), 'sessions', 'baseMatches', s.key), String(s.level), ER.span(ER.F.int(s.basePoints), 'sessions', 'basePoints', s.key)));
+      ER.span(ER.F.int(s.baseMatches), 'sessions', 'baseMatches', s.key), ER.lv(s.level), ER.span(ER.F.int(s.basePoints), 'sessions', 'basePoints', s.key)));
+    if (s.alike < s.matches) el.append(' ' + ER.tr('Of this session, only the {0} matches at that level.', s.alike));
   });
 
   // A bar for the session's value with the ring at your earlier average, then the value and the change.
@@ -3712,14 +3894,15 @@ html.pdf .er-finder{display:none}
       row.appendChild(ER.el('span', null, ER.tr(label)));
       const meter = ER.el('div', 'er-meter');
       if (tone) meter.dataset.tone = tone;
-      const v = s[f], base = s['base_' + f], d = s['d_' + f], m = s['m_' + f];
+      // at_: its matches at its main level alone (data built before that was said has the whole session's)
+      const v = s['at_' + f] ?? s[f], base = s['base_' + f], d = s['d_' + f], m = s['m_' + f];
       if (v == null) {
         meter.textContent = '—';
         row.appendChild(meter);
         return row;
       }
       const val = ER.el('span', 'er-val');
-      val.appendChild(ER.span(ER.F.pct(v), 'sessions', f, s.key));
+      val.appendChild(ER.span(ER.F.pct(v), 'sessions', 'at_' + f, s.key));
       const chg = ER.el('span', 'er-chg' + (m > 0 ? ' good' : m < 0 ? ' bad' : ''));
       if (d == null) chg.textContent = '';
       else {
@@ -3847,7 +4030,7 @@ html.pdf .er-finder{display:none}
   };
   ER.pick = pick;
   const set = (x, s, control) => ER.set({pick: param(x, s)}, control);
-  const levelText = (lv) => lv.join(' / ');
+  const levelText = (lv) => lv.map(ER.lv).join(' / ');
 
   // Quick picks. Each is pressed while the pick is exactly its matches.
   const QUICK = [
@@ -3874,7 +4057,7 @@ html.pdf .er-finder{display:none}
     const main = ER.mainLevel(), anyNote = noted(x).length > 0;
     if (!ER.same(el, [ER.lang(), x, main, anyNote])) {
       el.replaceChildren(...QUICK.filter(([q]) => (q !== 'level' || main != null) && (q !== 'notes' || anyNote)).map(([q, label]) => {
-        const b = ER.el('button', 'er-tab', ER.tr(label, main));
+        const b = ER.el('button', 'er-tab', ER.tr(label, ER.lv(main)));
         b.type = 'button';
         b.dataset.q = q;
         b.addEventListener('click', () => set(x, new Set(quickSet(x, q)), b));
@@ -4618,7 +4801,7 @@ html.pdf .er-finder{display:none}
     const sessions = r.recentSessions === 1 ? ER.tr('your last session') : ER.tr('your last {0} sessions', r.recentSessions);
     // A ladder, one rung a cell, on a match of the recent window: the points lost and the ball each ended on; of those,
     // the ones lost on the plan's balls beyond the usual rate (the items' extra); and what the plan wins back of them
-    if (cap) cap.textContent = ER.tr('At level {0} over {1}, {2}.', r.level, sessions, span);
+    if (cap) cap.textContent = ER.tr('At level {0} over {1}, {2}.', ER.lv(r.level), sessions, span);
     const ends = LOST.filter(([f]) => r[f] > 0).sort((a, b) => r[b[0]] - r[a[0]]).map(([f, w]) => ER.tr(w) + ' ' + ER.fmt1(r[f]));
     const lost = cell(ER.tr('Points lost a match'),
       num(ER.span(ER.F.n1(r.lostPerMatch), 'plan_window', 'lostPerMatch', r.key), ER.el('small', null, ER.tr('of {0}', ER.F.n1(r.recentPerMatch)))),
@@ -4697,7 +4880,7 @@ html.pdf .er-finder{display:none}
     }
     if (!pts.length || ER.few(box, pts.length)) return;
     const W = Math.max(220, box.clientWidth || 320), H = 118;
-    const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), level));
+    const svg = ER.svg(box, W, H, ER.tr('{0}: line chart by session at level {1}', ER.tx(r, 'metric'), ER.lv(level)));
     const vals = pts.map((p) => p.value).concat(r.target == null ? [] : [r.target]);
     const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.15 || 2;
     const y = d3.scaleLinear().domain([Math.max(0, lo - pad), Math.min(100, hi + pad)]).nice(3);
@@ -4948,7 +5131,7 @@ html.pdf .er-finder{display:none}
     const box = ER.el('div', 'er-paicoach');
     if (ai.title && ai.title !== ER.tx(r, 'title')) box.appendChild(ER.el('p', 'er-paititle', ai.title));
     if (ai.ok === false) box.appendChild(ER.el('p', 'er-muted', ER.tr('Kept although it did not pass the checks.')));
-    if (ai.level != null && ai.level !== level) box.appendChild(ER.el('p', 'er-muted', ER.tr('Made for level {0}.', ai.level)));
+    if (ai.level != null && ai.level !== level) box.appendChild(ER.el('p', 'er-muted', ER.tr('Made for level {0}.', ER.lv(ai.level))));
     const cues = listOf(ai.cues).filter((c) => c && c.cue), drills = listOf(ai.drills).filter((d) => d && d.name);
     const targets = listOf(ai.targets).filter((t) => t && t.status && t.status !== 'unknown metric' && t.status !== 'measure changed');
     const grid = ER.el('div', 'er-paigrid');
@@ -5486,10 +5669,11 @@ html.pdf .er-finder{display:none}
     (strip ? ER.levelRuns(rows) : []).forEach((run, i) => {
       const x0 = x(half(run.from, -12)), x1 = x(half(run.to, 12));
       svg.append('rect').attr('x', x0 + 1).attr('y', 6).attr('width', Math.max(0, x1 - x0 - 2)).attr('height', 18).attr('rx', 4)
-        .style('fill', run.level === 100 ? 'var(--er-you-tint)' : 'var(--er-track)');
-      if (x1 - x0 > 24) {
+        .style('fill', run.level % 1000 === 100 ? 'var(--er-you-tint)' : 'var(--er-track)');
+      const says = [ER.lv(run.level), String(run.level % 1000)].find((t) => ER.textW(svg, t, 'er-strong er-num') + 4 < x1 - x0);      // the number alone in a narrow one
+      if (says) {
         svg.append('text').attr('x', (x0 + x1) / 2).attr('y', 15.5).attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
-          .attr('class', 'er-strong er-num').text(run.level);
+          .attr('class', 'er-strong er-num').text(says);
       }
       if (i > 0) svg.append('line').attr('x1', x0).attr('x2', x0).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-grid)');
     });
@@ -5924,7 +6108,7 @@ html.pdf .er-finder{display:none}
   // The page's colours and faces as plain values: a picture made from SVG cannot read the page's CSS.
   const look = () => {
     const page = document.querySelector('.er') || document.body;
-    const probe = document.createElement('span');
+    const probe = ER.el('span', 'er-score');         // a score's: it knows how a dimmed number is mixed (--dim)
     page.appendChild(probe);
     const cv = document.createElement('canvas');
     cv.width = cv.height = 1;
@@ -5941,6 +6125,7 @@ html.pdf .er-finder{display:none}
       line: col('var(--er-line)'), track: col('var(--er-track)'), you: col('var(--er-you)'), ai: col('var(--er-ai)'),
       youTint: col('var(--er-you-tint)'), aiTint: col('var(--er-ai-tint)'), ok: col('var(--er-good)'), bad: col('var(--color-bad)'),
       ball: col('var(--er-ball)'), ballHi: col('var(--er-ball-hi)'), ring: col('var(--er-ring)'), wire: col('var(--er-wire)'),
+      youDim: col('color-mix(in oklab,var(--er-you) var(--dim))'), aiDim: col('color-mix(in oklab,var(--er-ai) var(--dim))'),
       tape: col('var(--er-tape)'), mesh: col('color-mix(in oklab,var(--color-fg) 44%,transparent)')};
     probe.style.fontFamily = 'var(--er-display)';
     c.display = getComputedStyle(probe).fontFamily;
@@ -5979,10 +6164,10 @@ html.pdf .er-finder{display:none}
         const S = 132, D = {size: S, font: c.display, weight: 700}, lost = mine < theirs, w = 20, gap = 22, cell = w / 4;
         const x0 = x + c.width(mine, S, c.display, 700) + gap, y0 = y - S * 0.7;
         const mesh = d3.range(1, 4).map((i) => `M${x0 + i * cell} ${y0}V${y}`).concat(d3.range(y0 + cell, y, cell).map((at) => `M${x0} ${at}h${w}`)).join('');
-        return text(x, y, mine, {fill: lost ? c.muted : c.fg, ...D})
+        return text(x, y, mine, {fill: lost ? c.youDim : c.you, ...D})
           + `<path d="${mesh}" fill="none" stroke="${c.mesh}" stroke-width="1.2"/>`
           + `<path d="M${x0} ${y}V${y0}M${x0 + w} ${y}V${y0}" fill="none" stroke="${c.tape}" stroke-width="1.6"/>` + rect(x0 - 0.8, y0, w + 1.6, 5, 0, c.tape)
-          + text(x0 + w + gap, y, theirs, {fill: lost ? c.ai : c.muted, ...D});
+          + text(x0 + w + gap, y, theirs, {fill: mine > theirs ? c.aiDim : c.ai, ...D});
       },
     };
   };
@@ -6012,7 +6197,7 @@ html.pdf .er-finder{display:none}
     const f = facts(pts), won = m.result === 'Won', o = [], K = marks(c, 'mcard');
     const D = {font: c.display, weight: 700};
     // against the AI, or online against a person: only the words for the other side change
-    const ai = m.vs === 'AI', title = ai ? ER.tr('Match against the AI, level {0}', m.level)
+    const ai = m.vs === 'AI', title = ai ? ER.tr('Match against the AI, level {0}', ER.lv(m.level))
       : m.rYou ? ER.tr('Online match, {0} against {1}', ER.F.rating(m.rYou), ER.F.rating(m.rOpp)) : ER.tr('Online match');
     face = c.text;
     o.push(rect(0, 0, W, H, 0, c.bg));
@@ -6196,14 +6381,14 @@ html.pdf .er-finder{display:none}
       o.push(text(R, 788, lw, {size: 18, fill: c.muted, anchor: 'end'}));
       o.push(K.ring(R - lwW - 26, 782));
     } else {
-      o.push(text(P, 822, ER.tr('Your first session at level {0} in the logs, so there is no earlier average to set it against.', s.level), {size: 18, fill: c.muted}));
+      o.push(text(P, 822, ER.noBase(s), {size: 18, fill: c.muted}));
     }
     // your goals that counted in this session take the place of the last comparisons
     const goals = (ER.goals ? ER.goals.forSession(s) : []).filter((g) => g.on && g.n > 0 && !g.g.old).slice(0, 3);
     const cmp = CMP.slice(0, CMP.length - goals.length), bottom = goals.length ? 1162 - 40 * goals.length : 1230;
     const LBL = 440, BX = P + LBL + 16, BW = R - 210 - BX, top = s.basePoints != null ? 846 : 870;
     cmp.forEach(([f, label], i) => {
-      const y = top + i * ((bottom - top) / (cmp.length - 1)), v = s[f], base = s['base_' + f], d = s['d_' + f], mk = s['m_' + f];
+      const y = top + i * ((bottom - top) / (cmp.length - 1)), v = s['at_' + f] ?? s[f], base = s['base_' + f], d = s['d_' + f], mk = s['m_' + f];
       const words = ER.tr(label), lsz = Math.min(20, (20 * LBL) / Math.max(1, c.width(words, 20)));
       o.push(text(P, y + 7, words, {size: Math.round(lsz * 10) / 10, fill: c.muted}));
       const at = (p) => BX + (BW * Math.max(0, Math.min(100, p))) / 100;
@@ -7972,7 +8157,7 @@ html.pdf .er-finder{display:none}
   // The filters. Each select is drawn once for a language, then only told what is chosen.
   const options = (k, d) => {
     if (k === 'level') {
-      return [['', ER.tr('Anyone')], ...d.levels.map((l) => [String(l), ER.tr('AI level {0}', l)]),
+      return [['', ER.tr('Anyone')], ...d.levels.map((l) => [String(l), ER.tr('AI level {0}', ER.lv(l))]),
         ...(d.online ? [['online', ER.tr('Online matches')]] : [])];
     }
     if (k === 'period') {
@@ -8327,7 +8512,7 @@ html.pdf .er-finder{display:none}
     + (ER.KIND_OF[r.cls[0]] ? `${ER.tr(ER.KIND_OF[r.cls[0]])} (${spin(r.inTop)})` : spin(r.inTop)), r.cls[4]) : ['—']);
   const played = (r) => (r.shot === 'X' ? ['—'] : twoParts(`${ER.tr(STROKE[r.shot] || r.shot)} · ${ER.fmt1(r.speed)} m/s`, r.sk));
   const result = (r) => (r.ok ? ER.tr(r.win ? 'Winner' : 'Landed') : ER.tr(RESULT[r.miss] || ER.k('Missed')));
-  const where = (r) => `${ER.F.date(r.m.date)} · ${r.m.vs === 'AI' ? ER.tr('level {0}', r.m.level) : ER.tr('online')}`;
+  const where = (r) => `${ER.F.date(r.m.date)} · ${r.m.vs === 'AI' ? ER.tr('level {0}', ER.lv(r.m.level)) : ER.tr('online')}`;
   const point = (r) => ER.tr('Game {0}, point {1} · {2}–{3} before', r.pt.game, r.pt.point, r.pt.youBefore, r.pt.aiBefore);
   // Put the shot's point on the table in the match report, from the shot that led to it.
   const open = (r) => {
@@ -8431,8 +8616,8 @@ html.pdf .er-finder{display:none}
     if (!gs || !gs.length) return el.replaceChildren();
     const g = gs[0];
     el.replaceChildren(g.scope === 'recent'
-      ? ER.tr('Level {0}: your {1} matches from {2} on.', g.level, ER.F.int(g.matches), ER.F.date(g.from))
-      : ER.tr('Level {0}: all {1} of your matches.', g.level, ER.F.int(g.matches)));
+      ? ER.tr('Level {0}: your {1} matches from {2} on.', ER.lv(g.level), ER.F.int(g.matches), ER.F.date(g.from))
+      : ER.tr('Level {0}: all {1} of your matches.', ER.lv(g.level), ER.F.int(g.matches)));
   };
   // Where the misses of a kind of ball ended up: the table from the side, and a small ball for each miss, piled there.
   // A pile has a place (x, on the table's top or the floor), up to `rows` rows, and room for `most` balls side by side.
@@ -9292,7 +9477,7 @@ html.pdf .er-finder{display:none}
       const card = $(id);
       if (card && card.hidden !== empty[id]) card.hidden = empty[id];
     });
-    const out = [ER.tr('Level {0}: all {1} of your matches.', w.level, ER.F.int(w.matches))];
+    const out = [ER.tr('Level {0}: all {1} of your matches.', ER.lv(w.level), ER.F.int(w.matches))];
     if (none.length) out.push(' ', ER.tr('Nothing stands out yet in: {0}.', none.map(([, name]) => ER.tr(name)).join(ER.tr('; '))));
     el.replaceChildren(...out);
   };
@@ -9825,14 +10010,14 @@ html.pdf .er-finder{display:none}
     const s = picked();
     if (!s) return ER.wait(el, ['form']);
     if (!s.rows.length) {
-      return el.replaceChildren(ER.tr('Level {0} has {1} matches so far: not enough for a run of {2}.', s.L, s.all.length, st.w));
+      return el.replaceChildren(ER.tr('Level {0} has {1} matches so far: not enough for a run of {2}.', ER.lv(s.L), s.all.length, st.w));
     }
     const r = s.rows[s.rows.length - 1], all = overall(s.L);
     const b = (t) => ER.el('b', null, t);
     const isM = st.f === 'm';
     const out = ER.trn(isM ? 'Your last {0} matches at level {1}: {2} of matches won, likely range {3} to {4}.'
       : 'Your last {0} matches at level {1}: {2} of points won, likely range {3} to {4}.',
-      String(st.w), String(s.L), b(ER.F.pct(r[s.k])), ER.F.pct(r[s.k + 'lo']), ER.F.pct(r[s.k + 'hi']));
+      String(st.w), ER.lv(s.L), b(ER.F.pct(r[s.k])), ER.F.pct(r[s.k + 'lo']), ER.F.pct(r[s.k + 'hi']));
     if (all) out.push(' ', ...ER.trn('All {0} matches at this level: {1}.', ER.F.int(all.n), b(ER.F.pct(all.v))));
     el.replaceChildren(...out);
   };
@@ -9845,7 +10030,7 @@ html.pdf .er-finder{display:none}
     const rows = s.rows, k = s.k, last = rows[rows.length - 1], all = overall(s.L);
     const isM = st.f === 'm';
     const svg = ER.svg(el, W, H, ER.tr(isM ? 'Line chart of the share of matches you won over your last {0} matches at level {1}, match by match, with the likely range as a band'
-      : 'Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', st.w, s.L));
+      : 'Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', st.w, ER.lv(s.L)));
     const y = d3.scaleLinear().domain([0, Math.max(isM ? 40 : 50, d3.max(rows, (r) => r[k + 'hi']))]).nice();
     const ticks = ER.rateAxis(y, Math.min(d3.min(rows, (r) => r[k + 'lo']), all ? all.v : 100), Math.max(d3.max(rows, (r) => r[k + 'hi']), all ? all.v : 0)) || y.ticks(5);
     const ml = Math.ceil(d3.max(ticks, (t) => ER.textW(svg, t + '%'))) + 10;
@@ -9887,7 +10072,7 @@ html.pdf .er-finder{display:none}
         rule.attr('x1', px(r)).attr('x2', px(r)).style('display', null);
         dot.attr('cx', px(r)).attr('cy', y(r[k])).style('display', null);
         tip.show(evt, [
-          `${ER.F.date(r.date)} · ${ER.tr('matches {0} to {1} at level {2}', r.i - st.w + 1, r.i, s.L)}`,
+          `${ER.F.date(r.date)} · ${ER.tr('matches {0} to {1} at level {2}', r.i - st.w + 1, r.i, ER.lv(s.L))}`,
           ER.tr(isM ? 'Matches won: {0}' : 'Points won: {0}', ER.F.pct(r[k])),
           ER.tr('Likely range: {0} to {1}', ER.F.pct(r[k + 'lo']), ER.F.pct(r[k + 'hi'])),
           ...(journal.get(r) || []).map((e) => ER.tr('Journal, {0}', ER.journal.line(e))),
@@ -10689,10 +10874,10 @@ html.pdf .er-finder{display:none}
   dash.draw('ov-form-note', (el) => {
     const s = form();
     if (!s) return el.replaceChildren();
-    if (!s.rows.length) return el.replaceChildren(ER.tr('Level {0} has {1} matches so far: not enough for a run of {2}.', s.L, s.n, 10));
+    if (!s.rows.length) return el.replaceChildren(ER.tr('Level {0} has {1} matches so far: not enough for a run of {2}.', ER.lv(s.L), s.n, 10));
     const r = s.rows[s.rows.length - 1];
     el.replaceChildren(...ER.trn('Your last {0} matches at level {1}: {2} of points won, likely range {3} to {4}.',
-      String(s.w), String(s.L), ER.el('b', null, ER.F.pct(r.pv)), ER.F.pct(r.pvlo), ER.F.pct(r.pvhi)));
+      String(s.w), ER.lv(s.L), ER.el('b', null, ER.F.pct(r.pv)), ER.F.pct(r.pvlo), ER.F.pct(r.pvhi)));
   });
   dash.draw('ov-form', (el) => {
     const s = form();
@@ -10703,7 +10888,7 @@ html.pdf .er-finder{display:none}
     el.replaceChildren();
     if (el.hidden) return;
     const rows = s.rows, last = rows[rows.length - 1];
-    const svg = ER.svg(el, W, H, ER.tr('Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', s.w, s.L));
+    const svg = ER.svg(el, W, H, ER.tr('Line chart of the share of points you won over your last {0} matches at level {1}, match by match, with the likely range as a band', s.w, ER.lv(s.L)));
     const y = d3.scaleLinear().domain([0, Math.max(50, d3.max(rows, (r) => r.pvhi))]).nice();
     const ticks = ER.rateAxis(y, d3.min(rows, (r) => r.pvlo), d3.max(rows, (r) => r.pvhi)) || y.ticks(4);
     const m = {t: 10, r: Math.ceil(ER.mk.endW(svg, ER.F.pct(last.pv))) + 14, b: 24, l: Math.ceil(d3.max(ticks, (t) => ER.textW(svg, t + '%'))) + 10};
@@ -10831,7 +11016,7 @@ html.pdf .er-finder{display:none}
   const picked = new WeakMap();
   const ro = new ResizeObserver((es) => es.forEach((e) => place(e.target)));
   const place = (g) => {
-    const on = g.querySelector(':scope > .er-tab[aria-pressed="true"]');
+    const tab = g.querySelector('.er-tab[aria-pressed="true"]'), on = tab && (tab.closest('.er-tabpair') || tab);
     g.classList.add('er-thumbed');
     if (!picked.has(g)) ro.observe(g);
     const was = picked.get(g), none = !on || !on.offsetWidth, off = none || !!g.closest('.er-off');
@@ -10851,7 +11036,7 @@ html.pdf .er-finder{display:none}
     requestAnimationFrame(() => { queued = false; page.querySelectorAll('.er-tabs').forEach(place); });
   };
   // only a pressed tab that changed, or a tab group that was drawn anew, moves a highlight: not every redraw
-  const isGroup = (n) => n.nodeType === 1 && (n.classList.contains('er-tabs') || n.classList.contains('er-tab') || !!n.querySelector('.er-tabs'));
+  const isGroup = (n) => n.nodeType === 1 && (n.matches('.er-tabs,.er-tab') || !!n.querySelector('.er-tabs,.er-tab'));
   new MutationObserver((recs) => {
     if (recs.some((r) => r.type === 'attributes' || [...r.addedNodes].some(isGroup))) sync();
   }).observe(page, {subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed']});

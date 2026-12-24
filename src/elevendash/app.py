@@ -38,8 +38,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, model,
-               plans, practice, qr, report, speech, trainer, workspace)
+from . import (__version__, backup, books, cli, coach, export, facts, fetch, health, logstore, machine, model, patches,
+               plans, practice, progress, qr, report, speech, trainer, workspace)
 from .page import CHINESE, LANGS, THEMES, shown_lang
 from .site import ICON, TITLE, tokens_css
 from .page import look as read_look
@@ -120,6 +120,7 @@ FAILED = {
     'quest': 'The import stopped partway. Your logs are safe; try Import new logs again. The details are below.',
     'files': 'Those files could not be read in. Your other logs are safe. The details are below.',
     'rebuild': 'The dashboard could not be rebuilt. Your logs are safe. The details are below.',
+    'patches': 'The level could not be worked out again. Your logs are safe. The details are below.',
     'site': 'The dashboard could not be redrawn. Your logs are safe. The details are below.',
     'restore': 'The backup could not be restored. The details are below.',
     'share': 'A dashboard of those matches could not be built. Try picking a few more matches.',
@@ -161,15 +162,20 @@ class Job:
         self.lines = []
         self.result = None          # {ok, code, changed, headline, message}
         self.seq = 0                # counts finished jobs, so a page sees that one ended
+        self.done = None            # how much of it is done, 0 to 100, for a job that says so (patches)
 
     def say(self, line=''):
         with self.lock:
             self.lines.append(str(line))
             del self.lines[:-200]
 
+    def reached(self, share):
+        with self.lock:
+            self.done = max(self.done or 0, int(100 * share))
+
     def view(self):
         with self.lock:
-            return {'busy': self.busy, 'kind': self.kind, 'lines': self.lines[-40:], 'result': self.result, 'seq': self.seq}
+            return {'busy': self.busy, 'kind': self.kind, 'done': self.done, 'lines': self.lines[-40:], 'result': self.result, 'seq': self.seq}
 
 
 class Stale(ValueError):
@@ -184,6 +190,7 @@ class App:
         self.open_browser = open_browser
         self.token = secrets.token_urlsafe(24)
         self.job = Job()
+        self.held = None            # {logs, built, matches} as last counted (status)
         self.redraw = False         # draw the saved dashboard again when the redraw running ends (_plan_page)
         self.seen = time.monotonic()
         self.report = self._read_report()
@@ -216,12 +223,13 @@ class App:
         with self.job.lock:
             if self.job.busy:
                 return False
-            self.job.busy, self.job.kind, self.job.lines, self.job.result = True, kind, [], None
+            self.job.busy, self.job.kind, self.job.lines, self.job.result, self.job.done = True, kind, [], None, None
         threading.Thread(target=self._run, args=(kind, kw), daemon=True, name='elevendash-job').start()
         return True
 
     def _run(self, kind, kw):
-        lower_build_thread()
+        if kind != 'patches':       # the player is waiting for that one, on the page it changes
+            lower_build_thread()
         say = self.job.say
         result = {'ok': True, 'code': 'done', 'changed': False, 'headline': [], 'message': ''}
         held = kind in LOG_JOBS and self._hold_logs()
@@ -232,6 +240,11 @@ class App:
                 result.update(self._import_files(say))
             elif kind == 'rebuild':
                 self._rebuild(say)
+                result['changed'] = True
+            elif kind == 'patches':
+                step = progress.steps(self.job.reached)
+                cli.do_build(self.ws, say=say, picks_only=True, step=step)
+                cli.do_site(self.ws, say=say, step=step)
                 result['changed'] = True
             elif kind == 'restore':
                 result.update(self._restore(say))
@@ -969,8 +982,12 @@ class App:
     def status(self, remote=False):
         c = self.ws.config()
         v = self.job.view()
-        v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), 'logs': cli.log_count(self.ws),
-                  'built': self.built(), 'matches': self.match_count(), 'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
+        # counted anew only between jobs: a look at every log waits its turn behind a build each time, and the page asks
+        # all through one, for its percentage
+        if not v['busy'] or self.held is None:
+            self.held = {'logs': cli.log_count(self.ws), 'built': self.built(), 'matches': self.match_count()}
+        v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), **self.held,
+                  'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
                   'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
                   'trainer': self.trainer.on, 'packing': self.packing, 'speech': speech.view(c, remote),
                   'ai': model.view(c, remote), 'ask': self.ask_view(result=False)})
@@ -1005,6 +1022,9 @@ class App:
                     raise ValueError(f'{k} must be one of {", ".join(choices)}')
                 new[k] = body[k]
         before = self.ws.config()
+        if 'patches' in body:
+            kept = before.get('patches')
+            new['patches'] = {**(kept if isinstance(kept, dict) else {}), **self._patches(body['patches'])}
         new.update(speech.clean(body, before))
         new.update(model.clean(body, before))
         self.ws.set(**new)
@@ -1013,11 +1033,24 @@ class App:
         job = None
         if self.built() and 'hand' in new and new['hand'] != before.get('hand', 'auto'):
             job = 'rebuild'
+        elif 'patches' in new:
+            job = 'patches'
         elif self.built() and any(k in new and new[k] != before.get(k, SETTINGS[k][0]) for k in ('theme', 'lang')):
             job = 'site'
         if job:
             self.start_job(job)
         return job
+
+    def _patches(self, picks):
+        """The patches picked for some levels, {'100': ['0.477.40']}, as the settings keep them (patches.keep)."""
+        if self.job.busy:
+            raise ValueError('the dashboard is being built: pick again when it is done')
+        there = {}
+        for r in facts._rows(self.ws.build, 'patches'):
+            there.setdefault(str(r['level']), []).append(r['patch'])
+        if not isinstance(picks, dict) or not picks or any(lv not in there for lv in picks):
+            raise ValueError('no such level in your matches')
+        return {lv: patches.keep(on, there[lv]) for lv, on in picks.items()}
 
     def _notes(self):
         try:

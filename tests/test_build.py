@@ -481,3 +481,204 @@ class Levels(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Patches(unittest.TestCase):
+    """The generated logs as if the game had been updated twice: the first four sessions on 0.436.37, the fifth on
+    0.450.1, and the last two on 0.477.40, which brought a new AI. In the first of those two the last four matches are
+    against the old one again (the game's setting for it)."""
+    BACK = 4
+    COUNTS = [n for _, n in sample.SESSIONS]
+    SEEN = ['0.436.37', '0.450.1', '0.477.40', '0.477.40 old AI']
+
+    @classmethod
+    def setUpClass(cls):
+        from elevendash import workspace
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.ws = ws = workspace.init(os.path.join(cls.tmp.name, 'w'))
+        logs = sorted(sample.write_logs(ws.logs))[:len(sample.SESSIONS)]
+        for n, name in enumerate(logs):
+            path = os.path.join(ws.logs, name)
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+            stamp = text[:21]
+            says = (stamp + '[Settings]Loading AISettings\n{{\n  "useLegacyAI":"{}",\n}}\n').format
+            patch = '0.436.37' if n < 4 else '0.450.1' if n == 4 else '0.477.40'
+            if n == 5:
+                at = [m.start() for m in re.finditer(r'.*\[matchRunning\] from \[False\] to \[True\]', text)][-cls.BACK]
+                text = text[:at] + says('True') + text[at:]
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(f'{stamp}Beginning of log "ALL" -- application version -- {patch}\n' + (says('False') if n >= 5 else '') + text)
+        cls.build(None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    @classmethod
+    def build(cls, picks):
+        """Build with these patches picked for the levels (None: nothing saved), once for all the tests that ask for it."""
+        if getattr(cls, 'built', 0) != picks:
+            cls.ws.set(patches=picks)
+            cli.do_build(cls.ws, say=lambda *a: None, picks_only=hasattr(cls, 'built'))
+            cls.built = picks
+
+    def rows(self, name):
+        with open(os.path.join(self.ws.build, name + '.json'), encoding='utf-8') as f:
+            return json.load(f)['rows']
+
+    def level(self, lv):
+        return {r['level']: r for r in self.rows('levels')}[lv]
+
+    def test_a_level_starts_on_its_newest_ai_alone(self):
+        self.build(None)
+        new = sum(self.COUNTS[5:]) - self.BACK
+        self.assertEqual({r['name']: r['matches'] for r in self.rows('levels')},
+                         {'75': 11, '100': new, '100 (old AI)': sum(self.COUNTS[2:5]) + self.BACK})
+        self.assertEqual([(r['patch'], r['on'], r['newAI'], r['matches']) for r in self.rows('patches') if r['level'] == 100],
+                         [('0.477.40 old AI', 0, 0, self.BACK), ('0.477.40', 1, 1, new), ('0.450.1', 0, 0, self.COUNTS[4]),
+                          ('0.436.37', 0, 0, sum(self.COUNTS[2:4]))])
+        w, = self.rows('plan_window')
+        self.assertEqual((w['level'], w['levelMatches']), (100, new))
+        ss = self.rows('sessions')
+        self.assertEqual(ss[5]['levels'], '100 / 100 (old AI)')
+        # it is not the first at level 100 in the logs, and is not called that
+        firsts = {n['session']: n['text'] for n in self.rows('session_notes') if n['text'].startswith('Your first session')}
+        self.assertEqual([(s['n'], s['otherPatches'], 'on the patches it counts' in firsts[s['key']]) for s in ss if s['key'] in firsts],
+                         [(1, 0, False), (3, 0, False), (6, 1, True)])
+
+    def test_several_patches_count_together_and_the_rest_stays_out(self):
+        self.build({'100': {'on': ['0.436.37', '0.477.40'], 'seen': self.SEEN}})
+        self.assertEqual((self.level(100)['matches'], self.level(1100)['name']),
+                         (sum(self.COUNTS[2:4]) + sum(self.COUNTS[5:]) - self.BACK, '100 (other old AI patches)'))
+        ms = [r for r in self.rows('matches') if r['vs'] == 'AI']
+        self.assertEqual(len(ms), sum(self.COUNTS))                 # every match is still listed
+        for lv in self.rows('levels'):
+            mine = [r for r in ms if r['level'] == lv['level']]
+            self.assertEqual(lv['points'], sum(r['points'] for r in mine), lv['name'])
+            self.assertEqual({r['i'] for r in self.rows('form') if r['level'] == lv['level']}, set(range(1, len(mine) + 1)))
+        checked = 0
+        for s in self.rows('sessions'):
+            if s['basePoints'] is not None:
+                before = [r for r in ms if r['session'] < s['key'] and r['level'] == s['level']]
+                self.assertEqual((s['baseMatches'], s['basePoints']), (len(before), sum(r['points'] for r in before)), s['key'])
+                checked += 1
+        self.assertGreater(checked, 1)
+
+    def test_a_session_against_both_ais_is_compared_by_one_of_them(self):
+        """Its matches the level counts, or most of them, against the earlier ones that stand there: never all of them."""
+        self.build({'100': {'on': ['0.436.37', '0.450.1', '0.477.40 old AI'], 'seen': self.SEEN}})
+        s = self.rows('sessions')[5]
+        ms = [r for r in self.rows('matches') if r['session'] == s['key']]
+        alike = [r for r in ms if r['level'] == s['level']]
+        rate = lambda rs: round(100 * sum(r['pointsWonN'] for r in rs) / sum(r['points'] for r in rs), 1)
+        self.assertEqual((s['matches'], s['alike'], s['pointRate'], s['at_pointRate']), (len(ms), len(alike), rate(ms), rate(alike)))
+        self.assertNotIn(len(alike), (0, len(ms)))
+        self.assertNotEqual(rate(ms), rate(alike))
+        # the brief for the player's own AI says that such a session was against both
+        from elevendash import facts
+        said = {x['date']: x['level'] for x in facts.pack(self.ws.build)[0]['sessions']}
+        self.assertEqual(said[s['date']], '100 / 100 (new AI)')
+
+    def test_a_pick_never_moves_the_main_level(self):
+        mains = set()
+        for on in (['0.436.37'], ['0.477.40'], ['0.477.40 old AI'], self.SEEN):
+            self.build({'100': {'on': on, 'seen': self.SEEN}})
+            mains.add((self.rows('plan_window')[0]['level'], tuple(r['level'] % 1000 for r in self.rows('sessions'))))
+        self.assertEqual(len(mains), 1)
+        self.assertEqual(mains.pop()[0], 100)
+
+    def test_matches_left_out_against_both_ais_have_two_names(self):
+        self.build({'100': {'on': ['0.436.37', '0.477.40'], 'seen': self.SEEN}})
+        from elevendash.patches import called
+        both, old = {'0.450.1', '0.477.40'}, {'0.450.1'}
+        self.assertEqual([called(lv, both) for lv in (100, 1100, 2100)], ['100', '100 (other old AI patches)', '100 (other new AI patches)'])
+        self.assertEqual([called(lv, old) for lv in (100, 1100, 2100)], ['100', '100 (other patches)', '100 (new AI)'])
+        self.assertEqual({r['name'] for r in self.rows('levels')}, {'75', '100', '100 (other old AI patches)'})
+
+    def test_no_text_says_the_number_a_match_stands_at(self):
+        from elevendash import facts, report
+        self.build({'100': {'on': ['0.450.1'], 'seen': self.SEEN}})
+        texts = [str(v) for f in os.listdir(self.ws.build) if f.endswith('.json') and not f.startswith('replay_')
+                 for r in self.rows(f[:-5]) for k, v in r.items() if isinstance(v, str) and k not in ('key', 's')]
+        brief = facts.text(facts.pack(self.ws.build)[0]).split('\n')
+        texts += report.session_report(self.ws.build) + brief
+        self.assertGreater(len(texts), 500)
+        self.assertEqual([t for t in texts if re.search(r'(?i)\blevel[- ]?[12][01]\d\d\b|^[12](075|100)$|\b[12](075|100) \(', t)], [])
+        self.assertIn("at level 100 (", brief[0])
+        self.assertIn("counting the game's patches 0.450.1)", brief[0])
+        self.assertTrue(any('level 100 (new AI)' in t for t in brief))
+
+    def test_a_kept_plan_is_measured_against_the_ai_it_was_made_for(self):
+        """Whichever patches its level counts now. One kept before plans said it goes by the last match before it."""
+        from elevendash import facts, plans
+        self.build(None)
+        rows = [r for r in facts.shots(self.ws.build) if r['vs'] == 'AI']
+        after = self.rows('sessions')[4]['key'][:10] + ' 00:00:00'
+        new = sum(self.COUNTS[5:]) - self.BACK
+        for ai, n in ((None, self.COUNTS[4] + self.BACK), (['new'], new), (['new', 'old'], sum(self.COUNTS[4:]))):
+            rec = {'id': 'R1', 'created': after, 'level': 100, 'plan': {'focus': []}, **({'ai': ai} if ai else {})}
+            (h,) = plans.track([rec], rows)
+            self.assertEqual((h['matches'], h['other_matches']), (n, sum(self.COUNTS[4:]) - n), ai)
+        late = [r['key'] for r in self.rows('matches') if r['vs'] == 'AI' and r['newAI']][-3]
+        (h,) = plans.track([{'id': 'R1', 'created': late.replace(' ', 'T'), 'level': 100, 'plan': {'focus': []}}], rows)
+        self.assertEqual((h['matches'], h['other_matches']), (2, 0))
+
+    def test_the_export_has_the_level_the_patch_and_the_ai(self):
+        from collections import Counter
+        from elevendash import export
+        self.build(None)
+        cols, ms = export.tables(self.ws.build)['matches']
+        i = cols.index('level')
+        self.assertEqual(cols[i + 1:i + 3], ['patch', 'newAI'])
+        got = Counter((r['level'], r['patch'], r['newAI']) for r in ms if r['vs'] == 'AI')
+        self.assertEqual(got[100, '0.477.40', 1], sum(self.COUNTS[5:]) - self.BACK)
+        self.assertEqual(got[100, '0.477.40 old AI', 0], self.BACK)
+        self.assertEqual({r['level'] for r in ms if r['vs'] != 'AI'}, {999})
+
+    def test_a_dashboard_of_some_matches_counts_every_one_of_them(self):
+        self.build(None)
+        keys = [r['key'] for r in self.rows('matches') if r['vs'] == 'AI' and r['level'] == 1100][:3]
+        with tempfile.TemporaryDirectory() as d:
+            cli.do_build(self.ws, say=lambda *a: None, only=keys, out=d)
+            with open(os.path.join(d, 'levels.json'), encoding='utf-8') as f:
+                self.assertEqual([(r['name'], r['matches']) for r in json.load(f)['rows']], [('100', 3)])
+
+
+class Picked(unittest.TestCase):
+    """Which patches a level counts, from what was saved (patches.picked), and which of them are the new AI's."""
+    def test_the_new_ai_by_the_game_s_notes_and_its_setting(self):
+        from elevendash.patches import is_new, of
+        for patch, legacy, new, called in (
+                ('0.99.1', None, False, '0.99.1'), ('0.399.7', None, False, '0.399.7'), ('0.468.2', None, False, '0.468.2'),
+                ('0.469.0', None, True, '0.469.0'), ('0.472.0', None, True, '0.472.0'), ('0.475.0', False, True, '0.475.0'),
+                ('0.475.0', True, False, '0.475.0 old AI'), ('0.1000.3', None, True, '0.1000.3'), ('1.0', None, True, '1.0'),
+                # a log that does not say its version: by the setting, never both AIs under one name
+                (None, None, False, ''), (None, False, True, 'new AI'), (None, True, False, 'old AI')):
+            m = {'patch': patch, 'legacyAI': legacy}
+            self.assertEqual((is_new(of(m)), of(m)), (new, called), m)
+
+    def test_which(self):
+        from elevendash.patches import keep, picked
+        there = {'0.99.1': 900, '0.436.37': 900, '0.477.40': 300}
+        later = dict(there, **{'0.480.0': 300})
+        self.assertEqual(picked(there), {'0.477.40'})
+        self.assertEqual(picked(dict(there, **{'0.477.40': 99})), {'0.99.1', '0.436.37'})     # too few points yet
+        self.assertEqual(picked({'0.477.40': 5}), {'0.477.40'})                              # but nothing else
+        self.assertEqual(picked({'': 900}), {''})
+        self.assertEqual(keep(['0.477.40', '0.99.1'], there), {'on': ['0.99.1', '0.477.40'], 'seen': ['0.99.1', '0.436.37', '0.477.40']})
+        # a patch not there at the time goes with the newest one there was against the same AI
+        self.assertEqual(picked(later, keep(['0.477.40'], there)), {'0.477.40', '0.480.0'})
+        self.assertEqual(picked(later, keep(['0.436.37'], there)), {'0.436.37'})
+        back = dict(later, **{'0.480.0 old AI': 900})
+        self.assertEqual(picked(back, keep(['0.477.40'], there)), {'0.477.40', '0.480.0'})
+        self.assertEqual(picked(back, keep(['0.436.37'], there)), {'0.436.37', '0.480.0 old AI'})
+        # also when that one's logs are gone since
+        gone = {'0.436.37': 900, '0.475.0': 300, '0.481.0': 300}
+        self.assertEqual(picked(gone, keep(['0.436.37', '0.480.0'], ['0.436.37', '0.475.0', '0.480.0'])), {'0.436.37', '0.481.0'})
+        # a pick of nothing that is there, or one edited by hand, is no pick
+        for odd in ({'on': ['0.1'], 'seen': []}, {'on': 'x', 'seen': 3}, {'on': [None], 'seen': []}, {'on': [3]}, [], 'text', {}):
+            self.assertEqual(picked(there, odd), {'0.477.40'}, odd)
+        for bad in ([], ['0.1'], 'x', None):
+            with self.assertRaises(ValueError):
+                keep(bad, there)

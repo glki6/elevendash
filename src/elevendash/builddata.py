@@ -13,7 +13,7 @@ Coordinates are "your view": your half of the table is z < 0, the AI's half z > 
 """
 import glob, json, math, os, sys
 from collections import Counter, defaultdict
-from . import drills, health, i18n, logstore, names, parsed, trainplan
+from . import drills, health, i18n, logstore, names, parsed, patches, progress, trainplan
 from . import kinds as ball_kinds         # "kinds" is a local name in places below
 from .i18n import Bi, T, W, join, put
 from .i18n import listing as bilist
@@ -34,6 +34,7 @@ pc = lambda a, b: round(100 * a / b, 1) if b else None
 METRICS = ['serveSpeed', 'serveTop', 'serveBack', 'rallySpeed', 'rallyTop', 'rallyBack', 'serveScore', 'returnScore',
            'thirdBallScore', 'wonAsServer', 'wonAsReturner', 'serveSuccess', 'returnSuccess', 'openUpAttempt',
            'openUpSuccess', 'wonByOppServiceError', 'wonByServe', 'wonByReturn', 'wonByThird', 'wonByFourth', 'wonByLater']
+STEP = globals().get('STEP') or progress.nobody                  # told where the build is (cli.do_build hands it in)
 SHOT_ORDER = list(names.STROKES)          # the strokes as names.py names them (not 11hero's)
 ENDS = {0: 'your winner', 1: 'AI error', 2: 'your error', 3: 'AI winner', 4: 'other'}
 
@@ -107,7 +108,8 @@ if 'PARSED' in globals():       # the second pass is handed what the first one r
 else:
     # cli.do_build hands the first pass the workspace's parsed.sqlite: logs unchanged since the last build come from it
     cache = parsed.Cache(CACHE) if globals().get('CACHE') else None        # noqa: F821
-    for path in logs:
+    for i, path in enumerate(logs):
+        STEP('read', i / len(logs))
         try:
             found, bad = parsed.read(path, cache)
         except Exception as e:      # a line the reader did not expect: leave this log out and say so, keep the others
@@ -142,9 +144,23 @@ else:
     # level, so it is left out rather than put at a level guessed, and its log's problems say so (health.check_log)
     M = [t for t in M if not (t[0]['ai'] and t[0].get('difficulty') is None)]
 
+# The patches each AI level counts (patches.py). PICKS: the player's own, level by level, from the workspace's settings;
+# a dashboard of some matches (ONLY) counts every one of them.
+PLAYED = defaultdict(Counter)            # level -> {patch: points played on it}
+for _m, _, _, _pts in M:
+    if _m['ai']:
+        PLAYED[_m['difficulty']][patches.of(_m)] += len(_pts)
+_saved = globals().get('PICKS')
+_saved = _saved if isinstance(_saved, dict) else {}
+COUNTED = {lv: set(at) if 'ONLY' in globals() else patches.picked(at, _saved.get(str(lv))) for lv, at in PLAYED.items()}
+level_of = lambda m: patches.stands_at(m, COUNTED[m['difficulty']]) if m['ai'] else H_LEVEL
+level_name = lambda lv: patches.called(lv, COUNTED[patches.base(lv)])
+level_names = lambda ms: ' / '.join(level_name(lv) for lv in sorted({r['level'] for r in ms}, key=lambda lv: (patches.base(lv), lv)))
+
 # Every hit gets its names here (names.py: its spin kind, stroke, sidespin), from the ball as the log measured it off the
 # bat. extract.py's own shot names are 11hero's and stay for the 11hero metrics only. Both passes do it; it is the same
 # for the same hit.
+STEP('names')
 for _m, _you, _ai, _pts in M:
     for _p in _pts:
         names.describe_point(_p)
@@ -392,7 +408,8 @@ def video_time(log, at):
     return None
 
 
-for m, you, ai, pts in M:
+for i, (m, you, ai, pts) in enumerate(M):
+    STEP('matches', i / len(M))
     sx = 1 if you == 'A' else -1
     flip = lambda s: list(s) if you == 'A' else [s[1], s[0]]
     games = [flip(g['score']) for g in m['games']]
@@ -403,7 +420,8 @@ for m, you, ai, pts in M:
     won_n = sum(p['winner'] == you for p in pts)
     mshots = []
     row = {'key': mid, 'date': m['date'], 'start': m['start'], 'end': m['end'], 'dayMatch': day_n[m['date']],
-           'vs': 'AI' if m['ai'] else 'Online', 'level': m['difficulty'] if m['ai'] else H_LEVEL,
+           'vs': 'AI' if m['ai'] else 'Online', 'level': level_of(m), 'patch': patches.of(m) if m['ai'] else m.get('patch') or '',
+           'newAI': int(patches.is_new(patches.of(m))) if m['ai'] else None,
            'result': 'Won' if gw > gl else 'Lost',
            'gamesWon': gw, 'gamesLost': gl, 'score': ', '.join(f'{a}-{b}' for a, b in games),
            'points': len(pts), 'pointsWonN': won_n, 'pointRate': pc(won_n, len(pts)),
@@ -455,6 +473,9 @@ for m, you, ai, pts in M:
 
 
 # ---------------- aggregates ----------------
+STEP('sums')
+
+
 def tally(items):
     c = Counter()
     for you, p in items:
@@ -549,7 +570,7 @@ for ms in split_sessions(other_ms):     # the other side's sessions, for the mat
 # AI) writes them empty, so nothing of an earlier build is left standing.
 SUMS_OF = ['summary', 'sessions', 'session_notes', 'plan_window', 'plan', 'plan_small', 'plan_lately', 'plan_trend', 'plan_machine', 'plan_combos', 'plan_progress', 'plan_history', 'form', 'session_shape', 'form_notes',
            'serve_flow', 'serve_types', 'serve_next', 'serve_notes', 'days', 'shot_groups', 'findings', 'levels', 'insights',
-           'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else [])
+           'zones', 'won_vs_lost'] + (['rating', 'rating_bands', 'rating_notes'] if PEOPLE else ['patches'])
 if not scope_ms:
     for name in SUMS_OF:
         write(name, [summary_row('online', 'Online', other_ms)] if name == 'summary' and other_ms and not PEOPLE else [])
@@ -559,7 +580,7 @@ if scope_ms:
     mine = [pts for m, pts in STOPPED if bool(m.get('ai')) != PEOPLE]
     summary[0].update(stopped=len(mine), stoppedPoints=sum(len(p) for p in mine))
     for lvl in sorted({r['level'] for r in scope_ms}):
-        summary.append(summary_row(f'L{lvl}', 'Online' if PEOPLE else f'Level {lvl}', [r for r in scope_ms if r['level'] == lvl]))
+        summary.append(summary_row(f'L{lvl}', 'Online' if PEOPLE else f'Level {level_name(lvl)}', [r for r in scope_ms if r['level'] == lvl]))
     sessions = split_sessions(scope_ms)
     last_row = summary_row('last', 'Last session', sessions[-1])
     if len(sessions) > 1:
@@ -606,17 +627,26 @@ if scope_ms:
     matches_before = Counter()                # level -> matches in those earlier sessions
     for si, ms in enumerate(sessions):
         skey = f"{ms[0]['date']} {ms[0]['start']}"
-        lv = Counter(r['level'] for r in ms).most_common(1)[0][0]
+        # its main level by the game's own, whichever patches count, then where most of those matches stand
+        most = Counter(patches.base(r['level']) for r in ms).most_common(1)[0][0]
+        lv = Counter(r['level'] for r in ms if patches.base(r['level']) == most).most_common(1)[0][0]
         items = [(scope_items[r['key']][0], p) for r in ms for p in scope_items[r['key']][1]]
-        sc, bc = tally(items), level_before[lv]
+        sc, bc, called = tally(items), level_before[lv], 'online' if PEOPLE else level_name(lv)
+        # what is set against the earlier average: its matches at that level alone, not its others
+        alike = [r for r in ms if r['level'] == lv]
+        cc = sc if len(alike) == len(ms) else tally([(scope_items[r['key']][0], p) for r in alike for p in scope_items[r['key']][1]])
+        now = rates(cc)
         has_base = bc['pts'] >= MIN_BASE
         row = {**summary_row(skey, f"{ms[0]['date']} {ms[0]['start'][:5]}", ms), 'n': si + 1, 'date': ms[0]['date'], 'level': lv,
-               'levels': ' / '.join(map(str, sorted({r['level'] for r in ms}))), **rates(sc),
-               'baseMatches': matches_before[lv] if has_base else None, 'basePoints': bc['pts'] if has_base else None}
+               'levels': 'online' if PEOPLE else level_names(ms), **rates(sc),
+               'baseMatches': matches_before[lv] if has_base else None, 'basePoints': bc['pts'] if has_base else None,
+               # no earlier average, only because the level does not count the patches it was played on before
+               'alike': len(alike),
+               'otherPatches': int(not has_base and not PEOPLE and any(patches.base(x) == lv != x for x in matches_before))}
         base = rates(bc) if has_base else {}
         for f in COMPARE:
-            row['base_' + f] = base.get(f)
-            row['d_' + f] = r1(row[f] - base[f]) if base.get(f) is not None and row[f] is not None else None
+            row['base_' + f], row['at_' + f] = base.get(f), now[f]
+            row['d_' + f] = r1(now[f] - base[f]) if base.get(f) is not None and now[f] is not None else None
         for f, *_ in MOVERS:
             row['m_' + f] = 0      # 1 = clearly better than before, -1 = clearly worse
         session_rows.append(row)
@@ -638,13 +668,13 @@ if scope_ms:
         if has_base:
             movers = []
             for f, num, den, label, up_good in MOVERS:
-                n, m = sc[den], bc[den]
+                n, m = cc[den], bc[den]
                 if n < MIN_TRIES or m < MIN_TRIES:
                     continue
                 # a two-sample test on the pooled share, as the page's gap(): the earlier average is a sample too,
                 # not an exact number, so treating it as exact would call far more changes clear than one in ten
-                pb, ps = bc[num] / m, sc[num] / n
-                pool = (sc[num] + bc[num]) / (n + m)
+                pb, ps = bc[num] / m, cc[num] / n
+                pool = (cc[num] + bc[num]) / (n + m)
                 se = math.sqrt(pool * (1 - pool) * (1 / n + 1 / m))
                 if se and abs(ps - pb) / se >= MIN_Z:
                     movers.append((abs(ps - pb) / se, ps > pb, f, n, label, up_good, ps, pb))
@@ -659,12 +689,14 @@ if scope_ms:
                 notes.append(('good' if up == up_good else 'bad',
                               T('{label}: {now} of {n}, up from {before} at level {lv} before.' if up else
                                 '{label}: {now} of {n}, down from {before} at level {lv} before.',
-                                label=label, now=p1(100 * ps), n=f'{n:,}', before=p1(100 * pb), lv=lv)))
+                                label=label, now=p1(100 * ps), n=f'{n:,}', before=p1(100 * pb), lv=called)))
             if not movers:
                 notes.append(('note', T('Nothing moved far from your earlier level-{lv} average: {now} of points won against {before} before.',
-                                        lv=lv, now=p1(row['pointRate']), before=p1(base['pointRate']))))
+                                        lv=called, now=p1(now['pointRate']), before=p1(base['pointRate']))))
         else:
-            notes.append(('note', T('Your first session at level {lv} in the logs, so there is no earlier average to compare with.', lv=lv)))
+            notes.append(('note', T('Your first session at level {lv} on the patches it counts, so there is no earlier average to compare with.'
+                                    if row['otherPatches'] else
+                                    'Your first session at level {lv} in the logs, so there is no earlier average to compare with.', lv=called)))
         longest = max(((len(p['hits']), r, p) for r in ms for p in scope_items[r['key']][1]), key=lambda t: t[0])
         notes.append(('note', T('Longest point: {shots} shots, in match {m}, which you won.'
                                 if longest[2]['winner'] == scope_items[longest[1]['key']][0] else
@@ -1117,14 +1149,15 @@ if scope_ms:
     days = []
     for d in sorted(day_items):
         rows = [r for r, _, _ in day_items[d]]
-        lv = sorted({r['level'] for r in rows})
-        days.append({'key': d, 'date': d, 'level': lv[-1], 'levels': ' / '.join(map(str, lv)), 'matches': len(rows),
+        days.append({'key': d, 'date': d, 'level': max((r['level'] for r in rows), key=lambda lv: (patches.base(lv), lv)),
+                     'levels': 'online' if PEOPLE else level_names(rows), 'matches': len(rows),
                      'wins': sum(r['result'] == 'Won' for r in rows), 'games': sum(r['gamesWon'] + r['gamesLost'] for r in rows),
                      'gamesWon': sum(r['gamesWon'] for r in rows),
                      'gameRate': pc(sum(r['gamesWon'] for r in rows), sum(r['gamesWon'] + r['gamesLost'] for r in rows)),
                      **agg([(y, p) for _, y, pts in day_items[d] for p in pts])})
     write('days', days)
 
+    STEP('levels')
     levels, insights, zones, wvl = [], [], [], []
     for lvl in sorted(level_items):
         items = level_items[lvl]
@@ -1136,7 +1169,7 @@ if scope_ms:
             s_ai.update(metric_sums([p], 'B' if y == 'A' else 'A'))
         pm_you = {k: from_sums(s_you, k) for k in METRICS}
         pm_ai = {k: from_sums(s_ai, k) for k in METRICS}
-        row = {'key': lvl, 'level': lvl, 'from': ms[0]['date'], 'to': ms[-1]['date'], 'matches': len(ms), **agg(items)}
+        row = {'key': lvl, 'level': lvl, 'name': 'online' if PEOPLE else level_name(lvl), 'from': ms[0]['date'], 'to': ms[-1]['date'], 'matches': len(ms), **agg(items)}
         for k in METRICS:
             row['you_' + k] = r1(pm_you[k]); row['ai_' + k] = r1(pm_ai[k])
         levels.append(row)
@@ -1254,8 +1287,8 @@ if scope_ms:
     #   plan_history   each item's state after each session, worked out as the plan's rules would have then
     #   plan_machine   each item's ball as settings for the game's own ball machine
     recent_pts = Counter()
-    for row in session_rows[-5:]:
-        recent_pts[row['level']] += row['points']
+    for r in (r for ms in sessions[-5:] for r in ms):
+        recent_pts[patches.base(r['level'])] += r['points']        # whichever patches the level counts (patches.py)
     plan_level = recent_pts.most_common(1)[0][0]
     lv_ms = [r for r in scope_ms if r['level'] == plan_level]
     # every session with a match at the plan's level, its other matches left out: a session is mostly at one level, but
@@ -1763,6 +1796,11 @@ if scope_ms:
 
     write('findings', findings)
     write('levels', levels)
+    if not PEOPLE:      # what the picker beside each level lists: the patches it was played on, newest first, and which count
+        write('patches', [{'key': f'{lv}|{p}', 'level': lv, 'patch': p, 'on': int(p in COUNTED[lv]), 'newAI': int(patches.is_new(p)), 'points': at[p],
+                           'matches': len(ms), 'from': ms[0]['date'], 'to': ms[-1]['date']}
+                          for lv, at in sorted(PLAYED.items()) for p in sorted(at, key=patches.order, reverse=True)
+                          for ms in [[r for r in scope_ms if patches.base(r['level']) == lv and r['patch'] == p]]])
     write('insights', insights)
     write('zones', zones)
     write('won_vs_lost', wvl)
@@ -1838,6 +1876,7 @@ if scope_ms:
 
 # ---------------- the datasets that hold every match: written by the first pass only ----------------
 if not PEOPLE:
+    STEP('write')
     if other_ms:    # the online matches' shot mix as a whole, beside the mix at each AI level
         shot_mix.extend(mix_rows(f'L{H_LEVEL}', [(you, p) for m, you, _, pts in M if not m['ai'] for p in pts]))
     # every rule that names a ball, as names.py sets it: the page reads its numbers here instead of keeping copies

@@ -194,6 +194,17 @@ class Redact(unittest.TestCase):
         said = next(line for line in PLAY if 'Difficulty level:' in line)
         self.assertIn(said, redact.redact('\n'.join([FAKE] + PLAY))[0].splitlines())
 
+    def test_which_ai_it_was_is_kept_and_no_other_setting(self):
+        out = redact.redact('\n'.join(['[12/23/2026 21:00:00][1,1] [Settings]Loading AISettings', '{', '  "version":"4",',
+                                       '  "useLegacyAI":"False",', '  "pendingMotionNotice":"False"', '}']))[0]
+        self.assertEqual(out.strip(), '[12/23/2026 21:00:00][1,1] [Settings] AI settings loaded: {"useLegacyAI":"False"}')
+        self.assertIn('{"useLegacyAI":"True"}', redact.redact('[12/23/2026 21:00:00][1,1] x\n  "useLegacyAI":"True",')[0])
+
+    def test_the_games_version_is_kept_without_the_rest_of_its_line(self):
+        out = redact.redact('[12/23/2026 21:28:46]Beginning of log "ALL" Full filename: ALL-12.23.2026.9.28.46.PM.log -- '
+                            'application version -- 0.477.40')[0]
+        self.assertEqual(out.strip(), '[12/23/2026 21:28:46]Beginning of log -- application version -- 0.477.40')
+
     def test_the_country_of_a_player_who_set_none_is_not_looked_for_elsewhere(self):
         """Game version 0.477 writes Earth, which is no one's country, and part of other words."""
         out, n = redact.redact('[01/05/2026 18:00:02][300,21] [Geo] {"CountryCode":"Earth"} in d3.geoNaturalEarth1', full=True)

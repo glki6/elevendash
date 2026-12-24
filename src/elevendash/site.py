@@ -10,6 +10,7 @@ import os
 import re
 import zlib
 
+from . import progress
 from .page import CHINESE, THEMES, WEB, color_tokens, fill, shown_lang
 
 TITLE = 'Eleven Dashboard'
@@ -78,21 +79,30 @@ def _json_block(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 
 
-def _packed(rows):
+def _raw(rows):
+    return json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def _packed(raw):
     """Rows as the page stores them when packed: JSON, deflated, in base64. The big tables are mostly repeated keys
     and digits, so the file comes out at about a third of its plain size; the browser unpacks them as it opens."""
-    raw = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     return base64.b64encode(zlib.compress(raw, 9)).decode('ascii')
 
 
-def data_blocks(data, pack):
+def data_blocks(data, pack, step=progress.nobody):
     """The data as script blocks of the page. Plain: one JSON block, read at once (the PDF is printed from this, with
     nothing left to unpack). Packed: one block a dataset; the page unpacks all but the point replays before it draws,
     and a month of replays (replay_2026_11) only when a match of that month is opened."""
     if not pack:
         return [f'<script type="application/json" id="ed-data">{_json_block(data)}</script>']
-    return [f'<script type="application/x-elevendash" data-ed="{name}"{" data-lazy" if name.startswith("replay_") else ""}>'
-            f'{_packed(rows)}</script>' for name, rows in data.items()]
+    raw = {name: _raw(rows) for name, rows in data.items()}
+    whole, done, out = sum(map(len, raw.values())), 0, []
+    for name, text in raw.items():
+        step('pack', done / whole)
+        done += len(text)
+        out.append(f'<script type="application/x-elevendash" data-ed="{name}"{" data-lazy" if name.startswith("replay_") else ""}>'
+                   f'{_packed(text)}</script>')
+    return out
 
 
 def main_level(data):
@@ -104,12 +114,13 @@ def main_level(data):
     return sessions[-1]['level'] if sessions else 100
 
 
-def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=True):
+def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=True, step=progress.nobody):
     """The whole dashboard as one HTML string. theme and lang are what it opens with; its switches change them.
     pack=False keeps the data as plain JSON (a larger file that needs nothing unpacked)."""
     page = fill()
     scripts = re.findall(r'<script>(.*?)</script>', page, flags=re.S)
     markup = re.sub(r'<script>.*?</script>', '', page, flags=re.S).replace('<meta name="dash-one-writer">', '')
+    step('page')
     data = load_data(build_dir, videos)
     look = json.loads(_read('look.json'))
     level = main_level(data)
@@ -131,7 +142,7 @@ def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=Tr
         '<div id="dash-root">', markup, '</div>',
         f'<p class="ed-foot"><span data-l="en">Saved from the {title}, made with elevendash from Eleven Table Tennis game logs.</span>'
         f'<span data-l="zh" lang="zh-Hant">由 elevendash 根據 Eleven Table Tennis 遊戲記錄製作的{FOOT_ZH}。</span></p>',
-        *data_blocks(data, pack),
+        *data_blocks(data, pack, step),
         f'<script type="application/json" id="ed-conf">{_json_block(conf)}</script>',
         f'<script>{d3}</script>',
         f'<script>{_read("runtime.js")}</script>',
@@ -143,8 +154,8 @@ def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=Tr
     return '\n'.join(parts)
 
 
-def build_site(build_dir, out_file, videos=True, title=TITLE, theme='dark', lang='en', pack=True):
-    html = render(build_dir, videos, title, theme, lang, pack)
+def build_site(build_dir, out_file, videos=True, title=TITLE, theme='dark', lang='en', pack=True, step=progress.nobody):
+    html = render(build_dir, videos, title, theme, lang, pack, step)
     os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
     tmp = out_file + '.tmp'
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:

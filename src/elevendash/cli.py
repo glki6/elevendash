@@ -45,7 +45,7 @@ import runpy
 import sys
 import tempfile
 
-from . import __version__, fetch, logstore, report, workspace
+from . import __version__, fetch, logstore, progress, report, workspace
 from .page import LANGS, THEMES, shown_lang
 from .site import build_site
 
@@ -93,9 +93,11 @@ def do_pack(ws, say=print):
         logstore.compress_all(ws.logs, say)
 
 
-def do_build(ws, verbose=False, say=print, only=None, out=None):
+def do_build(ws, verbose=False, say=print, only=None, out=None, picks_only=False, step=progress.nobody):
     """Build the workspace's data. With only (match keys) and out (a folder), build those matches alone into that
-    folder, with no video links, and leave the workspace's own data as it is (do_share)."""
+    folder, with no video links, and leave the workspace's own data as it is (do_share). picks_only: nothing but the
+    patches the levels count has changed (patches.py), so what is online and the practice stay as they are. step: told how far
+    the build is (progress.py)."""
     n = log_count(ws)
     if not n:
         raise SystemExit(f'No game logs in {ws.logs} yet. Run "elevendash fetch" or "elevendash import" first.')
@@ -124,11 +126,13 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
                 os.remove(os.path.join(build, name))
 
     # what each log reads as is kept in build/parsed.sqlite, so only new or grown logs are read (parsed.py)
-    made = run('ai', CACHE=ws.parsed, **({} if only is None else {'ONLY': set(only)}))
+    made = run('ai', STEP=step, CACHE=ws.parsed, PICKS=ws.config().get('patches'), **({} if only is None else {'ONLY': set(only)}))
     fresh, kept = made.get('READ') or (0, 0)
     if kept:
         say(f'  {fresh} log file(s) read, {kept} unchanged since the last build.')
-    if any(not m['ai'] for m, *_ in made['M']):
+    if picks_only and not fresh:
+        pass
+    elif any(not m['ai'] for m, *_ in made['M']):
         try:        # the online side is built from the same matches; if it fails, the rest of the dashboard stands
             run('people', PARSED=(made['M'], made['PROBLEMS'], made['STOPPED']))
         except Exception as e:
@@ -140,8 +144,10 @@ def do_build(ws, verbose=False, say=print, only=None, out=None):
     if only is not None:
         return {}
     from . import plans, practice
+    step('plans')
     try:        # ball machine practice, the evidence that a plan's drills were done (only new or grown logs are read)
-        practice.update(ws.logs, build)
+        if fresh or not picks_only:
+            practice.update(ws.logs, build)
     except Exception as e:
         say(f'  Ball machine practice could not be read ({type(e).__name__}: {e}). Everything else is unaffected.')
     try:        # the plan from the player's own AI that steers the Training plan, with how it went since
@@ -285,11 +291,11 @@ def do_report(ws, say=print):
         say(line)
 
 
-def do_site(ws, out=None, videos=True, say=print, theme=None, lang=None):
+def do_site(ws, out=None, videos=True, say=print, theme=None, lang=None, step=progress.nobody):
     need_data(ws)
     out = out or os.path.join(ws.site, 'index.html')
     c = ws.config()
-    build_site(ws.build, out, videos=videos, theme=theme or c.get('theme', 'dark'), lang=lang or c.get('lang', 'en'))
+    build_site(ws.build, out, videos=videos, theme=theme or c.get('theme', 'dark'), lang=lang or c.get('lang', 'en'), step=step)
     say(f'Dashboard: {out} ({os.path.getsize(out) // 1024:,} KB). Open it in a browser; it works offline.')
     return out
 
@@ -398,8 +404,8 @@ def do_plan_history(ws, say=print):
         when = (f"since it (matches after {h.get('created')})" if h['newest'] else
                 f"in its time (matches after {h.get('created')}" + (f" up to {h['upto']}" if h['upto'] else '') + ')')
         span = '' if not h['first'] else f", {h['first']}" + (f" to {h['last']}" if h['last'] != h['first'] else '')
-        other = f", and {h['other_matches']} at other levels, not counted" if h['other_matches'] else ''
-        say(f"  {when[0].upper() + when[1:]}: {h['matches']} match(es) at level {h.get('level')}{span}{other}.")
+        other = f", and {h['other_matches']} at other levels or against the game's other AI, not counted" if h['other_matches'] else ''
+        say(f"  {when[0].upper() + when[1:]}: {h['matches']} match(es) at level {h['level']}{span}{other}.")
         for w in h['work']:
             say(f"  {w['item']} asked: {w['asked_text']}")
             say(f"  {w['item']} done: {w['done_text']}")

@@ -753,6 +753,54 @@ class Restore(unittest.TestCase):
                 t.join(10)
 
 
+class PatchPick(unittest.TestCase):
+    """The patches a level counts, saved from the picker beside it: kept, and the level worked out again."""
+
+    def test_saved_and_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = workspace.init(os.path.join(tmp, 'ws'))
+            names = sorted(sample.write_logs(ws.logs))
+            for name, patch in zip(names, ('0.231.5', '0.231.5', '0.468.2', '0.469.0')):
+                path = os.path.join(ws.logs, name)
+                with open(path, encoding='utf-8') as f:
+                    text = f.read()
+                with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(text[:21] + f'Beginning of log "ALL" -- application version -- {patch}\n' + text)
+            for name in names[4:]:
+                os.remove(os.path.join(ws.logs, name))
+            app.cli.do_build(ws, say=lambda *a: None)
+            a = app.App(ws, port=0, idle_exit=0, open_browser=False).bind()
+            on = lambda: {r['patch']: r['on'] for r in app.facts._rows(ws.build, 'patches') if r['level'] == 100}
+            try:
+                self.assertEqual(on(), {'0.469.0': 1, '0.468.2': 0})
+                for bad in ({}, [], {'100': []}, {'100': ['0.231.5']}, {'100': '0.469.0'}, {'85': ['0.469.0']}, {'1100': ['0.468.2']}):
+                    with self.assertRaises(ValueError, msg=bad):
+                        a.save_settings({'patches': bad})
+                ws.set(patches='edited by hand')            # no pick, and no reason to refuse the next one
+                self.assertEqual(a.save_settings({'patches': {'100': ['0.468.2', '0.469.0']}}), 'patches')
+                with self.assertRaises(ValueError):
+                    a.save_settings({'patches': {'100': ['0.468.2']}})          # the first is still being worked out
+                shown = [0]             # how far it is, as the page asks for it
+                for _ in range(1200):
+                    v = a.status()
+                    if not v['busy']:
+                        break
+                    shown.append(v['done'] or 0)
+                    time.sleep(0.05)
+                self.assertEqual(shown, sorted(shown))
+                self.assertTrue(shown[-1] < 100 and a.job.done > 90, (shown, a.job.done))
+                self.assertEqual(a.job.view()['result'].get('changed'), True)
+                self.assertEqual(on(), {'0.469.0': 1, '0.468.2': 1})
+                self.assertTrue(os.path.isfile(os.path.join(ws.site, 'index.html')))
+                # another level's pick leaves this one as it is
+                a.save_settings({'patches': {'75': ['0.231.5']}})
+                self.assertEqual({lv: p['on'] for lv, p in ws.config()['patches'].items()}, {'75': ['0.231.5'], '100': ['0.468.2', '0.469.0']})
+                while a.job.busy:
+                    time.sleep(0.1)
+            finally:
+                a.server.server_close()
+
+
 class Phone(unittest.TestCase):
     """The phone server, bound here to 127.0.0.1 in place of a Tailscale address: it needs the phone key."""
     NAME = 'pc.example.ts.net'

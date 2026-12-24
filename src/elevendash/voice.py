@@ -154,6 +154,12 @@ KEEP = {
     'AI level',
     'Level',
     'Angle off your bat, degrees above level',
+    'Each AI level counts the game\'s patches picked beside it. A level starts on the newest AI you have played '
+    'there. Matches on the other patches stay in your sessions and match lists.',
+    'Of this session, only the {0} matches at that level.',
+    'Patches at level {0}', 'Rebuilding', 'new AI',
+    'Your first session at level {lv} on the patches it counts, so there is no earlier average to compare with.',
+    'Your first session at level {0} on the patches it counts, so there is no earlier average to set it against.',
     # the ball machine plays the AI's balls, on either side of the page
     "Each item's preset is the AI's own balls of that kind in your recent sessions, as one set of numbers: they are "
     "under Ball machine settings on the item. An item has a preset when at least 20 of its balls have ball machine "

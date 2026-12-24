@@ -16,6 +16,12 @@ ATTACK = ('Drive', 'SlowLoop', 'FastLoop')
 # The AI's level, two ways: "Difficulty:100" as it is set (gone since game version 0.477), and "Difficulty level:100"
 # each time the AI plays a ball. Both are in every older log, and agree in all of its matches.
 LEVEL = re.compile(r'Difficulty( level)?:\s*(\d+)')
+# The game's version, on the log's first line.
+VERSION = re.compile(r'application version -- (\d[\w.]*)')
+# The setting to have the game's old AI back (patches.py), which version 0.475 brought. The game prints its AI settings as
+# it starts and saves them before nearly every match. ("True" has not been seen in a log yet: that it means the old AI is
+# by its name and the game's notes.)
+LEGACY = '"useLegacyAI":"'
 # Online, the game's server messages carry both players' ratings. Only numbers are read from them, never a name; the
 # player ids are used to tell which rating is yours and are not kept.
 SELF = re.compile(r'"user":\{"Id":"(\d+)"')
@@ -163,6 +169,8 @@ def extract_log(path, text=None):
     """The matches in a log file; text: the log's text when it is not read from path (the trainer's live copy)."""
     matches, m, game, pt = [], None, None, None
     user_side, ai, diff, strict = 'A', False, None, None
+    patch = None             # the game's version
+    legacy = None            # whether the game's setting for its old AI is on; None: a version with no such setting
     hand = None              # 'right' or 'left': the player's paddle hand, from the paddle settings the game loads
     pending_post = None      # post-hit state from the latest Dynamic Collision block
     block = None             # MyCollision block being read
@@ -281,6 +289,11 @@ def extract_log(path, text=None):
             continue
         if '"paddleHand":"' in line:
             hand = 'left' if line.split('"paddleHand":"')[1][:1].upper() == 'L' else 'right'
+        elif 'application version' in line:
+            mm = VERSION.search(line)
+            patch = mm[1] if mm else patch
+        elif LEGACY in line:
+            legacy = line.split(LEGACY)[1][:1].upper() == 'T'
         elif 'Difficulty' in line and '[AI]' in line:
             mm = LEVEL.search(line)
             if mm and not mm[1]:
@@ -295,7 +308,7 @@ def extract_log(path, text=None):
             strict = line.strip().endswith('True')
         elif '[matchRunning] from [False] to [True]' in line:
             m = {'log': re.sub(r'\.(xz|gz)\Z', '', path.replace('\\', '/').split('/')[-1]), 'date': date, 'start': clock, 'ai': ai,
-                 'difficulty': diff if ai else None, 'strict': strict, 'you': user_side, 'hand': hand, 'games': [],
+                 'difficulty': diff if ai else None, 'patch': patch, 'legacyAI': legacy if ai else None, 'strict': strict, 'you': user_side, 'hand': hand, 'games': [],
                  't0': ms / 1000 if ms is not None else None}
             if not ai:
                 m['rating'] = rating(self_id, snap, stakes)

@@ -13,6 +13,8 @@ import csv
 import json
 import os
 
+from .patches import base
+
 # a shot as the builder packs it (builddata.SHOT_FIELDS; a test holds the two lists together), and what each number
 # is divided by to give metres, metres a second, seconds or degrees
 SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', 'cy', 'inShot', 'inSpeed', 'inTop', 'bx', 'bz',
@@ -20,7 +22,7 @@ SHOT_FIELDS = ['n', 'role', 'shot', 'ok', 'miss', 'speed', 'top', 'win', 'cx', '
 SCALE = {'speed': 10, 'inSpeed': 10, 'cx': 100, 'cy': 100, 'cz': 100, 'bx': 100, 'bz': 100, 'lx': 100, 'lz': 100, 'since': 1000, 'up': 10}
 WHOLE = ('n', 'ok', 'win', 'top', 'inTop', 'sd', 'inSd')
 LEAVE = ('video', 'videoT')
-FIRST = ['key', 'date', 'start', 'end', 'vs', 'level', 'ranked', 'result', 'score', 'gamesWon', 'gamesLost', 'points', 'pointsWonN',
+FIRST = ['key', 'date', 'start', 'end', 'vs', 'level', 'patch', 'newAI', 'ranked', 'result', 'score', 'gamesWon', 'gamesLost', 'points', 'pointsWonN',
          'pointRate', 'session', 'sessionMatch', 'dayMatch', 'rallyLength', 'ballDistance']
 FORMATS = ('csv', 'json')
 
@@ -31,8 +33,9 @@ Coordinates are in your view of the table, in metres: x is across (plus is your 
 turns a second (top: plus is topspin, minus is backspin).
 
 matches   one row a match. key is the match's start (date and time) and ties the three tables together.
-          vs is AI or Online; level is the AI's level (999 for an online match); you_ and ai_ columns are the same
-          measure for you and for the other side (the AI or your opponent).
+          vs is AI or Online; level is the AI's level (999 for an online match); patch is
+          the game's version, and newAI is 1 for the AI that version 0.469 brought in, 0 for the one before it, empty
+          online; you_ and ai_ columns are the same measure for you and for the other side (the AI or your opponent).
 
 points    one row a point.
   match, game, point   which point
@@ -89,6 +92,8 @@ def _columns(rows, first):
 def tables(build):
     """{'matches' | 'points' | 'shots': (columns, rows)} from a workspace's built data."""
     matches = [{k: v for k, v in r.items() if k not in LEAVE} for r in _rows(build, 'matches')]
+    for r in matches:
+        r['level'] = base(r['level'])       # not the number the match stands at in the built data (patches.py)
     points = [{k: v for k, v in r.items() if k not in LEAVE} for r in _rows(build, 'points')]
     shots = []
     for row in _rows(build, 'shots'):
