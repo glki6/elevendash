@@ -22,13 +22,13 @@ import zlib
 
 from . import __version__, extract, health, logstore
 
-SCHEMA = 1
+SCHEMA = 2
 NAME = 'parsed.sqlite'
 TABLES = """
 CREATE TABLE logs (name TEXT PRIMARY KEY, size INTEGER NOT NULL, reader TEXT NOT NULL, read_at TEXT NOT NULL,
                    problems TEXT NOT NULL);
 CREATE TABLE matches (log TEXT NOT NULL, n INTEGER NOT NULL, date TEXT, start TEXT, "end" TEXT, ai INTEGER,
-                      difficulty INTEGER, you TEXT, hand TEXT, games INTEGER, games_won INTEGER, points INTEGER,
+                      difficulty INTEGER, patch TEXT, legacy_ai INTEGER, you TEXT, hand TEXT, games INTEGER, games_won INTEGER, points INTEGER,
                       data BLOB NOT NULL, PRIMARY KEY (log, n));
 """
 
@@ -117,14 +117,14 @@ class Cache:
         for i, m in enumerate(found):
             games = m.get('games') or []
             rows.append((name, i, m.get('date'), m.get('start'), m.get('end'), int(bool(m.get('ai'))),
-                         m.get('difficulty'), m.get('you'), m.get('hand'), len(games), _won(m),
+                         m.get('difficulty'), m.get('patch'), m.get('legacyAI'), m.get('you'), m.get('hand'), len(games), _won(m),
                          sum(len(g.get('points') or []) for g in games),
                          zlib.compress(json.dumps(m, separators=(',', ':')).encode('utf-8'), 1)))
         with self.db:                   # one transaction: the log and its matches together, or neither
             self.db.execute('DELETE FROM matches WHERE log = ?', (name,))
             self.db.execute('INSERT OR REPLACE INTO logs VALUES (?, ?, ?, ?, ?)',
                             (name, size, self.key, time.strftime('%Y-%m-%d %H:%M:%S'), json.dumps(bad, ensure_ascii=False)))
-            self.db.executemany('INSERT INTO matches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
+            self.db.executemany('INSERT INTO matches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
 
     def keep_only(self, names):
         """Forget logs no longer in the folder (removed, or the workspace restored from an older backup)."""

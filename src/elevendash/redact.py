@@ -376,6 +376,12 @@ def redact(text, full=False, keep=None):
                 elif '"paddleHand":"' in line:
                     hand = line.split('"paddleHand":"')[1][:1].upper()
                     out.append(head + ' [Settings] Paddle settings loaded: {"paddleHand":"' + ('Left' if hand == 'L' else 'Right') + '"}')
+                elif 'application version -- ' in line:
+                    said = re.search(r'application version -- (\d[\w.]*)', line)
+                    out.append(head + 'Beginning of log -- application version -- ' + (said[1] if said else ''))
+                elif '"useLegacyAI":"' in line:
+                    legacy = line.split('"useLegacyAI":"')[1][:1].upper() == 'T'
+                    out.append(head + ' [Settings] AI settings loaded: {"useLegacyAI":"' + str(legacy) + '"}')
                 elif i == 0:
                     if h and any(k in line for k in READ):
                         out.append(line)
@@ -418,7 +424,7 @@ def redact_file(src, dst, full=False, keep=None):
 
 # The note that goes in an export, in the language picked
 WHAT = {
-    'en': {'dashboard': 'only what Eleven Dashboard reads (ball contacts, scores, match starts and ends, the AI level, '
+    'en': {'dashboard': 'only what Eleven Dashboard reads (ball contacts, scores, match starts and ends, the game\'s version, which AI and its level, '
                         'your paddle hand, and ratings with stand-in player ids)',
            'game': 'every line about play (the game logic, ball physics, the AI, tracking, the room, the serve and the '
                    'score, the ball machine); account, network, voice and other players\' lines left out',

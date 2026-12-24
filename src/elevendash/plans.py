@@ -29,6 +29,7 @@ import os
 import re
 
 from . import books, checks, facts, names
+from .patches import base
 
 SCHEMA = 'elevendash.prescription/1'
 FILE = 'plans.json'         # in the workspace
@@ -264,6 +265,7 @@ def keep(root, rx, brief, result):
     rec = {'id': f'R{n}', 'created': pack['data_until'], 'saved_at': datetime.datetime.now().isoformat(timespec='seconds'),
            'names': names.VERSION,       # the ball names its numbers were taken under (RENAMED_V2)
            'brief': brief['brief'], 'length': pack.get('length'), 'level': pack['player']['level'],
+           'ai': pack['player'].get('ai') or ['old'],      # which of the game's AIs its numbers are against (at_level)
            'items': {e['id']: {'key': e['key'], 'title': e['title']} for e in pack['plan']},
            'labels': {k: m['label'] for k, m in pack['metrics'].items()},
            'metrics_then': {k: [m['now_pct'], m['tries']] for k, m in pack['metrics'].items()},
@@ -363,6 +365,27 @@ def _label(rec, m, spec):
     return labels[m] if isinstance(labels.get(m), str) else spec['label']
 
 
+def _ai(r):
+    return 'new' if r.get('newAI') else 'old'
+
+
+def with_ai(rec, rows):
+    """A kept plan with the AI its numbers came from. One kept before plans said it: the AI of the last match at its
+    level before it."""
+    if isinstance(rec.get('ai'), list):
+        return rec
+    made = _moment(rec.get('created')) or ''
+    before = [r for r in rows if isinstance(r.get('level'), int) and base(r['level']) == rec.get('level') and str(r.get('match')) <= made]
+    return dict(rec, ai=[_ai(max(before, key=lambda r: r['match']))] if before else ['old'])
+
+
+def at_level(rows, rec):
+    """The shots a kept plan (with_ai) is measured on: at its level, against the AI its numbers came from, whichever
+    patches the level counts now (patches.py)."""
+    return [r for r in rows if isinstance(r.get('level'), int) and base(r['level']) == rec.get('level')
+            and _ai(r) in (rec.get('ai') or ['old'])]
+
+
 def judge(t, rows, rec, upto=None):
     """A target measured on the matches after the plan (up to the moment `upto`, if given), at its level. evidence:
     'none' (not played), 'too few' (fewer than its min_tries: no verdict) or 'enough'. Then change: better or worse
@@ -384,7 +407,7 @@ def judge(t, rows, rec, upto=None):
         then_pct, then_n = None, 0
     if not isinstance(then_n, int) or isinstance(then_n, bool) or then_n < 0:
         then_n = 0
-    pct, n = facts.measure(rows, m, level=rec.get('level'), after=_moment(rec.get('created')), upto=upto)
+    pct, n = facts.measure(at_level(rows, rec), m, after=_moment(rec.get('created')), upto=upto)
     need = tries(t.get('min_tries'))
     out = {'metric': m, 'label': label, 'then_pct': then_pct, 'then_tries': then_n,
            'target_pct': t.get('target_pct'), 'min_tries': need, 'after_pct': pct, 'after_tries': n,
@@ -524,6 +547,7 @@ def reading(t, ask, d, when='since the plan'):
 def follow_up(rec, rows):
     """Every target of a kept plan, judged on the matches after it: focus is the item its focus names (P1), place the
     focus's place in the plan (0 for the first)."""
+    rec = with_ai(rec, rows)
     return [dict(judge(t, rows, rec), focus=item_id(f.get('plan_item')), place=n) for n, f in enumerate(focus(rec.get('plan')))
             for t in _objs(f.get('targets'))]
 
@@ -581,6 +605,7 @@ def track(records, rows, prows=None):
     and how many at other levels (which no target counts). For the follow-up on the page: the brief's H facts
     (history) judge every still-used plan on all the matches since it instead; for the plan in use the two are the
     same."""
+    records = [with_ai(rec, rows) for rec in records]
     used = active(records)
     newest = used[-1] if used else None
     out = []
@@ -589,7 +614,7 @@ def track(records, rows, prows=None):
         after = _moment(rec.get('created'))
         when = 'since the plan' if rec is newest else 'in its time'
         mine = facts.select(rows, {'after': after, 'upto': upto})
-        at = [r for r in mine if r.get('level') == rec.get('level')]
+        at = at_level(mine, rec)
         played = sorted({r['date'] for r in at if r.get('date')})
         targets, work = [], []
         for f in focus(rec.get('plan')):
@@ -603,7 +628,7 @@ def track(records, rows, prows=None):
                                     reading=reading(j, ask, d, when)))
         out.append(dict(rec, used=not rec.get('withdrawn'), newest=rec is newest, upto=upto, ended_by=why,
                         matches=len({r['match'] for r in at}),
-                        other_matches=len({r['match'] for r in mine if r.get('level') != rec.get('level')}),
+                        other_matches=len({r['match'] for r in mine} - {r['match'] for r in at}),
                         first=played[0] if played else None, last=played[-1] if played else None, targets=targets,
                         work=work))
     return out
@@ -671,6 +696,7 @@ def page_rows(rec, rows):
     """A kept plan as rows for the dashboard page: one row per item it works on, in its order, with what the AI saw
     in the data, its cues, drills and targets (each target judged on the matches since, as follow_up does). key is the Training plan item
     the brief called P<n>, so the page puts the row on that item."""
+    rec = with_ai(rec, rows)
     rx = rec.get('plan') if isinstance(rec.get('plan'), dict) else {}
     items = rec.get('items') or {}
     out = []

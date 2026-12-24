@@ -316,7 +316,8 @@ Four marks carry the look. Each one means the same thing everywhere.
   The trail behind it does.
 - **A bar** is a thin line for the whole, a trail for the share, and the ball where the share ends. A share of zero is
   the thin line alone.
-- **A score** has the net between its numbers. The brighter number is the winner's. It is orange only when the AI won.
+- **A score** has the net between its numbers. Your number is always blue and the other side's is always orange. The
+  loser's number is dimmed, and still keeps 3:1 against its panel.
 - **One headline for each page.** The part on screen brings its own headline (`data-say` on the tab). A headline never
   repeats the name of the menu entry or the tab above it. The owner has asked for this twice. A title further down that
   would say the headline again steps aside while that part is on screen (`data-aside`). It stays there for a screen

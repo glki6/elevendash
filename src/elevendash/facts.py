@@ -79,9 +79,15 @@ def _rows(build, name):
         return []
 
 
+def level_names(build):
+    """What the reader sees of the numbers matches stand at (patches.called): {100: '100', 1100: '100 (old AI)'}."""
+    return {r['level']: r.get('name') or str(r['level']) for r in _rows(build, 'levels')}
+
+
 def shots(build):
     """Every shot record of the player at every match, decoded. Speeds in m/s, angles in degrees, cm, ms."""
     matches = {m['key']: m for m in _rows(build, 'matches')}
+    called = level_names(build)
     won = {p['key']: p['won'] for p in _rows(build, 'points')}
     out = []
     for row in _rows(build, 'shots'):
@@ -104,6 +110,7 @@ def shots(build):
                     r[k] = v
             g, _, p = pid.partition('.')
             r['match'], r['date'], r['level'], r['vs'] = m['key'], m['date'], m['level'], m.get('vs')
+            r['levelName'], r['newAI'] = called.get(m['level'], str(m['level'])), m.get('newAI')
             r['point'] = f"{m['key']}|{g}|{p}"
             r['pointWon'] = won.get(r['point'])
             for k in ('speed', 'inSpeed'):
@@ -194,7 +201,7 @@ GROUPS = {
     'timing_band': lambda r: _band(r.get('since'), TIME_MS, ' ms after bounce'),
     'role': lambda r: {'S': 'serve', 'R': 'return', 'A': 'rally shot'}.get(r['role'], r['role']),
     'date': lambda r: r['date'],
-    'level': lambda r: f"level {r['level']}",
+    'level': lambda r: f"level {r['levelName']}",
     'third': lambda r: 'third ball' if r.get('n') == 3 else 'later rally shot' if (r.get('n') or 0) > 3 else 'serve or return',
 }
 
@@ -454,6 +461,7 @@ def pack(build, history=None, length='standard'):
     level = window['level']
     since, first = window['recentFrom'], window['recentSince']      # the plan's recent window: matches from `first` on
     rows = [r for r in shots(build) if r.get('vs') == 'AI']
+    called, counted = level_names(build), [r for r in _rows(build, 'patches') if r['level'] == level and r['on']]
     machine = _rows(build, 'plan_machine')
     findings = [f for f in _rows(build, 'findings') if f['key'] != 'main']
     main = next((f for f in _rows(build, 'findings') if f['key'] == 'main'), {})
@@ -464,7 +472,8 @@ def pack(build, history=None, length='standard'):
     deep = {r['key'] for r in plan if d['breakdowns'] == 'all' or _worth(r) >= PLAN_ON or r['key'] in top}
     p = {'schema': 'elevendash.evidence/1', 'length': length,
          'data_until': max((m['date'] + ' ' + (m.get('end') or '')) for m in _rows(build, 'matches')),
-         'player': {'hand': main.get('hand'), 'level': level, 'level_matches': window['levelMatches'],
+         'player': {'hand': main.get('hand'), 'level': level, 'patches': [r['patch'] for r in counted if r['patch']],
+                    'ai': sorted({'new' if r['newAI'] else 'old' for r in counted}), 'level_matches': window['levelMatches'],
                     'level_wins': window['levelWins'], 'recent_point_rate': window['recentRate'],
                     'recent_window': {'from': since, 'to': window['recentTo'], 'sessions': window['recentSessions'],
                                       'points': window['recentPoints']},
@@ -497,7 +506,7 @@ def pack(build, history=None, length='standard'):
                             'others_won_pct': c['restRate'], 'lost_points_per_match': c['costs'],
                             'machine_presets': _presets(machine, c['key'], lambda m: f"K{c['rank']}-{m['order']}")})
     for s in sessions:
-        p['sessions'].append({'id': f"S{s['n']}", 'date': s['date'], 'level': s['level'], 'matches_won': f"{s['wins']}/{s['matches']}",
+        p['sessions'].append({'id': f"S{s['n']}", 'date': s['date'], 'level': s['levels'] if s.get('alike', s['matches']) < s['matches'] else called.get(s['level'], s['level']), 'matches_won': f"{s['wins']}/{s['matches']}",
                               'point_pct': s['pointRate'], 'returns_landed_pct': s.get('returnsLanded'),
                               'rally_landed_pct': s.get('rallyLanded'), 'serve_point_pct': s.get('servePointRate'),
                               'return_point_pct': s.get('returnPointRate')})
@@ -615,8 +624,9 @@ def text(p):
     from the numbers; a plan item is named by its ball. Each landed-vs-missed median says how different the two groups
     really are (Cliff's delta in words: no real, small, medium, large difference)."""
     pl = p['player']
+    on = f", counting the game's patches {', '.join(reversed(pl['patches']))}" if pl.get('patches') else ''
     out = [f"PLAYER: {pl['hand'] or 'unknown'}-handed, plays the game's AI at level {pl['level']} "
-           f"({pl['level_wins']} of {pl['level_matches']} matches won at this level). Recent window {pl['recent_window']['from']} "
+           f"({pl['level_wins']} of {pl['level_matches']} matches won at this level{on}). Recent window {pl['recent_window']['from']} "
            f"to {pl['recent_window']['to']}: {pl['recent_window']['points']} points, {pl['recent_point_rate']}% won. "
            f"Data until {p['data_until']}.", 'MEASUREMENT LIMITS: ' + pl['note']]
     line = p.get('coverage') and _coverage_line(p['coverage'])

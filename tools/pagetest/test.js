@@ -1324,6 +1324,65 @@
       check('in the app a note typed just before the page closes is kept', last === list({phone, [key]: 'typed last'}), last);
     }
 
+    // 4f2. the patches a level counts, picked beside it. The rows and the app are stand-ins: a player of many patches
+    if (ER.sides().ai) {
+      const rows = ER.rows, held = window.__elevendashApp, L = ER.level(), tabs = q('#level-select'), box = q('#patch-menu');
+      const names = ['0.477.40', '0.475.0', '0.475.0 old AI', '0.469.0', ...Array.from({length: 26}, (_, i) => `0.${468 - 9 * i}.0`)];
+      const made = names.map((patch, i) => ({key: L + '|' + patch, level: L, patch, on: +(i < 2), newAI: +(i < 4 && i !== 2), points: 90, matches: i + 1, from: '2026-01-01', to: '2026-01-02'}));
+      let busy = '', kept = false;
+      const sent = [], draw = async () => (tabs.replaceChildren(), ER.set({level: L}), await until(() => q('#level-select .er-tab')));
+      ER.rows = (id) => (id === 'patches' ? made : rows(id));
+      window.__elevendashApp = {...held, savePatches: async (level, on, reach) => {
+        sent.push([level, on]);
+        reach(40);
+        const foot = box.querySelector('.er-patchfoot'), bar = foot.querySelector('[role=progressbar]');
+        busy = [foot.innerText.trim().replace(/\s+/g, ' '), bar.getAttribute('aria-valuenow'), bar.firstChild.style.width, ticks().every((t) => t.disabled), save().hidden, document.activeElement === box].join(' ');
+        shut();
+        open();
+        kept = !box.hidden && foot.isConnected;
+        shut();             // it fails while the box is shut
+        throw Error('not now');
+      }};
+      await draw();
+      const open = () => q('[data-patches="' + L + '"]').click(), ticks = () => [...box.querySelectorAll('input')], save = () => box.querySelector('button');
+      const shut = () => box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+      const levels = [...tabs.querySelectorAll('.er-tab')], says = q('[data-draw="level-patches"]').textContent;
+      open();
+      const list = box.querySelector('.er-patchlist'), [every, ...each] = ticks(), wrong = [];
+      const is = (what, ok) => ok || wrong.push(what);
+      is('one button a level', levels.length === new Set(levels.map((b) => b.dataset.level)).size && tabs.querySelectorAll('.er-tabpair>.er-tab+.er-tabmore').length === 1);
+      is('which count: ' + says, says === '2 of 30 patches' && each.map((t) => +t.checked).join('') === made.map((r) => r.on).join('') && every.indeterminate);
+      is('the new AI marked', [...box.querySelectorAll('.er-patch')].slice(1).every((l, i) => !!l.querySelector('.er-patchai') === !!made[i].newAI));
+      is('a long list scrolls, Save in view', list.scrollHeight > list.clientHeight + 100 && save().getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom);
+      is('nothing changed, nothing to save', save().disabled);
+      each[4].click();
+      is('several at once', !save().disabled && each.filter((t) => t.checked).length === 3);
+      every.click();
+      is('all', each.every((t) => t.checked) && !every.indeterminate);
+      every.click();
+      is('none cannot be saved', save().disabled && /at least one/.test(box.textContent));
+      each[1].click();
+      each[29].click();
+      save().click();
+      await until(() => /not now/.test(box.textContent), 2000);
+      open();
+      is('sent: ' + JSON.stringify(sent), JSON.stringify(sent) === JSON.stringify([[L, ['0.475.0', names[29]]]]));
+      is('an error is said and can be tried again', /not now/.test(box.textContent) && !save().disabled && each.every((t) => !t.disabled));
+      is('how far it is: ' + busy, busy === 'Rebuilding 40% 40 40% true true true');
+      is('shut and opened again, still the same one', kept);
+      shut();
+      is('Escape closes it', box.hidden && document.activeElement === q('[data-patches="' + L + '"]'));
+      delete window.__elevendashApp;
+      open();
+      is('in a saved file it only shows', !save() && ticks().every((t) => t.disabled) && ticks().length === 30);
+      open();
+      is('its opener closes it', box.hidden);
+      ER.rows = rows;
+      if (held) window.__elevendashApp = held;
+      await draw();
+      check('the patches a level counts are picked beside it', !wrong.length, wrong.join('; '));
+    }
+
     // 4g. personal records: each is the best of its kind at the level shown, counted again here
     {
       const r = await until(() => ER.records()), d = ER.shots.data(), L = ER.level();
@@ -1517,7 +1576,7 @@
       else {
         ER.go({area: 'tactics', part: 'points'});
         dash.setParams({level: other.level});
-        const says = await until(() => seen(from) && !from.closest('.er-aside') && from.innerText.includes('level-' + L + ' '), 3000);
+        const says = await until(() => seen(from) && !from.closest('.er-aside') && from.innerText.includes('level-' + ER.lv(L) + ' '), 3000);
         check('with another level picked the findings name their own', quiet && !!says, (quiet ? '' : 'said with its own level picked too; ') + (says ? from.innerText : 'no level named'));
       }
       if (mr) {
@@ -1597,9 +1656,9 @@
       const lede = q('#area-coaching .er-areahead h1'), h2 = qa('#area-coaching h2').find(seen);
       const ls = lede ? parseFloat(getComputedStyle(lede).fontSize) : 0, hs = h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0;
       check("a page's headline is larger than the headings under it", ls && hs && ls > hs, ls + ' px over ' + hs + ' px');
-      const groups = qa('.er-tabs').filter((g) => seen(g) && g.querySelector(':scope > .er-tab[aria-pressed="true"]'));
+      const groups = qa('.er-tabs').filter((g) => seen(g) && g.querySelector('.er-tab[aria-pressed="true"]'));
       const off = groups.filter((g) => {
-        const on = g.querySelector(':scope > .er-tab[aria-pressed="true"]'), b = getComputedStyle(g, '::before');
+        const tab = g.querySelector('.er-tab[aria-pressed="true"]'), on = tab.closest('.er-tabpair') || tab, b = getComputedStyle(g, '::before');     // a level's covers its opener too
         const m = new DOMMatrixReadOnly(b.transform === 'none' ? undefined : b.transform);
         // an area's parts: a line and the ball at the middle of the pressed tab, on its lower edge; elsewhere its fill
         const middle = on.offsetLeft + on.offsetWidth / 2, ball = getComputedStyle(g, '::after').translate.split(' ').map(parseFloat);
@@ -1839,9 +1898,20 @@
 
       const scores = qa('.er-score').filter((s) => s.querySelector('.er-dash')), dim = scores.filter((s) => {
         const [you, them] = [s.querySelector('b'), s.querySelector('.er-los')].map((e) => parseFloat(e.textContent.replace(/,/g, '')));
-        return Number.isFinite(you + them) && s.classList.contains('lost') !== them > you;
+        return Number.isFinite(you + them) && (s.classList.contains('lost') !== them > you || s.classList.contains('won') !== you > them);
       });
-      check('a score is bright on the side that won, and reads "to" between its numbers', scores.length > 3 && !dim.length && scores.every((s) => s.querySelector('.er-dash').getAttribute('aria-label') === 'to'),
+      // yours is blue and the other side's orange, at full strength unless that side lost
+      const ink = (v) => {
+        const p = q('.er').appendChild(document.createElement('i'));
+        p.style.color = `var(${v})`;
+        const c = getComputedStyle(p).color;
+        p.remove();
+        return c;
+      }, [blue, orange] = ['--er-you', '--er-ai'].map(ink);
+      const wrongInk = scores.filter((s) => (getComputedStyle(s.querySelector('b')).color === blue) === s.classList.contains('lost')
+        || (getComputedStyle(s.querySelector('.er-los')).color === orange) === s.classList.contains('won'));
+      check('in a score you are blue and the other side is orange, the loser dimmed', scores.length > 3 && !wrongInk.length, scores.length + ' scores, ' + wrongInk.length + ' wrong');
+      check('a score knows the side that won, and reads "to" between its numbers', scores.length > 3 && !dim.length && scores.every((s) => s.querySelector('.er-dash').getAttribute('aria-label') === 'to'),
         scores.length + ' scores, ' + dim.length + ' wrong');
 
       // the bars of a list have the same length to run and their numbers stand under each other, with or without a Replay
@@ -1877,7 +1947,8 @@
         const x0 = at(c.querySelector('.er-track')).left, fill = c.querySelector('.er-fill'), ring = c.querySelector('.er-ref');
         return [(at(fill).right - x0) / parseFloat(fill.style.width), (at(ring).left + at(ring).width / 2 - x0) / parseFloat(ring.style.left)];
       });
-      check('a ball and the ring it is compared with stand on one scale', pairs.length > 4 && pairs.every(([a, b]) => Math.abs(a - b) * 100 < 1.5), pairs.length + ' bars');
+      if (new Set(ER.rows('matches').filter((m) => m.level === ER.level()).map((m) => m.result)).size < 2) skip('a ball and the ring it is compared with stand on one scale', 'no match won, or none lost, at this level');
+      else check('a ball and the ring it is compared with stand on one scale', pairs.length > 4 && pairs.every(([a, b]) => Math.abs(a - b) * 100 < 1.5), pairs.length + ' bars');
 
       // the misses as piles of small balls: one ball a miss, or as many as the legend says when a pile would not fit
       ER.go({area: 'shots', part: 'misses'});

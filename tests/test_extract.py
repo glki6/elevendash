@@ -153,6 +153,32 @@ class Game0477(unittest.TestCase):
         self.assertEqual([(m['ai'], m['difficulty']) for m in found], [(True, 100), (True, 90)])
         self.assertEqual(problems, [])
 
+    def test_each_match_says_which_ai_it_was_against(self):
+        """The settings as they stood when the match began; a log from before there were two AIs says nothing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'ALL.log')
+            log_0_477(path, levels=(100, 100, 100))
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        says = '[12/23/2026 21:00:00][1,1] [Settings]AISettings notnull:\n{{\n  "version":"4",\n  "useLegacyAI":"{}",\n}}\n'.format
+        begins = [i for i in range(len(text)) if text.startswith('Changing [matchRunning] from [False] to [True]', i)]
+        ends = [text.index('\n', i) + 1 for i in begins]
+        lines = [text.rfind('\n', 0, i) + 1 for i in begins]
+        self.assertEqual([m['legacyAI'] for m in extract.extract_log('ALL.log', text=text)], [None] * 3)
+        # as the game starts: the new AI. Changed to the old one after the first match began: the second is against that
+        changed = says('False') + text[:ends[0]] + says('True') + text[ends[0]:lines[2]] + says('False') + text[lines[2]:]
+        self.assertEqual([m['legacyAI'] for m in extract.extract_log('ALL.log', text=changed)], [False, True, False])
+
+    def test_each_match_has_the_patch_the_log_says_on_its_first_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'ALL.log')
+            log_0_477(path)
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        said = '[12/23/2026 21:00:00]Beginning of log "ALL" Full filename: ALL-12.23.log -- application version -- 0.477.40\n'
+        self.assertEqual([m['patch'] for m in extract.extract_log('ALL.log', text=said + text)], ['0.477.40'])
+        self.assertEqual([m['patch'] for m in extract.extract_log('ALL.log', text=text)], [None])
+
     def test_the_ai_serve_is_read_from_its_first_bounce(self):
         ((m,), _) = self.read()
         p = m['games'][0]['points'][0]
@@ -175,8 +201,8 @@ class Game0477(unittest.TestCase):
             with open(ai, encoding='utf-8') as f, open(online, encoding='utf-8') as g:
                 ended = '[12/23/2026 21:00:16][16000,1152] [Replay]Entering OnSingleMatchActivityEnded against AI but server'
                 text = f.read() + ended + '\n' + g.read()
-        self.assertEqual([(m['ai'], m['difficulty']) for m in extract.extract_log('ALL.log', text=text)],
-                         [(True, 100), (False, None)])
+        self.assertEqual([(m['ai'], m['difficulty'], m['legacyAI']) for m in extract.extract_log('ALL.log', text=text)],
+                         [(True, 100, None), (False, None, None)])
 
     def test_a_serve_whose_first_bounce_is_not_known_is_not_measured(self):
         """Into the net, or only its second bounce logged, which has changed its spin."""
