@@ -1149,7 +1149,8 @@ if scope_ms:
     days = []
     for d in sorted(day_items):
         rows = [r for r, _, _ in day_items[d]]
-        days.append({'key': d, 'date': d, 'level': max((r['level'] for r in rows), key=lambda lv: (patches.base(lv), lv)),
+        stood = Counter(r['level'] for r in rows)       # the day's highest level, and there the number most matches stood at
+        days.append({'key': d, 'date': d, 'level': max(stood, key=lambda lv: (patches.base(lv), stood[lv], -lv)),
                      'levels': 'online' if PEOPLE else level_names(rows), 'matches': len(rows),
                      'wins': sum(r['result'] == 'Won' for r in rows), 'games': sum(r['gamesWon'] + r['gamesLost'] for r in rows),
                      'gamesWon': sum(r['gamesWon'] for r in rows),

@@ -23,6 +23,7 @@ end of the newest match in the data, and beside it the same name with .json: the
 (kept). A brief made again for the same data and length replaces the file (a plan kept since then changes its
 earlier-plans part, and a book added or taken out its passages).
 """
+import hashlib
 import json
 import os
 import re
@@ -33,7 +34,7 @@ from . import __version__, books, facts, plans, practice
 LENGTHS = tuple(facts.LENGTHS)
 LENGTH = 'standard'     # the one picked unless the player picks another
 FOLDER = os.path.join('export', 'coaching')  # in the workspace
-NAME = re.compile(r'brief-(\d{4}-\d\d-\d\d-\d{4})-(short|standard|detailed)\Z')
+NAME = re.compile(r'brief-(\d{4}-\d\d-\d\d-\d{4})-(short|standard|detailed)(?:-[0-9a-f]{6})?\Z')
 _made = {}              # (build, length) -> (what it was made from, the brief): asking again for the same data is quick
 
 
@@ -63,9 +64,11 @@ def stamp(build):
     return max(ends).strftime('%Y-%m-%d %H:%M') if ends else None
 
 
-def name_of(when, length=LENGTH):
-    """brief-2026-02-04-2150-standard for the data up to the match that ended at `when`."""
-    return 'brief-' + when.replace(':', '').replace(' ', '-') + '-' + length
+def name_of(when, length=LENGTH, patches=()):
+    """brief-2026-02-04-2150-standard for the data up to the match that ended at `when`. patches: the game's patches it
+    counts, if the logs name them: they end the name, so a brief over others does not take this one's place."""
+    over = '-' + hashlib.sha256('|'.join(patches).encode()).hexdigest()[:6] if patches else ''
+    return 'brief-' + when.replace(':', '').replace(' ', '-') + '-' + length + over
 
 
 def _check(length):
@@ -112,7 +115,7 @@ def make(build, length=LENGTH, root=None):
     pack, _ = facts.pack(build, history, length)
     evidence, items = facts.text(pack), len(pack['plan'])
     shelf = books.section(root, pack, length) if root else dict(NO_BOOKS)
-    name = name_of(when, length)
+    name = name_of(when, length, pack['player']['patches'])
     text = '\n'.join([
         f'# Table tennis coaching brief ({length})', '',
         f'Brief: {name}. From the player\'s own Eleven Table Tennis (VR) game logs, their matches against the game\'s AI '

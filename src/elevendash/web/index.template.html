@@ -5669,8 +5669,9 @@ html.pdf .er-finder{display:none}
     (strip ? ER.levelRuns(rows) : []).forEach((run, i) => {
       const x0 = x(half(run.from, -12)), x1 = x(half(run.to, 12));
       svg.append('rect').attr('x', x0 + 1).attr('y', 6).attr('width', Math.max(0, x1 - x0 - 2)).attr('height', 18).attr('rx', 4)
-        .style('fill', run.level % 1000 === 100 ? 'var(--er-you-tint)' : 'var(--er-track)');
-      const says = [ER.lv(run.level), String(run.level % 1000)].find((t) => ER.textW(svg, t, 'er-strong er-num') + 4 < x1 - x0);      // the number alone in a narrow one
+        .style('fill', run.level === 100 ? 'var(--er-you-tint)' : 'var(--er-track)');
+      // in a narrow one the number alone, or nothing for patches the level does not count: '100' would say it counts them
+      const says = [ER.lv(run.level), ...(run.level < 1000 ? [String(run.level)] : [])].find((t) => ER.textW(svg, t, 'er-strong er-num') + 4 < x1 - x0);
       if (says) {
         svg.append('text').attr('x', (x0 + x1) / 2).attr('y', 15.5).attr('text-anchor', 'middle').attr('dominant-baseline', 'middle')
           .attr('class', 'er-strong er-num').text(says);

@@ -26,7 +26,9 @@ from .logstore import LOG_NAME
 
 MARK = 'elevendash-backup.json'                 # says what the file is
 FILES = ('notes.json', 'videos.json', 'plans.json')     # kept as they are (plans.json: the coaching plans kept)
-SETTINGS = ('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos', 'books_mode')    # of elevendash.json; the rest belongs to one computer
+# of elevendash.json, with the kind of value each may have; the rest belongs to one computer
+SETTINGS = {**dict.fromkeys(('version', 'quest', 'hand', 'theme', 'lang', 'sample', 'videos', 'books_mode'), (str, int, bool)),
+            'patches': dict}        # the patches each AI level counts (patches.py)
 # Your coaching books (books/) are never in a backup: they stay on the computer they were added on.
 MAX_FILE = 1 << 30                              # the largest log taken out of a backup
 MAX_TOTAL = 16 << 30
@@ -103,7 +105,7 @@ def _restore(path, root, say, pack=True):
         if workspace.CONFIG in infos and infos[workspace.CONFIG].file_size < 65536:
             try:
                 c = json.loads(z.read(infos[workspace.CONFIG]).decode('utf-8'))
-                settings = {k: c[k] for k in SETTINGS if isinstance(c, dict) and isinstance(c.get(k), (str, int, bool))}
+                settings = {k: c[k] for k, kind in SETTINGS.items() if isinstance(c, dict) and isinstance(c.get(k), kind)}
             except ValueError:
                 pass
         for n in take:

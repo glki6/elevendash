@@ -14,13 +14,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from elevendash import backup, cli, export, logstore, sample, workspace  # noqa: E402
 
 
+PICKS = {'100': {'on': ['0.467.0'], 'seen': ['0.467.0', '0.477.40']}}       # the patches level 100 counts, as the settings keep them
+
+
 class Backup(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.ws = workspace.init(os.path.join(cls.tmp.name, 'ws'), '192.168.1.20:8090')
         cls.names = sample.write_logs(cls.ws.logs)
-        cls.ws.set(phone=True, phone_key='secret-of-this-computer', phone_port=8737, theme='light')
+        cls.ws.set(phone=True, phone_key='secret-of-this-computer', phone_port=8737, theme='light',
+                   patches=PICKS)
         with open(os.path.join(cls.ws.root, 'notes.json'), 'w', encoding='utf-8') as f:
             json.dump({'journal|2026-01-29|drill|k1': {'text': 'Multiball', 'at': ''}}, f)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -38,7 +42,7 @@ class Backup(unittest.TestCase):
             self.assertEqual(names, {backup.MARK, 'elevendash.json', 'notes.json'} | {'logs/' + n for n in self.names})
             c = json.loads(z.read('elevendash.json'))
         # the settings that travel, and nothing that belongs to one computer
-        self.assertEqual(c, {'version': 1, 'quest': '192.168.1.20:8090', 'theme': 'light'})
+        self.assertEqual(c, {'version': 1, 'quest': '192.168.1.20:8090', 'theme': 'light', 'patches': PICKS})
 
     def test_restore_gives_the_same_workspace(self):
         root = os.path.join(self.tmp.name, 'restored')
@@ -50,6 +54,7 @@ class Backup(unittest.TestCase):
             with open(os.path.join(self.ws.logs, n), 'rb') as a, logstore.open_bytes(os.path.join(ws.logs, n)) as b:
                 self.assertEqual(a.read(), b.read(), n)
         self.assertEqual(ws.config().get('quest'), '192.168.1.20:8090')
+        self.assertEqual(ws.config().get('patches'), PICKS)
         self.assertNotIn('phone_key', ws.config())
         with open(os.path.join(root, 'notes.json'), encoding='utf-8') as f:
             self.assertIn('journal|2026-01-29|drill|k1', json.load(f))

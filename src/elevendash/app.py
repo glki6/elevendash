@@ -114,6 +114,7 @@ def lower_build_thread():
             pass
 
 
+BUILDING = 'the dashboard is being built: pick again when it is done'       # to a pick that comes during a job
 # What a job that failed says in the app. The technical line goes to the job's details, for a bug report.
 FAILED = {
     '': 'Something went wrong. The details are below; Settings › Report for a bug makes a report to send.',
@@ -242,9 +243,7 @@ class App:
                 self._rebuild(say)
                 result['changed'] = True
             elif kind == 'patches':
-                step = progress.steps(self.job.reached)
-                cli.do_build(self.ws, say=say, picks_only=True, step=step)
-                cli.do_site(self.ws, say=say, step=step)
+                self._pick(kw['picks'], say)
                 result['changed'] = True
             elif kind == 'restore':
                 result.update(self._restore(say))
@@ -1022,9 +1021,7 @@ class App:
                     raise ValueError(f'{k} must be one of {", ".join(choices)}')
                 new[k] = body[k]
         before = self.ws.config()
-        if 'patches' in body:
-            kept = before.get('patches')
-            new['patches'] = {**(kept if isinstance(kept, dict) else {}), **self._patches(body['patches'])}
+        picks = self._patches(body['patches']) if 'patches' in body else None
         new.update(speech.clean(body, before))
         new.update(model.clean(body, before))
         self.ws.set(**new)
@@ -1033,18 +1030,35 @@ class App:
         job = None
         if self.built() and 'hand' in new and new['hand'] != before.get('hand', 'auto'):
             job = 'rebuild'
-        elif 'patches' in new:
-            job = 'patches'
+        elif picks:
+            if not self.start_job('patches', picks=picks):          # another job began since _patches looked
+                raise ValueError(BUILDING)
+            return 'patches'
         elif self.built() and any(k in new and new[k] != before.get(k, SETTINGS[k][0]) for k in ('theme', 'lang')):
             job = 'site'
         if job:
             self.start_job(job)
         return job
 
+    def _pick(self, picks, say):
+        """Save the patches picked and work their levels out again. If that fails, the settings and the match data go back
+        to the pick from before, which is the one the page still shows."""
+        before = self.ws.config().get('patches')
+        before = before if isinstance(before, dict) else {}
+        step = progress.steps(self.job.reached)
+        self.ws.set(patches={**before, **picks})
+        try:
+            cli.do_build(self.ws, say=say, picks_only=True, step=step)
+            cli.do_site(self.ws, say=say, step=step)
+        except BaseException:
+            self.ws.set(patches=before)
+            cli.do_build(self.ws, say=say, picks_only=True)
+            raise
+
     def _patches(self, picks):
         """The patches picked for some levels, {'100': ['0.477.40']}, as the settings keep them (patches.keep)."""
         if self.job.busy:
-            raise ValueError('the dashboard is being built: pick again when it is done')
+            raise ValueError(BUILDING)
         there = {}
         for r in facts._rows(self.ws.build, 'patches'):
             there.setdefault(str(r['level']), []).append(r['patch'])
