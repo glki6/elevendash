@@ -189,6 +189,11 @@ class Redact(unittest.TestCase):
         with self.assertRaises(ValueError):
             redact.redact(text, keep='some')
 
+    def test_the_level_said_as_the_ai_plays_is_kept(self):
+        """The only line with the level since game version 0.477: a copy without it would build no AI match."""
+        said = next(line for line in PLAY if 'Difficulty level:' in line)
+        self.assertIn(said, redact.redact('\n'.join([FAKE] + PLAY))[0].splitlines())
+
     def test_match_data_unchanged(self):
         with tempfile.TemporaryDirectory() as d:
             names = sample.write_logs(d)

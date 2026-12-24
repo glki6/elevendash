@@ -57,6 +57,30 @@ class Health(unittest.TestCase):
         self.assertEqual(list(said), ['a.log'])
         self.assertTrue(all(x['en'] and x['zh'] and x['zh'] != x['en'] for x in said['a.log']), said)
 
+    def test_state_gone_for_one_kind_of_hit(self):
+        """The AI's rally shots alone: too few of all hits for a count over the whole log to notice."""
+        lines, out = self.text.split(chr(10)), []
+        for i, line in enumerate(lines):
+            after = next((x for x in lines[i:i + 8] if 'pongGameCollisionType' in x), '')
+            out.append(line.replace('postCollisionState:', 'stateAfter:') if after.endswith(' HitB') else line)
+        path = os.path.join(self.tmp.name, 'one-kind.log')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(chr(10).join(out))
+        (got,) = health.check_log(path, extract.extract_log(path))
+        self.assertIn("of the AI's rally shots", got)
+
+    def test_a_match_left_before_the_ai_played_a_ball_is_not_reported(self):
+        """0.477 says the level only as the AI plays; a match quit before that is not counted anyway."""
+        path = os.path.join(self.tmp.name, 'left.log')
+        lines = self.text.split(chr(10))
+        level = next(i for i, x in enumerate(lines) if 'Difficulty:' in x)
+        start = next(i for i, x in enumerate(lines) if 'adding a round' in x)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(chr(10).join(lines[:level] + lines[level + 1:start + 1] + lines) )
+        found = extract.extract_log(path)
+        self.assertIsNone(found[0]['difficulty'])
+        self.assertEqual(health.check_log(path, found), [])
+
     def changed_lines(self, how):
         """The problems of the first log with each score line passed through how(i, line) -> [lines]."""
         out, i = [], 0

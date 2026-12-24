@@ -28,6 +28,21 @@ The rotation is split three ways against the ball's path, as 11hero splits it:
 Spin does not change in flight, so the spin as the ball leaves the bat is the spin it lands with. Every spin name is
 the spin off the bat.
 
+### A serve read from its first bounce
+
+Since game version 0.477 (December 2026) the log has no ball state for the AI's serve as it leaves the bat. It still
+has the serve's first bounce: where, when, and the ball's velocity and spin as it arrived. `extract.serve_off_bat`
+works the rest out from that:
+
+- **Spin** is taken as it is, because it does not change in flight. In 11,558 AI serves of older logs, which have both,
+  the two were equal every time.
+- **Velocity** is flown back from the bounce to the bat (`extract.flown_from`) under gravity, drag (0.1262 x speed², in
+  m/s²) and the lift of the spin (0.0041 x spin x speed / (1 + 1.151 x surface speed / speed), spin in rad/s). The three
+  numbers were fitted on 300 of those serves. On the 11,558, the speed is within 0.05 m/s for half and 0.10 for all.
+
+In 0.477 your own serves still have both, and 211 of them come back within 0.05 m/s: the flight has not changed. A serve
+that did not bounce first (into the net) stays not measured.
+
 ### Kinds of topspin and backspin (physics)
 
 How strong top or back spin is depends on the ball's speed. Thirty revolutions a second is a lot on a slow push and

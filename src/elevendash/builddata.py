@@ -98,7 +98,7 @@ PROBLEMS = {}   # log name -> what looks misread in it (health.py); the command 
 # game: the log has no end for it, or its last game is unfinished) is left out of everything. They are listed here,
 # so the page and the command line can say how many were left out. (match dict, points)
 STOPPED = []
-played_out = lambda m: bool(m.get('end')) and health._finished(m['games'][-1])
+played_out = health.played_out
 
 
 READ = (0, 0)   # (logs read, logs taken unchanged from the last build's parsed.sqlite)
@@ -138,7 +138,7 @@ else:
         M = [t for t in M if f"{t[0]['date']} {t[0]['start']}" in ONLY]     # noqa: F821
     STOPPED = [(t[0], t[3]) for t in M if not played_out(t[0])]
     M = [t for t in M if played_out(t[0])]
-    # a match against the AI with no level (no "[AI] Difficulty:" line before it in its log): every AI number is kept by
+    # a match against the AI with no level (no line of its log says it, extract.LEVEL): every AI number is kept by
     # level, so it is left out rather than put at a level guessed, and its log's problems say so (health.check_log)
     M = [t for t in M if not (t[0]['ai'] and t[0].get('difficulty') is None)]
 

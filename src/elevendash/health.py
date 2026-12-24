@@ -13,6 +13,8 @@ Online, some game versions have been seen to count every point twice (a second, 
 one, at the same score). follow_on() finds that, and points lost between two others, from the scores alone.
 """
 
+from .names import measured
+
 # Lines the reader depends on, counted in the raw log.
 SCORE = 'updating gameScore side'
 CONTACT = 'MyCollision:'
@@ -42,6 +44,25 @@ def _finished(game):
     a = sum(p['winner'] == 'A' for p in game['points'])
     b = len(game['points']) - a
     return max(a, b) >= 11 and abs(a - b) >= 2
+
+
+def played_out(m):
+    """Whether a match was played to its end: only such matches count."""
+    return bool(m.get('end') and m['games']) and _finished(m['games'][-1])
+
+
+def no_state(matches):
+    """[(kind of hit, how many have no state of their own, of how many)] for each kind most of which have none. By
+    kind, because a game update can stop logging one alone: 0.477 did the AI's serves, 15% of all hits."""
+    kinds = {}
+    for m in matches:
+        for p in (p for g in m['games'] for p in g['points']):
+            for i, e in enumerate(e for e in p['track'] if e['k'] == 'hit'):
+                who = 'your' if e['side'] == m['you'] else "the AI's" if m['ai'] else "your online opponent's"
+                n = kinds.setdefault(f"{who} {'rally shots' if i else 'serves'}", [0, 0])
+                n[0] += not measured(e)
+                n[1] += 1
+    return [(kind, bare, n) for kind, (bare, n) in kinds.items() if n >= 20 and bare > n / 2]
 
 
 def follow_on(games):
@@ -102,6 +123,9 @@ def check_log(path, matches):
         found.append(note(f'the ball\'s state after a hit is missing for most shots ({n[AFTER_HIT]} for {hits} shots): speed and spin '
                           'would be measured as the ball arrived, not as it left the bat',
                           f'大部分擊球缺少擊球後的球況（{hits} 板只有 {n[AFTER_HIT]} 筆）：球速和旋轉會按來球而不是離拍時計算'))
+    else:
+        found += [Note(f"the ball's state after a hit is missing for {bare} of {n} of {kind}: their speed is measured as "
+                       'the ball arrived, not as it left the bat, and their spin is not known') for kind, bare, n in no_state(matches)]
     # every game but a match's last ran to its end, so one that did not has lost points
     short = sum(1 for m in matches for g in m['games'][:-1] if not _finished(g))
     if short >= 2:
@@ -111,7 +135,7 @@ def check_log(path, matches):
     if lost and not n[OPPONENT]:
         found.append(note(f'{lost} matches are neither against the AI nor online, so their opponent was not recognised',
                           f'{lost} 場比賽既不是對 AI 也不是線上對戰，所以認不出對手'))
-    if any(m['ai'] and m['difficulty'] is None for m in matches):
+    if any(m['ai'] and m['difficulty'] is None and played_out(m) for m in matches):
         found.append(note('matches against the AI have no level, so they were left out', '對 AI 的比賽沒有等級'))
     if any(not m.get('date') for m in matches):
         found.append(note('matches have no date', '比賽沒有日期'))

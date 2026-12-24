@@ -404,7 +404,8 @@ class Resilience(unittest.TestCase):
 
 class Levels(unittest.TestCase):
     """The generated logs with two changes: the first match of the first session has no level (its "[AI] Difficulty:"
-    line is gone), and the third session mixes levels (its first three matches at 75, the rest at 100)."""
+    line is gone), and the third session mixes levels (its first three matches at 75, the rest at 100). The second says
+    its level as game version 0.477 does, only as the AI plays."""
 
     @classmethod
     def setUpClass(cls):
@@ -427,7 +428,17 @@ class Levels(unittest.TestCase):
         def mixed(lines):
             at = [i for i, line in enumerate(lines) if 'Difficulty: 100' in line][:3]
             return [line.replace('Difficulty: 100', 'Difficulty: 75') if i in at else line for i, line in enumerate(lines)]
+        def as_the_ai_plays(lines):
+            said = next(line for line in lines if 'Difficulty:' in line).split('Difficulty: ')[1].split()[0]
+            out = []
+            for line in lines:
+                if 'Difficulty:' not in line:
+                    out.append(line)
+                if 'adding a round' in line:
+                    out.append(f'{line.split("] ")[0]}] [AIAnimation][AI]: AI Difficulty level:{said}  AI reducedMistake:False')
+            return out
         edit(names[0], no_level)
+        edit(names[1], as_the_ai_plays)
         edit(names[2], mixed)
         cls.said = []
         cls.problems = cli.do_build(ws, say=cls.said.append)

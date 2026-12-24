@@ -80,7 +80,7 @@ KEEP = {'toss', 'table', 'floor', 'paddle', 'player', 'match', 'score', 'setting
 
 # The entries elevendash reads (extract.py): an entry whose first line holds one of these is kept by default
 READ = ('MyCollision:', 'from opponent: pos:', 'Dynamic Collision...', 'postCollisionState:', '"paddleHand":"',
-        'Difficulty:', 'against AI', 'MoveUserIntoPosition(TableSide', 'Setting StrictServingRules from',
+        'Difficulty:', 'Difficulty level:', 'against AI', 'MoveUserIntoPosition(TableSide', 'Setting StrictServingRules from',
         '[matchRunning] from [', 'adding a round', 'Local Response:', 'updating gameScore side')
 BLOCK_KEYS = ('pongGameCollisionType', 'position', 'velocity', 'rotationRate', 'gameTime', 'relativeSender')
 # the online server messages: what extract.py takes from them
