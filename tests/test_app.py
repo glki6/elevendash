@@ -753,6 +753,55 @@ class Restore(unittest.TestCase):
                 t.join(10)
 
 
+class AfterAnUpdate(unittest.TestCase):
+    """The app opened on a dashboard that another version made builds it again by itself. An import would not: the logs
+    that version could not read are already copied, so it finds nothing new."""
+
+    def opened(self, ws):
+        a = app.App(ws, port=0, idle_exit=0, open_browser=False).bind()
+        t = threading.Thread(target=a.serve, daemon=True)
+        t.start()
+        try:
+            for _ in range(1200):
+                if a.job.seq or not (a.job.busy or a.outdated()):
+                    break
+                time.sleep(0.05)
+            return a.job.view()['result']
+        finally:
+            a.server.shutdown()
+            t.join(10)
+
+    def test_rebuilt_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = workspace.init(os.path.join(tmp, 'ws'))
+            for name in sorted(sample.write_logs(ws.logs))[1:]:
+                os.remove(os.path.join(ws.logs, name))
+            app.cli.do_build(ws, say=lambda *a: None)
+            app.cli.do_site(ws, say=lambda *a: None)
+            now = app.__version__
+            seen = lambda: app.App(ws, port=0, open_browser=False).page_version()
+            self.assertEqual((self.opened(ws), seen()), (None, now))        # this version made it
+            page = os.path.join(ws.site, 'index.html')
+            for before in ('elevendash 2.9.0', 'elevendash'):               # versions before 3.0 did not say which
+                with open(page, encoding='utf-8') as f:
+                    text = f.read()
+                with open(page, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(text.replace(f'content="elevendash {now}"', f'content="{before}"'))
+                self.assertNotEqual(seen(), now)
+                # built, but the page could not be written (or the app was closed before it was): the next start tries again
+                with mock.patch.object(app.cli, 'do_site', side_effect=OSError('no')):
+                    self.assertFalse(self.opened(ws)['ok'])
+                self.assertNotEqual(seen(), now)
+                r = self.opened(ws)
+                self.assertEqual((r['ok'], r['changed'], seen()), (True, True, now))
+                self.assertIsNone(self.opened(ws))                          # and not again at the next start
+            # a page drawn again from data that another version built still says so
+            with open(os.path.join(ws.build, 'version.txt'), 'wb') as f:
+                f.write(b'\xff"2.9.0"\n')
+            app.cli.do_site(ws, say=lambda *a: None)
+            self.assertEqual(seen(), '2.9.0')
+
+
 class PatchPick(unittest.TestCase):
     """The patches a level counts, saved from the picker beside it: kept, and the level worked out again."""
 

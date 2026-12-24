@@ -121,6 +121,7 @@ FAILED = {
     'quest': 'The import stopped partway. Your logs are safe; try Import new logs again. The details are below.',
     'files': 'Those files could not be read in. Your other logs are safe. The details are below.',
     'rebuild': 'The dashboard could not be rebuilt. Your logs are safe. The details are below.',
+    'update': 'The dashboard could not be built again for this version. Your logs are safe. The details are below.',
     'patches': 'The level could not be worked out again. Your logs are safe. The details are below.',
     'site': 'The dashboard could not be redrawn. Your logs are safe. The details are below.',
     'restore': 'The backup could not be restored. The details are below.',
@@ -129,7 +130,7 @@ FAILED = {
     'book': 'The book could not be read in. Your other books are safe. The details are below.',
 }
 LOG_TIME = re.compile(r'^ALL-(\d{2})\.(\d{2})\.(\d{4})\.(\d{1,2})\.(\d{2})\.(\d{2})\.(AM|PM)\.log$')
-LOG_JOBS = ('quest', 'files', 'rebuild', 'restore', 'logs')     # jobs that read or write the logs folder
+LOG_JOBS = ('quest', 'files', 'rebuild', 'update', 'restore', 'logs')     # jobs that read or write the logs folder
 
 
 class AskStopped(Exception):
@@ -239,7 +240,7 @@ class App:
                 result.update(self._import_quest(say))
             elif kind == 'files':
                 result.update(self._import_files(say))
-            elif kind == 'rebuild':
+            elif kind in ('rebuild', 'update'):
                 self._rebuild(say)
                 result['changed'] = True
             elif kind == 'patches':
@@ -277,7 +278,7 @@ class App:
                 self.pack_lock.release()
         if kind in LOG_JOBS:
             self.pack_soon()            # the dashboard is built: now the logs just copied in are compressed
-        if result['ok'] and result['changed'] and kind in ('quest', 'files', 'restore') and not self.match_count():
+        if result['ok'] and result['changed'] and kind in ('quest', 'files', 'restore', 'update') and not self.match_count():
             # logs that hold no finished match yet: no dashboard to show, so the welcome screen stays and says why
             result.update(changed=False, code='no_matches')
         if result['ok'] and result['changed']:
@@ -952,6 +953,20 @@ class App:
     def built(self):
         return os.path.isfile(self.site_file())
 
+    def outdated(self):
+        """Whether another version made the page: it still looks and counts as that version did, and an import that finds
+        no new log would leave it so."""
+        return self.built() and self.page_version() != __version__ and cli.log_count(self.ws) > 0
+
+    def page_version(self):
+        """The version that built the data in the page, as the page says; '' with no page, or one made before 3.0."""
+        try:
+            with open(self.site_file(), encoding='utf-8', errors='replace') as f:
+                m = re.search(r'<meta name="generator" content="elevendash ([^"]+)">', f.read(4096))
+        except OSError:
+            return ''
+        return m.group(1) if m else ''
+
     def match_count(self):
         """How many matches the built data holds (0 before the first build, or when the logs hold no finished match)."""
         try:
@@ -987,7 +1002,7 @@ class App:
             self.held = {'logs': cli.log_count(self.ws), 'built': self.built(), 'matches': self.match_count()}
         v.update({'quest': c.get('quest', ''), 'last_import': c.get('last_import', ''), **self.held,
                   'settings': {k: c.get(k, SETTINGS[k][0]) for k in SETTINGS},
-                  'version': __version__, 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
+                  'version': __version__, 'page': self.page_version(), 'remote': remote, 'phone': bool(self.phone_server), 'report': self.report,
                   'trainer': self.trainer.on, 'packing': self.packing, 'speech': speech.view(c, remote),
                   'ai': model.view(c, remote), 'ask': self.ask_view(result=False)})
         if not remote:            # where things are on the computer is the computer's business
@@ -1162,7 +1177,10 @@ class App:
         with open(state, 'w', encoding='utf-8') as f:
             json.dump({'port': self.port, 'pid': os.getpid()}, f)
         threading.Thread(target=self._watch_idle, daemon=True).start()
-        self.pack_soon()                # logs an earlier run left plain (closed while packing), or kept as .gz by 1.2
+        if self.outdated():
+            self.start_job('update')
+        else:
+            self.pack_soon()            # logs an earlier run left plain (closed while packing), or kept as .gz by 1.2
         self.start_phone()
         if self.open_browser:
             threading.Timer(0.3, lambda: webbrowser.open(self.url())).start()

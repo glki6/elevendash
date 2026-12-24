@@ -42,11 +42,12 @@ First press **Settings › Stop the app**. Then:
   Dashboard.exe**. If you put it somewhere new, press **Add to Start menu and desktop** again, and untick and tick
   **Start with Windows** if you use it.
 - **pipx:** run `pipx install --force git+https://github.com/glki6/elevendash` for the newest code. For one release, add
-  its tag, such as `@v2.1.0`.
+  its tag, such as `@v3.0.0`.
 - **From source:** run `git pull`, then `pip install -e .` in your environment.
 
-Then press **Settings › Rebuild from the logs**, or import your next session. Both build your dashboard again with the
-new version.
+Then open the app. After a new release it builds your dashboard again by itself. That takes about a minute, or longer with
+many matches. After any other update, press **Settings › Rebuild from the logs**. If you use only the command line, run
+`elevendash build`, then `elevendash site`.
 
 ### Check a download
 

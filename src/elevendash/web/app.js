@@ -91,6 +91,22 @@
     bar.log.scrollTop = bar.log.scrollHeight;
   };
 
+  // The app was updated and builds the dashboard again by itself (app.App.outdated): a line on top of the page says so,
+  // as the bar is behind the gear. Without a text it goes.
+  const updating = (en) => {
+    let line = $('ed-update');
+    if (!en) return line && line.remove();
+    if (!line) {
+      line = document.createElement('p');
+      line.id = 'ed-update';
+      line.setAttribute('role', 'status');
+      document.body.prepend(line);
+    }
+    if (line.textContent !== en) line.textContent = en;
+  };
+  // the version that made this page; none on the welcome page
+  const madeBy = (document.querySelector('meta[name=generator]') || {}).content;
+
   const busy = (s) => {
     [bar.imp, bar.files, bar.rebuild, guide.imp, guide.check].forEach((b) => b && (b.disabled = true));
     const step = (s.lines || []).filter((l) => l.trim()).slice(-1)[0] || '';
@@ -98,7 +114,9 @@
       ? ['Rebuilding from the logs…', '正在從記錄重新建立…'] : s.kind === 'restore' ? ['Restoring the backup…', '正在還原備份…']
         : s.kind === 'share' ? ['Writing the dashboard to share…', '正在寫入要分享的儀表板…']
           : s.kind === 'logs' ? ['Exporting the logs…', '正在匯出記錄…']
-            : s.kind === 'book' ? ['Reading the book…', 'Reading the book…'] : ['Importing…', '正在匯入…'];
+            : s.kind === 'book' ? ['Reading the book…', 'Reading the book…']
+              : s.kind === 'update' ? ['Building your dashboard again…', 'Building your dashboard again…'] : ['Importing…', '正在匯入…'];
+    if (s.kind === 'update') updating(`Updating your dashboard for version ${s.version}. It takes about a minute, or longer with many matches.`);
     if (logs.go) logs.go.disabled = true;
     if (bk.add) bk.add.disabled = true;
     // A screen reader hears the stage once, not the log's latest line on every poll: the line sits beside it, unread.
@@ -2540,8 +2558,13 @@
       bar.lang.value = s.settings.lang;
     }
     if (s.busy) return busy(s);
+    // another version's page, and the app has its own by now: whoever built it, and whenever this page asks
+    if (madeBy && s.page && madeBy !== 'elevendash ' + s.page) return location.reload();
+    const failed = s.kind === 'update' && s.result && !s.result.ok;
+    updating(failed && 'Your dashboard could not be updated, so it shows what it showed before. The gear menu says why.');
+    if (failed && seq === null) seq = -1;      // it failed before this page first asked: say why all the same
     if (logs.btn && !logs.box.hidden) logsLabel();
-    if (seq !== null && s.seq !== seq && mine) {
+    if (seq !== null && s.seq !== seq && (mine || s.kind === 'update')) {
       seq = s.seq;
       const done = finished(s);
       mine = false;

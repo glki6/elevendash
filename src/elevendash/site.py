@@ -18,6 +18,7 @@ FOOT_ZH = '「Eleven 儀表板」'
 # the tab's icon: the landing page's table seen from above
 ICON = "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='2' fill='%231f63c9'/%3E%3Cpath d='M3 16h26' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 3v26' stroke='%23fff' stroke-width='1' opacity='.7'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23e0700a'/%3E%3C/svg%3E\">"
 VIDEO_FIELDS = ('video', 'videoT')
+MADE_BY = 'version.txt'         # in the build: the version that made it (cli.do_build)
 # family, weight and file: Barlow Condensed for titles and scores, Inter for the rest
 FONTS = (('Barlow Condensed', 700, 'BarlowCondensed-Bold'), ('Barlow Condensed', 800, 'BarlowCondensed-ExtraBold'),
          ('Inter', 400, 'inter-latin-400-normal'), ('Inter', 600, 'inter-latin-600-normal'))
@@ -49,6 +50,15 @@ def font_css():
         rules.append(f'@font-face{{font-family:"{family}";font-weight:{weight};'
                      f'src:url(data:font/woff2;base64,{data}) format("woff2")}}')
     return '\n'.join(rules) + '\n'
+
+
+def made_by(build_dir):
+    """The version that built the data; '' for one before 3.0, which did not say."""
+    try:
+        with open(os.path.join(build_dir, MADE_BY), encoding='utf-8', errors='replace') as f:
+            return re.sub(r'[^\w.+-]', '', f.read(40))
+    except OSError:
+        return ''
 
 
 def load_data(build_dir, videos=True):
@@ -136,7 +146,7 @@ def render(build_dir, videos=True, title=TITLE, theme='dark', lang='en', pack=Tr
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
         f'<title>{title}</title>',
         ICON,
-        '<meta name="generator" content="elevendash">',
+        f'<meta name="generator" content="{f"elevendash {made_by(build_dir)}".strip()}">',      # app.App.page_version reads it
         '<style>', font_css(), tokens_css(look), _read('site.css'), '</style>',
         '</head><body>',
         '<div id="dash-root">', markup, '</div>',

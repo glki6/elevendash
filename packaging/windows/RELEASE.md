@@ -1,3 +1,15 @@
+## What's new in 3.0.0
+
+- **Works with Eleven 0.477.** 2.1.0 left out every match against the AI played on it. If you already imported those logs, the matches come back by themselves when you first open this version. Writing new ball machine presets is still tested only up to Eleven 0.464.
+- **The new AI is kept apart.** Eleven 0.469 (18 December 2026) brought a new AI, so the same level is now a different opponent. The small arrow beside an AI level lists the game's patches you played it on. Tick the ones that level should count. Until you do, it counts the new AI once you have played 100 points against it there, and the old AI before that. Other matches stay in your match list, marked, but out of that level's numbers and plan. A plan from your own AI is still judged against the AI it was made for.
+- **A new look.** The Overview, a session and a match show their longest rally over the table. Press **Play the rally** or **Watch in 3D**. Your score is always blue and the other side's is orange.
+- **No more rebuilding by hand.** After you install a new version, the app builds your dashboard again by itself.
+- **A fairer training plan.** A kind of ball is no longer called a weakness when there are too few other balls to compare it with. Balls you still need to work on come before those under **Already working**. New lines under the plan name balls that are only worse lately, and the points your serve faults cost.
+- **Ask your own AI** is the new name for **Coaching with your own AI**. The brief now says how much of your play its numbers cover. Your AI can also work on your serve.
+- **Notes are no longer lost.** A page left open on the computer could remove notes you wrote on your phone. A note typed just before you closed the page could be lost.
+- **Other fixes.** An online match right after a match against the AI was counted as one against the AI. Left-handed players who only play online had forehand and backhand swapped. The replay button of a finding could play another level's points. A refused import could show **Failed to fetch** instead of the reason. Printing no longer closes texts you had opened.
+- **After updating,** open the app and wait while it builds your dashboard. That takes about a minute, or longer with many matches. Your logs, notes, settings and kept plans stay. A few plan items may change, because the plan is now stricter. To update, see [Update the app](https://github.com/glki6/elevendash/blob/main/docs/app.md#update-the-app).
+
 ## What's new in 2.1.0
 
 - **A training plan from your own weak spots.** Each kind of ball is now compared with your other balls that came just as fast, so a ball no longer tops the list only for being fast. Every kind you clearly miss or do not reach more often becomes a plan item, at most six, ranked by the points a match you would win back. The top of the plan adds it up: the points you lose a match, how many of them come from the plan's balls beyond your usual, and what the plan wins back. An item without a chart says why.
@@ -92,7 +104,7 @@
 
 Your logs and results are kept in `Documents\elevendash` on your computer and are never uploaded anywhere.
 
-**Updating:** stop the old app (**Settings › Stop the app**), then unzip this one over it. Your data is not in the app's folder, so it stays as it is.
+**Updating:** stop the old app (**Settings › Stop the app**), delete its folder and unzip this one in the same place. Your data is not in the app's folder, so it stays as it is.
 
 **Checking the download:** `Eleven-Dashboard-windows.zip.sha256` below holds the zip's SHA-256; compare it with `Get-FileHash Eleven-Dashboard-windows.zip` in PowerShell. The zip also has a build attestation: `gh attestation verify Eleven-Dashboard-windows.zip --repo glki6/elevendash`.
 
