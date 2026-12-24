@@ -157,15 +157,20 @@ def band(v, edges):
 # ---------------- one hit ----------------
 
 
+def measured(e):
+    """Whether the log has the ball's state after this hit (a contact of extract's track), not only as it arrived."""
+    vel, rr = e.get('vel'), e.get('rr')
+    return bool(vel and rr and any(vel)) and not (e.get('pre') is not None and vel == e.get('pre') and rr == e.get('prr'))
+
+
 def describe(h, e):
     """Add the names to one hit (extract's hit dict h, its track contact e, which may be None): kind, stroke, bend (m
     over the table's length) and curve (its sidespin, see curve()), sd (sidespin, r/s), screw (r/s), measured. A hit the log has no state after (the reader fell back to the ball as it
     arrived) is not measured and gets no names. A serve keeps the stroke Serve."""
     vel, rr = (e or {}).get('vel'), (e or {}).get('rr')
-    measured = bool(vel and rr and any(vel)) and not (e.get('pre') is not None and vel == e.get('pre') and rr == e.get('prr'))
-    parts = spin_parts(vel, rr) if measured else None
+    parts = spin_parts(vel, rr) if e and measured(e) else None
     r = ratio(vel, parts[0]) if parts else None
-    h['measured'] = measured and r is not None
+    h['measured'] = r is not None
     h['kind'] = spin_kind(r) if h['measured'] else None
     h['sd'] = parts[1] if h['measured'] else None
     h['screw'] = parts[2] if h['measured'] else None

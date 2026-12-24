@@ -13,6 +13,9 @@ POST = re.compile(r'postCollisionState:\{pos:\(([^)]*)\),vel:\(([^)]*)\),rRate:\
 # (the same post-hit velocity and rotation rate a local hit logs). These are the only record of the opponent's shots.
 REMOTE = re.compile(r'\[MPMatch\]Received ball (hit|toss) from opponent: pos:\(([^)]*)\) vel:\(([^)]*)\) rrate:\(([^)]*)\)')
 ATTACK = ('Drive', 'SlowLoop', 'FastLoop')
+# The AI's level, two ways: "Difficulty:100" as it is set (gone since game version 0.477), and "Difficulty level:100"
+# each time the AI plays a ball. Both are in every older log, and agree in all of its matches.
+LEVEL = re.compile(r'Difficulty( level)?:\s*(\d+)')
 # Online, the game's server messages carry both players' ratings. Only numbers are read from them, never a name; the
 # player ids are used to tell which rating is yours and are not kept.
 SELF = re.compile(r'"user":\{"Id":"(\d+)"')
@@ -52,6 +55,52 @@ def top_back(vel, rrate):
     return wx * (vz / n) + wz * (-vx / n)
 
 
+# How the ball flies in the game: gravity, drag, and the lift of its spin, which grows ever less as the spin does.
+# Fitted on the AI's serves of logs that hold their state both off the bat and at the first bounce (research/DEFINITIONS.md).
+GRAVITY, DRAG, LIFT, LIFT_FADE, BALL_R = 9.81, 0.1262, 0.0041, 1.151, 0.02
+STEP = 0.004                    # s
+
+
+def flown_from(pos, vel, rrate, z):
+    """The velocity a ball had at z, given where it is now, its velocity and its rotation rate: its flight run
+    backwards. None when it did not come from there, or turned on its way."""
+    w = [math.radians(r) for r in rrate]
+    surface = BALL_R * math.hypot(*w)
+
+    def pull(v):
+        s = math.hypot(*v)
+        lift = LIFT / (1 + LIFT_FADE * surface / s)
+        return (lift * (w[1] * v[2] - w[2] * v[1]) - DRAG * s * v[0],
+                lift * (w[2] * v[0] - w[0] * v[2]) - DRAG * s * v[1] - GRAVITY,
+                lift * (w[0] * v[1] - w[1] * v[0]) - DRAG * s * v[2])
+
+    at = pos[2]
+    for _ in range(250):                    # 1 s: a serve bounces within 0.3 s
+        if abs(at - z) < 0.001:             # m; the last step can pass it by a tenth of that
+            return tuple(vel)
+        if (at - z) * vel[2] <= 0:          # flying toward z
+            return None
+        dt = min(STEP, (at - z) / vel[2])
+        half = [v - a * dt / 2 for v, a in zip(vel, pull(vel))]
+        at -= half[2] * dt
+        vel = [v - a * dt for v, a in zip(vel, pull(half))]
+    return None
+
+
+def serve_off_bat(ev):
+    """Give a serve whose state off the bat is not logged the one its first bounce tells. Since game version 0.477 the
+    log has none for the AI's serves. Spin does not change in flight, so it is exact; the velocity is flown back."""
+    i = next((i for i, e in enumerate(ev) if e['k'] == 'hit'), None)
+    if i is None or not ev[i].get('bare') or i + 1 == len(ev):
+        return
+    hit, land = ev[i], ev[i + 1]
+    if land['k'] != 'table' or land['side'] != hit['side'] or not (hit['pos'] and land['pos'] and land['pre'] and land['prr']):
+        return
+    vel, rr = flown_from(land['pos'], land['pre'], land['prr'], hit['pos'][2]), land['prr']
+    if vel:
+        hit.update(speed=math.hypot(*vel), spin=math.hypot(*rr) / 360, top=top_back(vel, rr), vel=vel, rr=rr)
+
+
 def shot_type(h):
     if h['top'] < 0:
         return 'Push' if abs(h['pos'][2]) < 1.35 else 'Chop'
@@ -63,6 +112,7 @@ def shot_type(h):
 def finish_point(pt):
     """Derive serve/success/winning/open-up flags for one finished point (11hero definitions)."""
     ev = pt.pop('_ev')
+    serve_off_bat(ev)
     hits = []
     for i, e in enumerate(ev):
         if e['k'] != 'hit':
@@ -140,7 +190,7 @@ def extract_log(path, text=None):
             if isinstance(pending_post, tuple) and b.get('position') and math.dist(pending_post[0], b['position']) < 1e-4:
                 vel, rr = pending_post[1], pending_post[2]
             if vel is None:          # no matching post-hit state: fall back to the pre-hit values
-                vel, rr = b.get('velocity', (0, 0, 0)), b.get('rotationRate', (0, 0, 0))
+                vel, rr, e['bare'] = b.get('velocity', (0, 0, 0)), b.get('rotationRate', (0, 0, 0)), True
             e.update(k='hit', side=side, speed=math.hypot(*vel), spin=math.hypot(*rr) / 360, top=top_back(vel, rr), vel=vel, rr=rr)
             pending_post = None
         elif typ.startswith('Table'):
@@ -231,10 +281,14 @@ def extract_log(path, text=None):
             continue
         if '"paddleHand":"' in line:
             hand = 'left' if line.split('"paddleHand":"')[1][:1].upper() == 'L' else 'right'
-        elif 'Difficulty:' in line and '[AI]' in line:
-            diff = int(line.split('Difficulty:')[1].split()[0])
+        elif 'Difficulty' in line and '[AI]' in line:
+            mm = LEVEL.search(line)
+            if mm and not mm[1]:
+                diff = int(mm[2])
+            elif mm and m is not None and m['ai']:      # between matches it is the practice AI's
+                m['difficulty'] = int(mm[2])
         elif 'against AI' in line:
-            ai = True
+            ai = 'ActivityEnded' not in line        # said as such a match ends, too: the next one may be online
         elif 'MoveUserIntoPosition(TableSide' in line:
             user_side = line.split('MoveUserIntoPosition(TableSide')[1][0]
         elif 'Setting StrictServingRules from' in line:
