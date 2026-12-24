@@ -76,6 +76,7 @@ KEEP = {'toss', 'table', 'floor', 'paddle', 'player', 'match', 'score', 'setting
         'rotationrate', 'gametime', 'game', 'gamescore', 'updating', 'from', 'to', 'adding', 'local', 'response',
         'difficulty', 'chosen', 'next', 'against', 'single', 'starting', 'running', 'elo', 'online', 'ranked',
         'mymatch', 'mycollision', 'dynamic', 'collision', 'opponent', 'received', 'pos', 'vel', 'rrate', 'user', 'id',
+        'earth',        # the country of a player who set none (game version 0.477)
         MARK.lower()}
 
 # The entries elevendash reads (extract.py): an entry whose first line holds one of these is kept by default
