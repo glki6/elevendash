@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>elevendash: match analysis for Eleven Table Tennis</title>
-<meta name="description" content="elevendash turns the logs Eleven Table Tennis keeps on your Meta Quest into match analysis, 3D replays and a training plan of your own. Free, open source, runs on your own computer.">
+<meta name="description" content="elevendash turns the logs Eleven Table Tennis keeps on your Meta Quest into match analysis, 3D replays and a training plan. Works with Eleven 0.436 to 0.477. Free, open source, runs on your own computer.">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0f17" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="elevendash: match analysis for Eleven Table Tennis">
+<meta property="og:description" content="Match analysis, 3D replays and a training plan from the logs Eleven Table Tennis keeps on your Meta Quest.">
+<meta property="og:url" content="https://glki6.github.io/elevendash/">
+<meta property="og:image" content="https://glki6.github.io/elevendash/img/overview.webp">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='2' fill='%231f63c9'/%3E%3Cpath d='M3 16h26' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 3v26' stroke='%23fff' stroke-width='1' opacity='.7'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23e0700a'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/BarlowCondensed-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="home.css">
@@ -19,7 +27,7 @@
     </a>
     <nav aria-label="Site">
       <a href="demo/">Demo</a>
-      <a href="https://github.com/glki6/elevendash#readme">Guide</a>
+      <a href="https://github.com/glki6/elevendash#guides">Guides</a>
       <a href="https://github.com/glki6/elevendash">GitHub</a>
     </nav>
   </div>
@@ -32,30 +40,35 @@
         <div>
           <h1>Understand <span>every point.</span></h1>
           <p class="lede">elevendash turns the logs <b>Eleven Table Tennis</b> keeps on your Meta Quest into match
-            analysis, 3D replays and a training plan of your own. It runs on your computer, and your logs stay there.</p>
+            analysis, 3D replays and a training plan. It runs on your computer, and your logs stay there.</p>
           <div class="actions">
             <a class="btn primary" href="https://github.com/glki6/elevendash/releases/latest">
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v10M4.5 7.5 9 12l4.5-4.5M3 15.5h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               Download for Windows</a>
             <a class="btn" href="demo/">Try the demo</a>
           </div>
-          <p class="fine">Free · Open source · No account · macOS and Linux: <a href="#start">install with pipx</a></p>
+          <p class="works"><b>Works with Eleven 0.436 to 0.477</b> (the December 2026 update), with both the old AI and the
+            new one.</p>
+          <!-- until the next release: this line, and the one in Get started › Windows -->
+          <p class="fine">The Windows download is still version 2.1.0, which cannot read Eleven 0.477 and has no
+            patch picker. Until the next release, <a href="#start">install with pipx</a>.</p>
+          <p class="fine">Free · Open source · No account</p>
         </div>
 
         <figure class="rally">
-          <svg viewBox="0 0 470 270" role="img" aria-labelledby="rally-t">
+          <svg viewBox="30 0 440 270" role="img" aria-labelledby="rally-t">
             <title id="rally-t">A side view of the table: a ball's path over the net to a bounce on the far side.</title>
             <text class="lbl" x="30" y="22">SPEED</text>
-            <text class="val" x="30" y="56">9.3</text><text class="unit" x="72" y="56">m/s</text>
+            <text class="val" x="30" y="56">12.3</text><text class="unit" x="78" y="56">m/s</text>
             <text class="lbl" x="150" y="22">SPIN</text>
-            <text class="val" x="150" y="56">20</text><text class="unit" x="182" y="56">r/s top</text>
+            <text class="val" x="150" y="56">55</text><text class="unit" x="182" y="56">r/s top</text>
             <path class="legs" d="M78 214v46M392 214v46"/>
             <rect class="top-side" x="30" y="212" width="410" height="9" rx="1.5"/><path class="tbl" d="M30 212h410"/>
             <path class="net" d="M235 212v-26"/>
             <path class="path" d="M40 150Q200 40 360 210Q400 130 462 112"/>
             <g class="moving">
               <ellipse class="bounce" cx="360" cy="212" rx="9" ry="3" opacity="0">
-                <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.53;.56;.72;1" dur="2.8s" repeatCount="indefinite"/>
+                <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.5;.52;.7;1" dur="2.8s" repeatCount="indefinite"/>
               </ellipse>
               <circle class="ball" r="7">
                 <animateMotion dur="2.8s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.72;1" calcMode="linear" path="M40 150Q200 40 360 210Q400 130 462 112"/>
@@ -66,19 +79,18 @@
               <circle class="ball" cx="200" cy="108" r="7"/>
             </g>
           </svg>
-          <figcaption>Shot 5 of a 13-shot rally in the demo: a drive, as the replay reads it from the log.</figcaption>
+          <figcaption>Shot 7 of a 12-shot rally in the demo: a drive, as read from the log.</figcaption>
         </figure>
       </div>
 
       <div class="stage">
         <figure class="window">
-          <img src="img/home/replay.webp" width="1565" height="634" alt="The demo dashboard's Point by point view: a 13-shot rally drawn in 3D over the table, bars for every point of three games, blue for points won and orange for points lost, and the longest points as chips.">
+          <picture><source media="(max-width: 480px)" srcset="img/home/overview-phone.webp" width="780" height="1600"><img src="img/overview.webp" width="1800" height="1238" fetchpriority="high" alt="The Overview of the demo dashboard: last session, 8 of 13 matches won, and the matches won and lost at level 100."></picture>
         </figure>
         <figure class="float">
-          <img src="img/home/session-card.webp" width="762" height="952" loading="lazy" alt="A session card from the demo: matches won 5 to 3, games and points won, a tile for every match and eight bars setting the session against the average before it.">
+          <img src="img/session-card.webp" width="760" height="950" loading="lazy" alt="A session card from the demo: 8 matches won and 5 lost, a tile for every match, and the session against the average before it.">
         </figure>
-        <p class="stage-note">The demo dashboard, built from made-up matches: one rally in 3D, every point of the match,
-          and a session card to send or post.</p>
+        <p class="stage-note">The demo dashboard, built from made-up matches.</p>
       </div>
     </div>
   </div>
@@ -94,11 +106,11 @@
       <div>
         <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <h3>Track your progress</h3>
-        <p>Every session against your average at the same AI level, and your form over the last 10, 20 or 50 matches.</p>
+        <p>Every session set against your average at the same AI level, and your form over the last 10, 20 or 50 matches.</p>
       </div>
       <div>
         <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></div>
-        <h3>Train smarter</h3>
+        <h3>Know what to practise</h3>
         <p>A plan ranked by how many points a match each item is worth to you, with a drill for each.</p>
       </div>
     </div>
@@ -108,74 +120,74 @@
     <div class="wrap">
       <h2>What you get</h2>
       <p class="intro">Everything is worked out from the logs by fixed rules, so the same logs always give the same
-        dashboard. No AI service and no account.</p>
+        dashboard. It needs no AI service and no account.</p>
 
-      <div class="feature" style="margin-top: clamp(48px, 7vw, 80px)">
+      <div class="feature first">
         <div class="copy">
-          <p class="where">Shot analysis</p>
-          <h3>See the balls you miss</h3>
-          <p>Every shot you played, by the ball that came at you: its spin, speed, side and depth.</p>
+          <p class="where">Match review</p>
+          <h3>Replay any point</h3>
+          <p>Each point of a match is a bar, blue if you won it and orange if you lost it. Press one to watch it in 3D or
+            from above.</p>
           <ul>
-            <li>The kinds of ball you miss most, against your usual rate</li>
-            <li>Where each ball bounced on your half of the table</li>
-            <li>How your misses differ from the shots you land</li>
-            <li>Any shot opens in the replay</li>
+            <li>The type, speed and spin of every shot</li>
+            <li>The deciding shot again, in slow motion</li>
+            <li>A report on each session, set against your average before it</li>
+            <li>A match card or a session card to send or post</li>
           </ul>
         </div>
-        <figure class="shot"><img src="img/home/shots.webp" width="1613" height="670" loading="lazy" alt="The shot explorer in the demo: 2,629 shots with 78.3% landed, bars for landed, into the net, long, wide and not reached, and your half of the table from above with a dot where each ball bounced."></figure>
+        <figure class="shot"><picture><source media="(max-width: 480px)" srcset="img/home/replay-phone.webp" width="712" height="1584"><img src="img/home/replay.webp" width="1420" height="796" loading="lazy" alt="A 12-shot rally from the demo drawn in 3D over the table, beside a bar for every point of two games, blue for points won and orange for points lost, and the longest points as buttons."></picture></figure>
       </div>
 
       <div class="feature flip">
-        <figure class="shot"><img src="img/home/plan.webp" width="1613" height="520" loading="lazy" alt="The first item of the training plan in the demo, returns of a long topspin serve to the backhand side, worth about 0.2 points a match, with how often that ball comes, a drill, a Train this tick for the ball machine and a chart against its target."></figure>
+        <figure class="shot"><picture><source media="(max-width: 480px)" srcset="img/home/misses-phone.webp" width="708" height="1406"><img src="img/home/misses.webp" width="1420" height="1311" loading="lazy" alt="Kinds of ball from the demo ranked by the points a match they cost. The first, long topspin serves to the backhand side, is missed 36.1% of the time: 15 into the net and 11 long."></picture></figure>
         <div class="copy">
-          <p class="where">Coaching</p>
-          <h3>Practise what's worth points</h3>
-          <p>A training plan of the balls you miss clearly more often than others that come just as fast, ranked by how
-            many points a match each is worth to you, worked out from your own points.</p>
+          <p class="where">Shot analysis</p>
+          <h3>See which balls you miss</h3>
+          <p>Your misses are grouped by the ball that came at you: its spin, side, depth and speed.</p>
           <ul>
-            <li>A drill for each item, for the ball machine or the AI</li>
-            <li>A chart of where you are against the target</li>
-            <li>How each item has moved since it joined the plan</li>
-            <li>A brief for your own AI, pasted or sent from the app, and the plan it sends back checked against your numbers</li>
-            <li>How that plan is going: what you practised, and what changed beyond chance</li>
+            <li>Each kind of ball set against your other balls at the same speeds</li>
+            <li>Where the misses ended up: in the net, long, wide or not reached</li>
+            <li>One click to the replays</li>
+            <li>A search through every shot you played</li>
           </ul>
         </div>
       </div>
 
       <div class="feature">
         <div class="copy">
-          <p class="where">Overview</p>
-          <h3>Know how the session went</h3>
-          <p>A report on your last session, written out: results, notes, and how it compares with your average at the
-            same AI level, with session and all-time win rates.</p>
+          <p class="where">Coaching</p>
+          <h3>Practise what's worth points</h3>
+          <p>The training plan lists your weak spots, the one that costs you the most points first.</p>
           <ul>
-            <li>A PDF of the whole report when you want one</li>
-            <li>A match card or a session card to send or post</li>
+            <li>A drill, a target and a chart for each</li>
+            <li>How each one has moved since it joined the plan</li>
+            <li>Presets for the game's own ball machine, written from the app (tested up to Eleven 0.464)</li>
+            <li>A brief for the AI you already use, and a check of the plan it sends back</li>
           </ul>
         </div>
-        <figure class="shot"><img src="img/home/overview.webp" width="1565" height="701" loading="lazy" alt="The demo's Overview: the heading Last session: 5 of 8 matches won, a written summary, and 8 matches won and 7 lost at level 100 beside 13 won and 13 lost over every AI match, with games and points won."></figure>
+        <figure class="shot"><picture><source media="(max-width: 480px)" srcset="img/home/plan-phone.webp" width="788" height="1416"><img src="img/home/plan.webp" width="1512" height="1346" loading="lazy" alt="The first item of the training plan in the demo, returns of long topspin serves to the backhand side, worth about 0.2 points a match, with a drill, a Train this tick for the ball machine and a chart against its target."></picture></figure>
       </div>
 
       <div class="feature flip">
-        <figure class="shot narrow"><img src="img/home/table3d.webp" width="602" height="782" loading="lazy" alt="The replay in 3D: the table seen from behind your end, the paths of a rally's shots, and a ball in the corner turning at 22 r/s."></figure>
+        <figure class="shot"><picture><source media="(max-width: 480px)" srcset="img/home/patches-phone.webp" width="780" height="932"><img src="img/home/patches.webp" width="1520" height="792" loading="lazy" alt="The patch picker open under level 100 in a made-up example: patches 0.475.0 and 0.469.0, marked new AI, are ticked, and 0.462.2 is not."></picture></figure>
         <div class="copy">
-          <p class="where">Match review</p>
-          <h3>Watch it again in 3D</h3>
-          <p>Drawn from the bat, table, net and floor contacts the game logs. Follow the ball's flight, replay the
-            deciding shot in slow motion with its spin, and step through a match point by point.</p>
+          <p class="where">AI level</p>
+          <h3>Keep the new AI apart</h3>
+          <p>Eleven 0.469 (18 December 2026) brought a new AI, so the same level is now a different opponent.</p>
+          <ul>
+            <li>The arrow beside a level lists the game's patches you played it on</li>
+            <li>Tick the ones that level should count</li>
+          </ul>
         </div>
       </div>
 
       <div class="more">
-        <div><h3>Form, stamina, progress</h3><p>Your floor, whether you start cold or fade late, and progress by day and level with <a href="https://11hero.com">11hero</a>-style metrics.</p></div>
-        <div><h3>Serves and returns</h3><p>Where your serves land, which ones win points, and how you return the AI's.</p></div>
-        <div><h3>Matches you pick</h3><p>Your numbers over chosen sessions or matches, set against the rest at the same level.</p></div>
-        <div><h3>Your notes</h3><p>A note on any match, gathered under each session and kept on your computer, never in the file you share.</p></div>
-        <div><h3>Online matches and ratings</h3><p>One switch turns the dashboard to your matches against people, with your rating match by match.</p></div>
-        <div><h3>One file, offline</h3><p>The dashboard is a single HTML file. Send it to a coach or keep it on a static host.</p></div>
-        <div><h3>Dark or light</h3><p>Either look, on your computer or your phone.</p></div>
-        <div><h3>Ball machine manager</h3><p>The plan's balls go straight into Eleven's own ball machine as drills of their own, with a list of what the game holds, and a coaching brief, in the length you pick, is one click to copy.</p></div>
-        <div><h3>No opponent names</h3><p>Nobody you played online is named anywhere in the dashboard or the cards.</p></div>
+        <div><h3>Tips while you play</h3><p>After each game against the AI, the trainer shows one thing to work on. It can read its tips out.</p></div>
+        <div><h3>Side by side</h3><p>A shot you landed and one you missed against a similar ball, playing in step.</p></div>
+        <div><h3>Matches you pick</h3><p>Any sessions or matches set against all your others, or two stretches of time against each other.</p></div>
+        <div><h3>Online matches</h3><p>One switch turns the dashboard to your matches against people, with your rating after each one. No opponent is named.</p></div>
+        <div><h3>On your phone</h3><p>With <a href="https://tailscale.com">Tailscale</a> on your computer and phone, the same dashboard opens on your phone and can import there too.</p></div>
+        <div><h3>One file to share</h3><p>The dashboard is a single HTML file that works offline. Send it to a coach: it holds no tokens and no opponents' names.</p></div>
       </div>
     </div>
   </section>
@@ -185,21 +197,20 @@
       <h2>Private by design</h2>
       <p class="intro">Eleven's logs hold more than matches: your Eleven and Meta account tokens, your user id and name,
         the names of people you played online, sometimes your location. So elevendash keeps them on your computer.</p>
-      <div class="route" aria-label="Where your logs go">
+      <div class="route" role="group" aria-label="Where your logs go">
         <div><small>1 · Headset</small><b>Eleven File Sharing</b><span>Settings, Network Settings, File Sharing shows an
           address like <code>192.168.1.20:8090</code>.</span></div>
         <div><small>2 · Your network</small><b>Two read-only calls</b><span><code>/getListing</code> and
-          <code>/downloadFile</code>. Nothing is deleted; the only upload is the ball machine file, when you ask.</span></div>
+          <code>/downloadFile</code>. Nothing is deleted. The only upload is the ball machine file, when you ask.</span></div>
         <div><small>3 · Your computer</small><b>Your workspace</b><span>Logs stay in a folder on your computer. Nothing
           hosted, no telemetry.</span></div>
-        <div><small>4 · The dashboard</small><b>Match data only</b><span>No log lines, tokens or account details go
-          into it.</span></div>
+        <div><small>4 · The dashboard</small><b>No account details</b><span>It holds your match data, without log lines,
+          tokens or ids.</span></div>
       </div>
       <div class="note">
-        <p><b>Never share a raw log.</b> For a bug report, the app's <b>Report for a bug…</b> (or
-          <code>elevendash diagnose</code>) gives versions, counts and log problems, with nothing private. If a log is
-          needed too, <code>elevendash redact LOG OUT</code> makes a copy with only the lines elevendash reads: read it
-          before you share it. More in the <a href="privacy.html">privacy notice</a>.</p>
+        <p><b>Never share a raw log.</b> For a bug report, use <b>Report for a bug…</b> in the app's settings. It holds
+          versions, counts and log problems, and nothing private. The <a href="privacy.html">privacy notice</a> has the
+          details.</p>
       </div>
     </div>
   </section>
@@ -207,54 +218,53 @@
   <section id="start">
     <div class="wrap">
       <h2>Get started</h2>
-      <p class="intro">Eleven Dashboard is an app on your computer: it opens your dashboard in your browser, with an
-        <b>Import new logs</b> button you press after each session.</p>
+      <p class="intro">The app is called <b>Eleven Dashboard</b>. It runs on your computer and opens your dashboard in your
+        browser.</p>
       <div class="ways">
         <div class="way">
           <h3>Windows</h3>
           <p>Download <code>Eleven-Dashboard-windows.zip</code> from the latest release, unzip it and open
             <b>Eleven Dashboard.exe</b>. It isn't code-signed, so Windows may ask first: <b>More info</b>, then
             <b>Run anyway</b>.</p>
+          <p><b>On Eleven 0.477?</b> This download cannot read it yet. Until the next release, use pipx.</p>
           <a class="btn primary" href="https://github.com/glki6/elevendash/releases/latest">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v10M4.5 7.5 9 12l4.5-4.5M3 15.5h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Latest release</a>
         </div>
         <div class="way">
           <h3>macOS, Linux, or Python</h3>
-          <p>With Python 3.10 or newer and <a href="https://pipx.pypa.io">pipx</a>:</p>
-<pre><code>pipx install git+https://github.com/glki6/elevendash
-elevendash app   <span class="c"># Windows: --shortcut adds it to the Start menu</span></code></pre>
+          <p>With Python 3.10 or newer, <a href="https://git-scm.com">Git</a> and <a href="https://pipx.pypa.io">pipx</a>.
+            It works on Windows too: here are
+            <a href="https://github.com/glki6/elevendash/blob/main/docs/app.md#install-with-python-on-windows">the steps</a>.</p>
+<pre><code>pipx install git+https://<wbr>github.com/<wbr>glki6/<wbr>elevendash
+elevendash app</code></pre>
         </div>
       </div>
       <ol class="steps">
-        <li>On the headset, start <b>File Sharing</b> in Eleven: Settings, Network Settings, File Sharing.</li>
-        <li>Open the app. Its welcome screen asks for the address the headset shows: type it in and press <b>Check the
+        <li>On the headset, start <b>File Sharing</b> in Eleven: Settings, Network Settings, File Sharing. Keep the game open.</li>
+        <li>Open the app on a computer on the same Wi-&#8288;Fi. Type in the address the headset shows and press <b>Check the
           connection</b>.</li>
-        <li>Press <b>Import the logs</b>. Your dashboard opens with every match the logs hold. After each session, the
-          <b>Import new logs</b> button behind the gear brings in the new ones.</li>
+        <li>Press <b>Import the logs</b>. Your dashboard opens. After each session, press <b>Import new logs</b>, behind
+          the gear: the headset keeps only its latest logs.</li>
       </ol>
-      <p class="after">With <a href="https://tailscale.com">Tailscale</a> on your computer and phone, <b>Settings › Open on
-        my phone</b> shows a code to scan: the same dashboard and Import button on your phone, reachable only by your own
-        devices.</p>
-      <p class="after">No Wi-Fi sharing? Copy the <code>ALL-*.log</code> files off the headset any other way and use
-        <b>From files…</b>. Everything also works from the command line (<code>elevendash update</code>); the full guide is
-        in the <a href="https://github.com/glki6/elevendash#readme">README</a>.</p>
+      <p class="after">No Wi-Fi sharing? Copy the <code>ALL-….log</code> files off the headset with a USB cable, and pick them
+        with <b>From files…</b> in the app.</p>
+      <p class="after">The <a href="https://github.com/glki6/elevendash#guides">guides</a> cover the app, the dashboard, the
+        training plan and ball machine, your own AI, and the command line.</p>
     </div>
   </section>
 
   <section>
     <div class="wrap status">
-      <h2>Against the AI, and online</h2>
+      <h2>What it is<br>tested on</h2>
       <div>
-        <p>elevendash is built for matches against the AI: the game logs every ball contact by both players, so the
-          whole dashboard works. Matches against people online are its second side: a switch at the top turns the page
-          to them, with your rating match by match. The two sides are added up apart, and no opponent's name appears
-          anywhere. The online side should work, but treat it as untested: it is checked on generated matches and on
-          one real online match, where both players' numbers matched 11hero's.</p>
-        <p>It is inspired by <a href="https://11hero.com">11hero</a>, whose metric definitions it follows.</p>
-        <p>elevendash is early: tested on one player's logs (Quest 3S, AI levels 75 to 100, a few hundred matches) and on
-          generated logs. Redacted logs from other headsets, game versions and online matches are welcome; see
-          <a href="https://github.com/glki6/elevendash/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>.</p>
+        <p>elevendash is built for matches against the AI. It is tested on one player's logs: a Quest 3S, Windows 10, AI
+          levels 75 to 100, and several hundred matches. It has not been tried on a Mac.</p>
+        <p>Matches against people online are shown apart, and that part is close to untested: one real match was checked,
+          and both players' hits matched <a href="https://11hero.com">11hero</a>, which elevendash is inspired by.</p>
+        <p>If your logs do not read right, please <a href="https://github.com/glki6/elevendash/issues">open an issue</a>.
+          <a href="https://github.com/glki6/elevendash/blob/main/docs/limits.md">Tested on, and known limits</a> has the
+          full list.</p>
       </div>
     </div>
   </section>
@@ -262,11 +272,13 @@ elevendash app   <span class="c"># Windows: --shortcut adds it to the Start menu
   <section class="close">
     <div class="wrap">
       <h2>See your next session<br>point by point.</h2>
-      <p class="intro">The demo is the whole dashboard, built from made-up matches against the AI and online.</p>
+      <p class="intro">The demo is the whole dashboard, with made-up matches.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/glki6/elevendash/releases/latest">Download for Windows</a>
         <a class="btn" href="demo/">Try the demo</a>
       </div>
+      <!-- until the next release -->
+      <p class="fine">The Windows download cannot read Eleven 0.477 yet. <a href="#start">Install with pipx</a>.</p>
     </div>
   </section>
 </main>

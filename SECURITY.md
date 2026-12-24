@@ -2,7 +2,7 @@
 
 Eleven's game logs hold your Eleven and Meta account tokens, your platform user id and name, the names and ids of
 people you played online, your location and the headset's device id. elevendash is built so that none of that leaves
-your computer: logs stay in your workspace, the dashboard file holds match data only, and the only network requests
+your computer: logs stay in your workspace, the dashboard file holds match data only (and the plan from your own AI, if you use one), and the only network requests
 (besides a speech server or your own AI, if you set one: below) go to your own Quest: two read-only calls to import (and two to read its ball machine file, when you press **Read the Quest**), and, only when you press **Write to the Quest** or **Put back** (or run
 `elevendash machine --put` or `--undo`), one upload of the game's ball machine file, after a copy of the one there is
 kept. No file on the headset is ever deleted. If you set a speech server for the trainer (**Settings › Trainer ›
@@ -66,5 +66,6 @@ removed (`--full` needs a closer read):
 elevendash redact logs/ALL-01.05.2026.6.30.00.PM.log redacted.log
 ```
 
-If your account token was ever in something you shared, sign out of Eleven on the headset and sign in again so the
-old token stops working.
+If your account token was ever in something you shared, sign out of Eleven on the headset and sign in again to get a
+new one, and sign out your other sessions in the security settings of your Meta account. We cannot promise that this
+ends the old tokens at once.
