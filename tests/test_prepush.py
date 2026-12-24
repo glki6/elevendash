@@ -28,16 +28,15 @@ def png(*chunks):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', bytes(13)) + b''.join(chunks) + chunk(b'IEND', b'')
 
 
+# A picture with a three-letter word in its compressed pixels by chance, the way a short name from the logs turned up.
+WORD = 'Qzk'
+PICTURE = png(chunk(b'IDAT', b'\x00\x13\xfe ' + WORD.encode() + b' \xff\x02'))
+
+
 class PrepushTest(unittest.TestCase):
     def test_short_value_found_by_chance_in_a_picture_is_not_a_hit(self):
-        path = os.path.join(ROOT, 'pages', 'img', 'shots.png')
-        with open(path, 'rb') as f:
-            data = f.read()
-        text = data.decode('utf-8', errors='replace')
-        # a three-letter "word" that turns up in the compressed pixels, the way a short name from the logs did
-        word = next(m.group(0) for m in re.finditer(r'(?<!\w)[A-Za-z]{3}(?!\w)', text))
-        self.assertTrue(redact._pattern(word).search(text))
-        self.assertEqual(check.look(data, 'pages/img/shots.png', pats(word)), [])
+        self.assertTrue(redact._pattern(WORD).search(PICTURE.decode('utf-8', errors='replace')))
+        self.assertEqual(check.look(PICTURE, 'a.png', pats(WORD)), [])
 
     def test_long_value_in_a_picture_is_a_hit(self):
         data = png(chunk(b'IDAT', b'\x00\x13noise PlayerSecret42 noise\xff'))
@@ -80,14 +79,9 @@ class PrepushTest(unittest.TestCase):
     def test_private_word_pattern_counts_by_its_shortest_match(self):
         # A line of private-words.txt is a regular expression: written out it can be long and still match three
         # letters, which the compressed pixels hold by chance. It is looked for there only if every match is long.
-        path = os.path.join(ROOT, 'pages', 'img', 'shots.png')
-        with open(path, 'rb') as f:
-            data = f.read()
-        text = data.decode('utf-8', errors='replace')
-        word = next(m.group(0) for m in re.finditer(r'(?<!\w)[A-Za-z]{3}(?!\w)', text))
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, 'private-words.txt'), 'w', encoding='utf-8') as f:
-                f.write('# my words\n' + r'\b' + word + r'\b' + '\n' + word + '|PlayerSecret42\n'
+                f.write('# my words\n' + r'\b' + WORD + r'\b' + '\n' + WORD + '|PlayerSecret42\n'
                         + r'Player\s?Secret42' + '\n')
             # home is the empty folder too, so a PC with the YouTube secrets (~/.eleven-youtube) adds none of them
             home = mock.patch.object(check.os.path, 'expanduser', lambda p: d)
@@ -95,9 +89,9 @@ class PrepushTest(unittest.TestCase):
                 found, counts = check.private()
         self.assertEqual(counts['private words'], 3)
         self.assertEqual([long for _, long in found], [False, False, True])
-        self.assertTrue(found[0][0].search(text))
-        self.assertEqual(check.look(data, 'pages/img/shots.png', found), [])
-        self.assertEqual(check.look(('a ' + word + ' b').encode(), 'notes.md', found), ['2 private value(s)'])
+        self.assertTrue(found[0][0].search(PICTURE.decode('utf-8', errors='replace')))
+        self.assertEqual(check.look(PICTURE, 'a.png', found), [])
+        self.assertEqual(check.look(('a ' + WORD + ' b').encode(), 'notes.md', found), ['2 private value(s)'])
         pic = png(chunk(b'IDAT', b'\x00\x13noise playersecret42 noise\xff'))
         self.assertEqual(check.look(pic, 'a.png', found), ['1 private value(s)'])
 
