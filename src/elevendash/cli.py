@@ -47,7 +47,7 @@ import tempfile
 
 from . import __version__, fetch, logstore, progress, report, workspace
 from .page import LANGS, THEMES, shown_lang
-from .site import build_site
+from .site import MADE_BY, build_site
 
 
 def lower_priority():
@@ -154,6 +154,9 @@ def do_build(ws, verbose=False, say=print, only=None, out=None, picks_only=False
         plans.to_build(ws.root, build)
     except Exception as e:
         say(f'  Your AI plan could not be added to the dashboard ({type(e).__name__}: {e}). Everything else is unaffected.')
+    if not picks_only:
+        with open(os.path.join(build, MADE_BY), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(__version__ + '\n')
     say(f'  Data in {ws.build}')
     stopped = made.get('STOPPED') or []
     if stopped:
