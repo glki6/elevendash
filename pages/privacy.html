@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy · elevendash</title>
-<meta name="description" content="What elevendash does with your data: it runs on your computer, keeps your Eleven logs there, and only talks to your own Quest.">
+<meta name="description" content="What elevendash does with your data: it runs on your computer and keeps your Eleven logs there. It contacts your own Quest, and a speech server or an AI only if you connect one.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='2' fill='%231f63c9'/%3E%3Cpath d='M3 16h26' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M16 3v26' stroke='%23fff' stroke-width='1' opacity='.7'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23e0700a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,6 +17,7 @@
     </a>
     <nav aria-label="Site">
       <a href="demo/">Demo</a>
+      <a href="https://github.com/glki6/elevendash#guides">Guides</a>
       <a href="https://github.com/glki6/elevendash">GitHub</a>
     </nav>
   </div>
@@ -25,7 +26,7 @@
 <main class="wrap">
   <article class="doc">
     <h1>Privacy</h1>
-    <p class="meta">Last updated 11 December 2026</p>
+    <p class="meta">Last updated 24 December 2026</p>
 
     <p>elevendash is free, open-source software that you run on your own computer. There is no elevendash server,
       account or analytics. The people who make elevendash never receive your logs, your match data or anything
@@ -39,17 +40,19 @@
       <li>copies the logs from your Quest to a folder on your computer that you choose (your workspace), using two
         read-only requests to Eleven's File Sharing on your own network: <code>/getListing</code> and
         <code>/downloadFile</code>. It never deletes anything there, and writes there only when you press <b>Write to the
-        Quest</b> or <b>Put back</b>: one file, the game's ball machine settings, after a copy of the one there is kept;</li>
+        Quest</b> or <b>Put back</b> (or run <code>elevendash machine</code> with <code>--put</code> or <code>--undo</code>): one file, the game's ball machine settings, after a copy of the one there is kept;</li>
       <li>keeps the logs only in your workspace, compressed, and never sends them anywhere;</li>
       <li>sends the trainer's tips to a speech server only if you set one (<b>Settings › Trainer › Speech server</b>): the
-        text of each tip read out, nothing else. Its key stays on your computer, is left out of backups and bug reports,
-        and is dropped when you point the address at another server;</li>
+        text of each tip read out, nothing else. Its key is sent only to that server, is left out of backups and bug reports,
+        and is dropped when you point the address at another server. A voice marked <i>online</i> sends the tip's text to
+        the maker of your browser;</li>
       <li>sends the coaching brief to your own AI only if you connect one (<b>Ask your own AI › Connect your
         AI</b>) and press <b>Ask my AI</b>: the brief, and the fix message when its answer needs one, nothing else. A line
-        under the button says so when the address may be online. Its key stays on your computer, is left out of backups
+        under the button says so when the address may be online. Its key is sent only to that server, is left out of backups
         and bug reports, and is dropped when you point the address at another server;</li>
-      <li>writes a dashboard that holds match data only (scores, points, shots, dates), never log lines, tokens, ids
-        or account names. Who you share the dashboard with is up to you.</li>
+      <li>writes a dashboard that holds match data (scores, points, shots, dates) and, if you use a plan from your AI,
+        that plan with the titles, authors and pages of the books it cites. It never holds log lines, tokens, ids or account
+        names. Who you share the dashboard with is up to you.</li>
     </ul>
     <p>For a bug report, <code>elevendash diagnose</code> (the app's <b>Report for a bug…</b>) writes a report of
       versions, counts and the problems found in reading your logs. It holds no log lines, names, ids, tokens,

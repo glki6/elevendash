@@ -9,12 +9,12 @@
 - **Your own AI works on the plan.** The coaching brief now carries the plan's items, and the check measures and judges your AI's plan against them.
 - **Easier to use.** Focus follows you, every control is large enough to press on a phone, the charts work with the keyboard, and the home page reads on every background and fits a 320 px screen.
 - Fixes: the ball the game puts away under the floor when the ball machine opens is no longer counted as a ball you played. The ball machine file is written the way the game writes it. A plan item already at its target no longer ranks above one still to work on. A preset whose name starts with a sign such as ① no longer stops adding from the plan.
-- **After updating,** press **Settings › Rebuild from the logs** once (or import new logs): the plan, the combos, the ball machine manager and the coaching brief need data built by 2.1. Then copy a new brief for your AI: an answer to a brief copied before 2.1 is not checked, since 2.1 measures the plan another way. Your logs, settings and kept plans stay as they were. To update, see **Updating** in the README.
+- **After updating,** press **Settings › Rebuild from the logs** once (or import new logs): the plan, the combos, the ball machine manager and the coaching brief need data built by 2.1. Then copy a new brief for your AI: an answer to a brief copied before 2.1 is not checked, since 2.1 measures the plan another way. Your logs, settings and kept plans stay as they were. To update, see [Update the app](https://github.com/glki6/elevendash/blob/main/docs/app.md#update-the-app).
 
 ## What's new in 2.0.0
 
 - **A new licence.** From this version elevendash is under the GNU Affero General Public License, version 3 (AGPL-3.0); see `LICENSE`. You may still use, change, share and sell it. Whatever you share, changed or not, must come with its full source code under the same licence, and if you change it and let others use it over a network, you must offer them its source code too.
-- Nothing else changes for you: your logs, settings, plans and dashboard stay as they were. To update, see **Updating** in the README.
+- Nothing else changes for you: your logs, settings, plans and dashboard stay as they were. To update, see [Update the app](https://github.com/glki6/elevendash/blob/main/docs/app.md#update-the-app).
 
 ## What's new in 1.6.0
 
