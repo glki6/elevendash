@@ -1373,6 +1373,10 @@ class Coaching(Base):
         self.assertEqual(coach.name_of('2026-02-04 21:50'), 'brief-2026-02-04-2150-standard')
         self.assertEqual(coach.name_of('2026-02-04 21:50', 'short'), 'brief-2026-02-04-2150-short')
         self.assertTrue(coach.NAME.match(coach.name_of('2026-02-04 21:50', 'detailed')))
+        # over other patches of the game it is another brief, and both can be kept
+        old, new = (coach.name_of('2026-02-04 21:50', patches=[p]) for p in ('0.468.2', '0.469.0'))
+        self.assertNotEqual(old, new)
+        self.assertTrue(coach.NAME.match(old) and coach.NAME.match(new))
 
     def test_stamp_is_when_the_newest_match_ended(self):
         self.assertRegex(coach.stamp(self.ws.build), r'^\d{4}-\d\d-\d\d \d\d:\d\d$')
