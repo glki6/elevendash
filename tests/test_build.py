@@ -530,6 +530,13 @@ class Patches(unittest.TestCase):
     def level(self, lv):
         return {r['level']: r for r in self.rows('levels')}[lv]
 
+    def test_a_day_stands_at_the_number_most_of_its_matches_do(self):
+        self.build(None)
+        day = next(m['date'] for m in self.rows('matches') if m['patch'] == '0.477.40 old AI')      # some of its matches count for level 100, and fewer do not
+        stood = [m['level'] for m in self.rows('matches') if m['date'] == day]
+        self.assertTrue(0 < stood.count(1100) < stood.count(100), stood)
+        self.assertEqual({d['date']: d['level'] for d in self.rows('days')}[day], 100)
+
     def test_a_level_starts_on_its_newest_ai_alone(self):
         self.build(None)
         new = sum(self.COUNTS[5:]) - self.BACK
