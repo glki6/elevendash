@@ -794,9 +794,20 @@ class PatchPick(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(ws.site, 'index.html')))
                 # another level's pick leaves this one as it is
                 a.save_settings({'patches': {'75': ['0.231.5']}})
-                self.assertEqual({lv: p['on'] for lv, p in ws.config()['patches'].items()}, {'75': ['0.231.5'], '100': ['0.468.2', '0.469.0']})
                 while a.job.busy:
                     time.sleep(0.1)
+                kept, counted = ws.config()['patches'], on()
+                self.assertEqual({lv: p['on'] for lv, p in kept.items()}, {'75': ['0.231.5'], '100': ['0.468.2', '0.469.0']})
+                # a pick whose page could not be written does not stay: settings and match data are as the page shows them
+                with mock.patch.object(app.cli, 'do_site', side_effect=OSError('disk full')):
+                    a.save_settings({'patches': {'100': ['0.468.2']}})
+                    while a.job.busy:
+                        time.sleep(0.05)
+                self.assertFalse(a.job.view()['result']['ok'])
+                self.assertEqual((ws.config()['patches'], on()), (kept, counted))
+                with mock.patch.object(a, 'start_job', return_value=False), self.assertRaises(ValueError):    # an import began just now
+                    a.save_settings({'patches': {'100': ['0.468.2']}})
+                self.assertEqual(ws.config()['patches'], kept)
             finally:
                 a.server.server_close()
 
