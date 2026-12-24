@@ -58,10 +58,6 @@ AI level lists the game's patches you played it on. Tick the ones that level sho
 
 ### 1. Install the app
 
-<!-- until the next release -->
-> **The Windows download is still version 2.1.0. It cannot read Eleven 0.477 and has no patch picker.** Until the next
-> release, use the second way below.
-
 **Windows:** download `Eleven-Dashboard-windows.zip` from the
 [latest release](https://github.com/glki6/elevendash/releases/latest), unzip it and open **Eleven Dashboard.exe**. The
 app is not code-signed, so Windows may show "Windows protected your PC". To be sure of the file first,
